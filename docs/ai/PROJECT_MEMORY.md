@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — Vehicle collision damage
+
+- Formula from the Mac client decompilation (`handleCollisionLandOrWater`): damage table (ground, vehicle) × speed² × |cos|³ (² in water) × `speedMod` (default 0.05). Jolt contact listener on hulls; static meshes now carry face materials. Tested (drop and splash).
+- Rejected: counting hull contacts while wheels touch (our Willys died of scraping the terrain), and water impacts for land vehicles (water against light armour is ~800 in the table; the gating `Armor` flag is unread).
+- Crashes showed the pilots flying into hills: the autopilot now takes the highest ground up to 5 s ahead and pulls out with 2.5 s of sink rate. 78-level sweep: wrecks 34 → 50, no errors.
+
 ## 2026-11-27 — B3: bot pilots
 
 - Bots walk to empty aircraft within 80 m and fly them: a take-off run that holds the heading, then our own bank-to-turn autopilot to the nearest enemy flag at 100 m, strafing targets ahead with the fixed guns. Gains and heights guessed; the original's AI flight is unread.

@@ -522,6 +522,29 @@ int main() {
         assert(std::fabs(p[1] - 8.6f) < 0.3f);
     }
 
+    // Crashes: a wheel-less box dropped 20 m hits the terrain head-on at ~19.8 m/s; one dropped into water reports a
+    // splash once; resting on the ground reports nothing more.
+    {
+        Heightmap hm;
+        hm.n = 32, hm.y_scale = 1, hm.h.assign(32 * 32, 0);
+        Physics phys(hm, 128, -1);
+        VehicleDef box;
+        box.mass = 1000;
+        for (int i = 0; i < 8; ++i) box.hull.insert(box.hull.end(), {i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : 0.0f, i & 4 ? 1.5f : -1.5f});
+        int v = phys.add_vehicle(box, translate(64, 20, 64));
+        for (int i = 0; i < 150; ++i) phys.step(1.0f / 60);
+        auto crashes = phys.take_crashes();
+        assert(!crashes.empty() && crashes[0].vehicle == v && !crashes[0].water && crashes[0].material == -1);
+        assert(std::fabs(crashes[0].speed - 19.8f) < 0.6f && crashes[0].cos > 0.98f);
+        for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
+        assert(phys.take_crashes().empty());
+        Physics sea(hm, 128, 30);
+        int w = sea.add_vehicle(box, translate(64, 40, 64));
+        for (int i = 0; i < 120; ++i) sea.step(1.0f / 60);
+        auto splash = sea.take_crashes();
+        assert(splash.size() == 1 && splash[0].vehicle == w && splash[0].water && splash[0].cos > 0.98f && splash[0].speed > 10);
+    }
+
     // Projectiles: hit the armour face they meet (front 52, rear 50), the ground, never the vehicle that fired.
     {
         Heightmap hm;

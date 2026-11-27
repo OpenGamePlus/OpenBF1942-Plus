@@ -1161,6 +1161,21 @@ void Game::apply_hits() {
             if (float f = falloff(q, 0); f > 0) hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f, vehicles[i].material, h.tag);
         }
     }
+    // Hull impacts, as the Mac client's GameServer::handleCollisionLandOrWater (read from the decompilation):
+    // damage(ground material, vehicle material) x speed^2 x |cos|^k x speedMod, k = 2 in water (material 1), 3 on land,
+    // where under 1 hit point does nothing. Static objects by the face hit. shortcut: the Armor flag that allows water
+    // impacts is unidentified; only aircraft take them (the table's water against light armour, ~800, would wreck a
+    // Willys driving into the shallows).
+    for (const Physics::Crash& c : phys.take_crashes())
+        for (size_t i = 0; i < vehicles.size(); ++i) {
+            Veh& v = vehicles[i];
+            if (v.id != c.vehicle || v.wrecked) continue;
+            const VehicleDef* d = def_for(v.name);
+            int ground = c.water ? 1 : c.material >= 0 ? c.material : ground_material(c.pos[0], c.pos[2]);
+            if (ground == 1 && !v.plane) continue;  // water (also terrain painted water): aircraft only
+            float hit = damage.damage(ground, v.material) * c.speed * c.speed * std::pow(c.cos, c.water ? 2.0f : 3.0f) * (d ? d->speed_mod : 0.05f);
+            if (c.water ? hit > 0 : hit > 1) hurt_vehicle(i, hit, v.material, 0);
+        }
 }
 
 // AI (shortcut: no path finding, no squads, no vehicles; numbers guessed). Every 0.3 s a bot picks the nearest
@@ -1357,8 +1372,9 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
 }
 
 // A pilot: full throttle down the runway or deck, pulling up from 30 m/s until 30 m up. Then a bank-to-turn
-// autopilot toward the nearest flag its team does not hold, 100 m over the ground (3 s ahead). A target within 60 deg
-// of the nose and 500 m: it points the nose at it (crew() fires the fixed guns once aligned), pulling out under 40 m.
+// autopilot toward the nearest flag its team does not hold, 100 m over the highest ground up to 5 s ahead. A target
+// within 60 deg of the nose and 500 m: it points the nose at it (crew() fires the fixed guns once aligned), pulling out
+// under 40 m plus 2.5 s of its sink rate.
 // Stuck for 12 s (also after coming down) or not up after 40 s: it gets out, and bots leave that aircraft alone for
 // 5 minutes (shortcut: no taxiing; parked aircraft facing a wall never get off).
 // shortcut: our own controller with guessed gains and heights (the original's AI flight is unread); no bombs, no landing.
@@ -1369,7 +1385,11 @@ void Game::fly(Bot& b, float t, const float* target) {
     float speed = phys.speed(v.id), hl = std::sqrt(Z[0] * Z[0] + Z[2] * Z[2]);
     float fx = hl > 1e-3f ? Z[0] / hl : 0, fz = hl > 1e-3f ? Z[2] / hl : 1;
     auto floor_at = [&](float x, float z) { return std::max(ground(x, z), info.water_level); };
-    float alt = P[1] - std::max(floor_at(P[0], P[2]), floor_at(P[0] + fx * speed * 3, P[2] + fz * speed * 3));
+    float floor_h = floor_at(P[0], P[2]);
+    for (float ahead = 1; ahead <= 5; ++ahead) floor_h = std::max(floor_h, floor_at(P[0] + fx * speed * ahead, P[2] + fz * speed * ahead));
+    float alt = P[1] - floor_h;
+    float sink = std::max(0.0f, -Z[1] * speed);  // m/s downwards along the nose
+    float low = 40 + 2.5f * sink;                // pull out with room for the dive
     if (t >= b.check_at) {  // under 2 m in 3 s, four checks in a row: the take-off failed (or it came down), get out
         float mx = P[0] - b.check_pos[0], mz = P[2] - b.check_pos[1];
         b.jams = mx * mx + mz * mz < 4 ? b.jams + 1 : 0;
@@ -1394,15 +1414,15 @@ void Game::fly(Bot& b, float t, const float* target) {
         float e[3] = {target[0] - P[0], target[1] - P[1], target[2] - P[2]};
         float dist = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
         float off = std::remainder(std::atan2(e[0], e[2]) - std::atan2(fx, fz), 6.2831853f);
-        if (dist < 500 && alt > 40 && std::fabs(off) < 1.05f) attack = true, std::copy(e, e + 3, d), want_pitch = std::atan2(e[1], std::sqrt(e[0] * e[0] + e[2] * e[2]));
+        if (dist < 500 && alt > low && std::fabs(off) < 1.05f) attack = true, std::copy(e, e + 3, d), want_pitch = std::atan2(e[1], std::sqrt(e[0] * e[0] + e[2] * e[2]));
     }
-    if (alt < 40) want_pitch = std::max(want_pitch, 0.3f);
+    if (alt < low) want_pitch = std::max(want_pitch, 0.3f);
     float err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(fx, fz), 6.2831853f);  // + target to the right
     float roll_now = std::asin(std::clamp(-X[1], -1.0f, 1.0f)), pitch_now = std::asin(std::clamp(Z[1], -1.0f, 1.0f));
     // Banks up to 45 deg (70 attacking), wings level while low or while the nose sinks well under where it should be.
     bool sinking = pitch_now < want_pitch - 0.3f;
     float bank = attack ? 1.2f : 0.8f;
-    float want_roll = alt < 40 || sinking ? 0.0f : std::clamp(err * (attack ? 3.0f : 1.5f), -bank, bank);
+    float want_roll = alt < low || sinking ? 0.0f : std::clamp(err * (attack ? 3.0f : 1.5f), -bank, bank);
     float roll = std::clamp((want_roll - roll_now) * 2, -1.0f, 1.0f);
     float pull = (want_pitch - pitch_now) * 3 + 1.2f * (1 - std::cos(roll_now));  // banked: more pull holds the height
     float pitch = std::clamp(-pull, -1.0f, 1.0f);

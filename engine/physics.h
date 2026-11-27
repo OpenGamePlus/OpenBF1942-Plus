@@ -93,6 +93,7 @@ struct VehicleDef {
     std::map<std::pair<std::string, int>, JointDef> joints;  // (lower template name, occurrence) as JointFn
     float exit[3] = {-2, 0, 0};  // setSoldierExitLocation, vehicle space
     float hitpoints = 100;
+    float speed_mod = 0.05f;     // ObjectTemplate.speedMod: collision damage per (m/s)^2 (the Mac client's Armor default)
     int material = 0;            // the PlayerControlObject's material: armour where no face is hit
     std::vector<float> armor;    // triangles (9 floats), vehicle space: the parts' projectile collision blocks
     std::vector<int> armor_material;  // per triangle
@@ -157,7 +158,18 @@ public:
     // Nothing between a and b except the given soldiers and vehicle (the looker and its target).
     bool line_of_sight(const float a[3], const float b[3], int ignore_character, int target_character, int target_vehicle,
                        int ignore_vehicle = -1) const;  // ignore_vehicle: the one the looker sits in
-    void projectiles(std::vector<float>& out) const;    // position and velocity (6 floats) per live projectile
+    void projectiles(std::vector<float>& out) const;
+    // Hull impacts of vehicles since the last call: against the terrain or a static object (wheels are rays and never
+    // count), or entering the water (vehicles that are not ships). speed: the vehicle's speed at impact; cos: |cosine|
+    // between its velocity and the contact normal. Vehicle against vehicle is not reported (shortcut).
+    struct Crash {
+        int vehicle = -1;
+        float speed = 0, cos = 0;
+        float pos[3] = {};
+        bool water = false;
+        int material = -1;  // the static mesh face's MaterialManager id; -1: the terrain (or unknown)
+    };
+    std::vector<Crash> take_crashes();    // position and velocity (6 floats) per live projectile
     void projectile_ids(std::vector<int>& out) const;   // fire's id per live projectile, in the same order
 
     // Soldiers: a 1.8 m capsule (Jolt CharacterVirtual) standing at feet position (x, y, z). It walks on the terrain,

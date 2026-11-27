@@ -11,6 +11,7 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
@@ -210,6 +211,7 @@ struct Walker {
             if (depth == 0 && k == "drag") def.drag = num(a);
             if (depth == 0 && k == "setsoldierexitlocation") parse_vec3(a[0], def.exit);
             if (depth == 0 && k == "hitpoints") def.hitpoints = num(a);
+            if (depth == 0 && k == "speedmod") def.speed_mod = num(a);
             if (depth == 0 && k == "material") def.material = std::atoi(a[0].c_str());
             if (type == "engine" && !propeller && k == "settorque") def.torque = num(a);
             if (type == "engine" && !propeller && k == "setdifferential") def.differential = num(a);
@@ -433,6 +435,8 @@ struct Physics::Impl {
         std::vector<float> wheel_steer, deflection;
         std::vector<float> wheel_spin, wheel_offset;  // degrees; metres along the spring from the model position
         std::map<std::pair<std::string, int>, std::array<float, 3>> angle;  // generic joints, degrees
+        bool wet = false;  // centre of mass under the water level (water impacts on entering)
+        bool on_wheels = false;  // some wheel touched the ground in the last step
     };
     std::vector<Vehicle> vehicles;
     struct Soldier {
@@ -469,6 +473,35 @@ struct Physics::Impl {
     void projectiles();
     int armor(const Vehicle& v, RVec3 from, Vec3 dir) const;
     float acc = 0, water = -1e9f;
+    std::vector<Physics::Crash> crashes;
+    std::map<int, RefConst<PhysicsMaterial>> ref_materials;     // one Jolt material per MaterialManager id
+    std::map<const PhysicsMaterial*, int> material_ids;         // and back
+    // Hull contacts of a vehicle (body user data: index + 1) with a static body, as they begin. Called inside
+    // PhysicsSystem::Update, before the solver: the velocity is the one it hit with. Single-threaded jobs: no lock.
+    // shortcut: none while a wheel touches the ground (our hulls scrape the terrain where the original's ride clear).
+    struct Contacts final : ContactListener {
+        std::vector<Physics::Crash>* out = nullptr;
+        const std::vector<Vehicle>* vehicles = nullptr;
+        const std::map<const PhysicsMaterial*, int>* ids = nullptr;
+        void OnContactAdded(const Body& a, const Body& b, const ContactManifold& m, ContactSettings&) override {
+            bool av = a.GetUserData() > 0 && a.IsDynamic(), bv = b.GetUserData() > 0 && b.IsDynamic();
+            if (av == bv || !(av ? b : a).IsStatic()) return;
+            const Body& veh = av ? a : b;
+            size_t vi = static_cast<size_t>(veh.GetUserData() - 1);
+            if (vi < vehicles->size() && (*vehicles)[vi].on_wheels) return;
+            Vec3 v = veh.GetLinearVelocity();
+            float sp = v.Length();
+            if (sp < 1e-3f) return;
+            Physics::Crash c;
+            c.vehicle = static_cast<int>(veh.GetUserData() - 1), c.speed = sp, c.cos = std::fabs(v.Dot(m.mWorldSpaceNormal)) / sp;
+            RVec3 p = m.mRelativeContactPointsOn1.empty() ? m.mBaseOffset : m.GetWorldSpaceContactPointOn1(0);
+            for (int i = 0; i < 3; ++i) c.pos[i] = static_cast<float>(p[static_cast<uint>(i)]);
+            const Body& other = av ? b : a;
+            auto id = ids->find(other.GetShape()->GetMaterial(av ? m.mSubShapeID2 : m.mSubShapeID1));
+            if (id != ids->end()) c.material = id->second;
+            out->push_back(c);
+        }
+    } contacts;
 
     void forces(Vehicle& v);
     void animate(Vehicle& v);
@@ -481,6 +514,8 @@ Physics::Physics(const Heightmap& hm, float world_size, float water_level) : p_(
     p_->water = water_level;
     p_->sys.Init(65536, 0, 65536, 16384, p_->bp, p_->ovb, p_->pair);
     p_->sys.SetGravity(Vec3(0, -kGravity, 0));
+    p_->contacts.out = &p_->crashes, p_->contacts.vehicles = &p_->vehicles, p_->contacts.ids = &p_->material_ids;
+    p_->sys.SetContactListener(&p_->contacts);
     if (hm.n < 4) return;
     // Jolt wants an even sample count: repeat the last row and column if needed.
     uint32 n = static_cast<uint32>(hm.n + (hm.n & 1));
@@ -506,11 +541,22 @@ void Physics::add_static(const std::string& key, const CollisionMesh& mesh, cons
         IndexedTriangleList tris;
         size_t nv = mesh.vertices.size() / 3;
         for (size_t v = 0; v < nv; ++v) verts.push_back(Float3(mesh.vertices[v * 3], mesh.vertices[v * 3 + 1], mesh.vertices[v * 3 + 2]));
+        // Face materials (MaterialManager ids) as Jolt materials, for collision damage; a mesh holds at most 32.
+        PhysicsMaterialList mats;
+        std::map<int, uint32> slot;
+        for (uint16_t m : mesh.material)
+            if (!slot.count(m) && slot.size() < 32) {
+                auto& rm = p_->ref_materials[m];
+                if (!rm) rm = new PhysicsMaterial(), p_->material_ids[rm.GetPtr()] = m;
+                slot[m] = static_cast<uint32>(mats.size()), mats.push_back(rm);
+            }
         for (size_t f = 0; f + 2 < mesh.faces.size(); f += 3)  // file data: drop faces with out-of-range indices
-            if (mesh.faces[f] < nv && mesh.faces[f + 1] < nv && mesh.faces[f + 2] < nv)
-                tris.push_back(IndexedTriangle(mesh.faces[f], mesh.faces[f + 1], mesh.faces[f + 2]));
+            if (mesh.faces[f] < nv && mesh.faces[f + 1] < nv && mesh.faces[f + 2] < nv) {
+                auto m = f / 3 < mesh.material.size() ? slot.find(mesh.material[f / 3]) : slot.end();
+                tris.push_back(IndexedTriangle(mesh.faces[f], mesh.faces[f + 1], mesh.faces[f + 2], m != slot.end() ? m->second : 0));
+            }
         if (!tris.empty()) {
-            MeshShapeSettings ms(std::move(verts), std::move(tris));
+            MeshShapeSettings ms(std::move(verts), std::move(tris), std::move(mats));
             auto res = ms.Create();
             if (!res.HasError()) shape = res.Get();
         }
@@ -615,6 +661,7 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     bs.mLinearDamping = 0;  // drag is ours
     bs.mAngularDamping = 0.5f;
     bs.mAllowSleeping = false;
+    bs.mUserData = p_->vehicles.size() + 1;  // for the contact listener
     bs.mMotionQuality = EMotionQuality::LinearCast;  // fast, thin hulls (aircraft) must not tunnel through the terrain
     Impl::Vehicle v;
     v.def = def;
@@ -707,6 +754,7 @@ void Physics::Impl::forces(Vehicle& v) {
         // shortcut: grip acts near centre-of-mass height (arcade roll resistance); tune once the original is measured.
         bi.AddForce(v.id, side * Fs + f * Ff, p + up * (0.8f * Vec3(com - p).Dot(up)));
     }
+    v.on_wheels = contacts > 0;
     if (d.tracked && contacts > 0) {  // turn on the spot: blend the yaw rate towards the command
         float want = v.steer * d.turn_rate * 3.14159265f / 180.0f;
         bi.SetAngularVelocity(v.id, ang + up * (0.2f * (want - yaw_rate)));
@@ -1132,6 +1180,21 @@ void Physics::step(float dt) {
             if (s.active) p_->soldier(s);
         p_->projectiles();
         p_->sys.Update(kStep, 1, &p_->temp, &p_->jobs);
+        BodyInterface& bi = p_->sys.GetBodyInterface();
+        for (size_t i = 0; i < p_->vehicles.size(); ++i) {  // splashing down: the speed it entered the water with
+            auto& v = p_->vehicles[i];
+            RVec3 com = bi.GetCenterOfMassPosition(v.id);
+            bool wet = com.GetY() < p_->water;
+            if (wet && !v.wet && !v.def.ship) {
+                Vec3 lin = bi.GetLinearVelocity(v.id);
+                Physics::Crash c;
+                c.vehicle = static_cast<int>(i), c.water = true, c.speed = lin.Length();
+                c.cos = c.speed > 1e-3f ? std::fabs(lin.GetY()) / c.speed : 0;
+                c.pos[0] = static_cast<float>(com.GetX()), c.pos[1] = p_->water, c.pos[2] = static_cast<float>(com.GetZ());
+                p_->crashes.push_back(c);
+            }
+            v.wet = wet;
+        }
         p_->acc -= kStep;
     }
 }
@@ -1143,6 +1206,12 @@ Mat4 Physics::transform(int vehicle) const {
         Vec4 col = m.GetColumn4(static_cast<uint>(c));
         for (int i = 0; i < 4; ++i) r.m[c * 4 + i] = col[static_cast<uint>(i)];
     }
+    return r;
+}
+
+std::vector<Physics::Crash> Physics::take_crashes() {
+    std::vector<Physics::Crash> r;
+    r.swap(p_->crashes);
     return r;
 }
 
