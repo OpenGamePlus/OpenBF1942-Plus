@@ -28,13 +28,13 @@
 
 - **Les 78 niveaux de Battlefield 1942, Road to Rome et Secret Weapons of WWII se chargent et s'affichent** : terrain, bâtiments, arbres, eau, ciel, brouillard et éclairage selon les réglages de chaque niveau.
 - **La conquête contre des bots** sur n'importe quel niveau : drapeaux, tickets, les cinq kits avec chargeurs et rechargements, pistolets, grenades, mines, charges explosives et trousses de soin, dépôts de ravitaillement, accroupi et couché, échelles, nage et parachutes, à la première et à la troisième personne avec les animations du jeu.
-- **Véhicules** : voitures, chars, avions et bateaux à conduire, avec des places pour artilleurs et passagers, train d'atterrissage, armes à munitions limitées réapprovisionnées aux dépôts de véhicules, et épaves. Les bots suivent les cartes de navigation de chaque niveau, équipent chars et péniches de débarquement, lancent des grenades, posent des mines et se rabattent sur leur pistolet.
+- **Véhicules** : voitures, chars, avions et bateaux à conduire, avec des places pour artilleurs et passagers, train d'atterrissage, armes à munitions limitées réapprovisionnées aux dépôts de véhicules, et épaves. Les bots suivent les cartes de navigation de chaque niveau, équipent chars et péniches de débarquement, pilotent des avions, lancent des grenades, posent des mines et se rabattent sur leur pistolet.
 - **Effets, son et HUD tirés des données du jeu** : flammes de bouche, explosions, impacts, fumée et feu sur les véhicules endommagés, épaves en flammes, poussière, échappement et sillages ; armes, moteurs, pas, voix, radio et ambiance sonore ; un HUD disposé comme l'original (santé et chargeur, tickets, mini-carte, messages de victimes, boutons radio, panneaux de véhicule).
 - **Comparé au client original** aux mêmes endroits de Berlin et d'El Alamein : bâtiments, brume, ciel, véhicules et sable à environ 15 % près ; le HUD mesuré sur des captures de l'original.
 - **Recherche réseau** : deux sessions entre un client et un serveur originaux enregistrées ; transport, requête serveur, serveur maître, 51 événements de jeu et 97 % des mises à jour d'objets décodés ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Prototype précoce.** Seules des parties ont été essayées par une personne, beaucoup de règles sont des suppositions et rien n'est calibré : maniement, dégâts et durées sont des estimations. Il n'y a encore ni menus, ni multijoueur, ni bots pilotes, et les rues de Berlin restent plus sombres que dans l'original.
+> **Prototype précoce.** Seules des parties ont été essayées par une personne, beaucoup de règles sont des suppositions et rien n'est calibré : maniement, dégâts et durées sont des estimations. Il n'y a encore ni menus, ni multijoueur, et les rues de Berlin restent plus sombres que dans l'original.
 
 > [!IMPORTANT]
 > **Aucun contenu du jeu n'est inclus — apportez vos propres données.** Ce dépôt ne contient que du code source : pas d'exécutables, d'archives, de cartes, de modèles, de textures ni de sons. Le moteur les lit depuis une copie de Battlefield 1942 que **vous possédez légalement**, désignée ici par `<BF1942_DIR>`.
@@ -67,7 +67,7 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 1. **Consolider** (fait) : le jeu sous forme de bibliothèque, un moteur de rendu et des exécutables légers ; CI.
 2. **Recherche sur le protocole réseau** (deux sessions enregistrées, l'essentiel du trafic décodé) : en parallèle des étapes ci-dessous.
 3. **Navigation de l'IA** (en place, faible en ville), **audio** (presque tous les sons), **HUD** (disposé comme l'original ; quelques éléments restent).
-4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre et mer faits, pilotes à venir), **effets** (particules et épaves en flammes faites).
+4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre, mer et pilotes faits), **effets** (particules et épaves en flammes faites).
 5. **Fidélité** : mesurer l'original et calibrer.
 6. **Modes de jeu**, **menus**.
 7. **Réseau** : notre propre serveur et client, puis jouer ensemble avec l'original.

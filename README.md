@@ -28,13 +28,13 @@
 
 - **All 78 levels of Battlefield 1942, Road to Rome and Secret Weapons of WWII load and render**: terrain, buildings, trees, water, sky, fog and lighting from each level's own settings.
 - **Conquest against bots** on any level: flags, tickets, the five kits with magazines and reloads, pistols, grenades, mines, explosive packs and medic packs, supply depots, crouch and prone, ladders, swimming and parachutes, in first and third person with the game's animations.
-- **Vehicles**: cars, tanks, aircraft and boats to drive, with seats for gunners and passengers, landing gear, guns with limited ammunition rearmed at vehicle depots, and wrecks. Bots follow each level's path-finding maps, crew tanks and landing craft, throw grenades, lay mines and fall back to their pistols.
+- **Vehicles**: cars, tanks, aircraft and boats to drive, with seats for gunners and passengers, landing gear, guns with limited ammunition rearmed at vehicle depots, and wrecks. Bots follow each level's path-finding maps, crew tanks and landing craft, fly aircraft, throw grenades, lay mines and fall back to their pistols.
 - **Effects, sound and HUD from the game's own data**: muzzle flashes, explosions, impacts, smoke and fire on damaged vehicles, burning wrecks, dust, exhaust and wakes; weapons, engines, footsteps, voices, radio and ambient sound; a HUD laid out as the original's (health and magazine, tickets, minimap, kill messages, radio buttons, vehicle panels).
 - **Compared with the original client** at the same spots on Berlin and El Alamein: buildings, haze, sky, vehicles and sand within about 15 %; the HUD measured on captures of the original.
 - **Network research**: two sessions between an original client and server recorded; transport, server query, master server, 51 game events and 97 % of object updates decoded ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Early prototype.** Only parts have been tried by a person, many rules are guesses and nothing is calibrated: handling, damage and timings are estimates. There are no menus, no multiplayer and no bot pilots yet, and Berlin's streets are still darker than in the original.
+> **Early prototype.** Only parts have been tried by a person, many rules are guesses and nothing is calibrated: handling, damage and timings are estimates. There are no menus, no multiplayer yet, and Berlin's streets are still darker than in the original.
 
 > [!IMPORTANT]
 > **No game content is included — bring your own data.** This repository is source code only: no executables, archives, maps, models, textures or sounds. The engine reads them from a copy of Battlefield 1942 that **you legally own**, referred to here as `<BF1942_DIR>`.
@@ -67,7 +67,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 1. **Consolidate** (done): the game as a library, a renderer and thin executables; CI.
 2. **Network protocol research** (two sessions recorded, most of the traffic decoded): alongside the steps below.
 3. **AI navigation** (in place, weak in cities), **audio** (most sounds in), **HUD** (laid out as the original; a few pieces open).
-4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land and sea done, pilots open), **effects** (particles and burning wrecks done).
+4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate.
 6. **Game modes**, **menus**.
 7. **Network**: our own server and client, then play together with the original.

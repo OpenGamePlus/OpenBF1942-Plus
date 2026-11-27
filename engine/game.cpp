@@ -1168,7 +1168,7 @@ void Game::apply_hits() {
 // half the weapon's rate with ~2 deg of aim error. Otherwise it runs at 4 m/s straight for the nearest flag its
 // team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
 // player after 3) on a spawn point their team owns. Then the flags and tickets move on. t: game time.
-// Bots as crew. shortcut: all numbers guessed; land vehicles only (no flying, no boats); seats by order, not EntryPoint.
+// Bots as crew. shortcut: all numbers guessed; no large ships; seats by order, not EntryPoint.
 void Game::seat_point(const Veh& v, size_t s, float out[3]) const {
     Mat4 m = phys.transform(v.id);
     const float* p = v.seats[s].pos;
@@ -1205,7 +1205,7 @@ void Game::board(Bot& b, float t) {
     for (size_t vi = 0; vi < vehicles.size(); ++vi) {
         Veh& v = vehicles[vi];
         bool boat = troop_boat(v);
-        if (v.wrecked || v.plane || (v.ship && !boat) || (v.team && v.team != b.team)) continue;
+        if (v.wrecked || (v.ship && !boat) || (v.team && v.team != b.team)) continue;
         Mat4 m = phys.transform(v.id);
         float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
         if (dx * dx + dz * dz > (10 + v.len) * (10 + v.len)) continue;
@@ -1214,12 +1214,29 @@ void Game::board(Bot& b, float t) {
         for (size_t k = 1; k < v.seats.size() && s < 0 && v.team; ++k)  // landing craft also take passengers
             if (v.seats[k].who == -2 && (boat || !v.seats[k].weapon.name.empty())) s = static_cast<int>(k);
         if (s < 0) continue;
+        if (v.plane && s == 0 && t < v.no_pilot_until) continue;
+        if (v.plane && s == 0 && want_plane(vi) != static_cast<int>(&b - bots.data()) && want_plane(vi) >= 0) continue;
+        b.want_veh = -1, b.airborne = false, b.jams = 0, b.takeoff_heading = std::atan2(m.m[8], m.m[10]), b.takeoff_until = t + 40;
         v.seats[static_cast<size_t>(s)].who = static_cast<int>(&b - bots.data()), v.team = b.team;
         b.veh = static_cast<int>(vi), b.vseat = s, b.path.clear(), b.path_goal = -1, ++boardings;
         phys.set_character_active(b.ch, false), phys.walk(b.ch, 0, 0, false);
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
         return;
     }
+    // None at hand: an empty aircraft within 80 m that no other bot walks to, for at most 30 s (shortcut: guessed).
+    for (size_t vi = 0; vi < vehicles.size() && b.want_veh < 0; ++vi) {
+        const Veh& v = vehicles[vi];
+        Mat4 m = phys.transform(v.id);
+        float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
+        if (v.plane && !v.wrecked && !v.team && v.seats[0].who == -2 && t >= v.no_pilot_until && want_plane(vi) < 0 && dx * dx + dz * dz < 80 * 80)
+            b.want_veh = static_cast<int>(vi), b.want_until = t + 30;
+    }
+}
+
+int Game::want_plane(size_t vi) const {
+    for (size_t i = 0; i < bots.size(); ++i)
+        if (bots[i].want_veh == static_cast<int>(vi) && !bots[i].dead) return static_cast<int>(i);
+    return -1;
 }
 
 void Game::leave(Bot& b) {
@@ -1271,7 +1288,8 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             float pitch_err = (std::atan2(d[1], std::sqrt(d[0] * d[0] + d[2] * d[2])) - std::asin(std::clamp(f[1] / fl, -1.0f, 1.0f))) * 57.29578f;
             // Mouse right turns right, mouse down lowers the gun (the player's mapping).
             phys.look(v.id, std::clamp(yaw_err / 10, -1.0f, 1.0f), std::clamp(-pitch_err / 5, -1.0f, 1.0f), b.vseat);
-            if (std::fabs(yaw_err) < 3 && std::fabs(pitch_err) < 3 && dist < 250 && t >= st.next_fire && st.ammo.take(t)) {
+            float tol = v.plane && b.vseat == 0 ? 6.0f : 3.0f;  // a pilot's fixed guns: a wider cone (guessed)
+            if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t)) {
                 st.next_fire = t + st.weapon.interval * (st.weapon.interval > 1 ? 1.0f : 2.0f);
                 float l = dist;
                 std::normal_distribution<float> err(0.0f, 0.01f);
@@ -1289,6 +1307,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     }
     (void)target_veh;
     if (b.vseat != 0) return;
+    if (v.plane) return fly(b, t, target);
     // Driving: the nearest flag its team does not hold; stop 15 m from it. Stuck: back out for 2 s.
     const ConquestFlag* goal = nullptr;
     float best = 1e30f;
@@ -1337,6 +1356,59 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     (void)step;
 }
 
+// A pilot: full throttle down the runway or deck, pulling up from 30 m/s until 30 m up. Then a bank-to-turn
+// autopilot toward the nearest flag its team does not hold, 100 m over the ground (3 s ahead). A target within 60 deg
+// of the nose and 500 m: it points the nose at it (crew() fires the fixed guns once aligned), pulling out under 40 m.
+// Stuck for 12 s (also after coming down) or not up after 40 s: it gets out, and bots leave that aircraft alone for
+// 5 minutes (shortcut: no taxiing; parked aircraft facing a wall never get off).
+// shortcut: our own controller with guessed gains and heights (the original's AI flight is unread); no bombs, no landing.
+void Game::fly(Bot& b, float t, const float* target) {
+    Veh& v = vehicles[static_cast<size_t>(b.veh)];
+    Mat4 m = phys.transform(v.id);
+    const float X[3] = {m.m[0], m.m[1], m.m[2]}, Z[3] = {m.m[8], m.m[9], m.m[10]}, P[3] = {m.m[12], m.m[13], m.m[14]};
+    float speed = phys.speed(v.id), hl = std::sqrt(Z[0] * Z[0] + Z[2] * Z[2]);
+    float fx = hl > 1e-3f ? Z[0] / hl : 0, fz = hl > 1e-3f ? Z[2] / hl : 1;
+    auto floor_at = [&](float x, float z) { return std::max(ground(x, z), info.water_level); };
+    float alt = P[1] - std::max(floor_at(P[0], P[2]), floor_at(P[0] + fx * speed * 3, P[2] + fz * speed * 3));
+    if (t >= b.check_at) {  // under 2 m in 3 s, four checks in a row: the take-off failed (or it came down), get out
+        float mx = P[0] - b.check_pos[0], mz = P[2] - b.check_pos[1];
+        b.jams = mx * mx + mz * mz < 4 ? b.jams + 1 : 0;
+        b.check_at = t + 3, b.check_pos[0] = P[0], b.check_pos[1] = P[2];
+        if (b.jams >= 4 || (!b.airborne && t > b.takeoff_until))
+            return phys.drive(v.id, 0, 0), leave(b), v.no_pilot_until = t + 300, b.board_at = t + 60, b.jams = 0, void();
+    }
+    b.airborne = b.airborne || alt > 30;
+    if (!b.airborne) {  // the take-off run (runway or deck), rudder holding the heading it got in with
+        float hold = std::remainder(b.takeoff_heading - std::atan2(fx, fz), 6.2831853f);
+        return phys.drive(v.id, 1, std::clamp(hold * 3, -1.0f, 1.0f), speed < 30 ? 0.0f : -0.5f, 0);
+    }
+    float goal[3] = {P[0] + fx * 100, P[1], P[2] + fz * 100}, best = 1e30f;
+    for (const ConquestFlag& f : game.flags) {
+        float g = (f.pos[0] - P[0]) * (f.pos[0] - P[0]) + (f.pos[2] - P[2]) * (f.pos[2] - P[2]);
+        if (f.team != b.team && g < best) best = g, std::copy(f.pos, f.pos + 3, goal);
+    }
+    float d[3] = {goal[0] - P[0], goal[1] - P[1], goal[2] - P[2]};
+    float want_pitch = std::clamp((100 - alt) * 0.01f, -0.25f, 0.35f);  // nose up, radians
+    bool attack = false;
+    if (target) {
+        float e[3] = {target[0] - P[0], target[1] - P[1], target[2] - P[2]};
+        float dist = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+        float off = std::remainder(std::atan2(e[0], e[2]) - std::atan2(fx, fz), 6.2831853f);
+        if (dist < 500 && alt > 40 && std::fabs(off) < 1.05f) attack = true, std::copy(e, e + 3, d), want_pitch = std::atan2(e[1], std::sqrt(e[0] * e[0] + e[2] * e[2]));
+    }
+    if (alt < 40) want_pitch = std::max(want_pitch, 0.3f);
+    float err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(fx, fz), 6.2831853f);  // + target to the right
+    float roll_now = std::asin(std::clamp(-X[1], -1.0f, 1.0f)), pitch_now = std::asin(std::clamp(Z[1], -1.0f, 1.0f));
+    // Banks up to 45 deg (70 attacking), wings level while low or while the nose sinks well under where it should be.
+    bool sinking = pitch_now < want_pitch - 0.3f;
+    float bank = attack ? 1.2f : 0.8f;
+    float want_roll = alt < 40 || sinking ? 0.0f : std::clamp(err * (attack ? 3.0f : 1.5f), -bank, bank);
+    float roll = std::clamp((want_roll - roll_now) * 2, -1.0f, 1.0f);
+    float pull = (want_pitch - pitch_now) * 3 + 1.2f * (1 - std::cos(roll_now));  // banked: more pull holds the height
+    float pitch = std::clamp(-pull, -1.0f, 1.0f);
+    phys.drive(v.id, 1, std::clamp(err, -1.0f, 1.0f), pitch, roll);
+}
+
 void Game::think(float t, float step) {
     move_spawns();
     auto owned_spawn = [&](int tm) -> const SpawnPt* {
@@ -1365,7 +1437,7 @@ void Game::think(float t, float step) {
         b.ammo = Ammo::full(b.weapon), b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm);
         b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
-        b.veh = b.vseat = -1, b.path.clear(), b.path_goal = -1;
+        b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.path_goal = -1;
         std::copy(sp->pos, sp->pos + 3, b.pos);
     }
     float ppos[3] = {};
@@ -1421,7 +1493,10 @@ void Game::think(float t, float step) {
                 return hit * 10 < v.hp;
             };
             cand.erase(std::remove_if(cand.begin(), cand.end(), [&](const auto& c) { return harmless(c.second); }), cand.end());
-            for (size_t c = 0; c < cand.size() && c < 3 && cand[c].first < 120 * 120; ++c) {
+            // shortcut: pilots see 400 m, the rest 120 m (guessed)
+            bool pilot = b.veh >= 0 && b.vseat == 0 && vehicles[static_cast<size_t>(b.veh)].plane;
+            float range = pilot ? 400.0f : 120.0f;
+            for (size_t c = 0; c < cand.size() && c < 3 && cand[c].first < range * range; ++c) {
                 float q[3];
                 int ch, veh;
                 aim_point(cand[c].second, q, ch, veh);
@@ -1509,6 +1584,18 @@ void Game::think(float t, float step) {
             const Depot& d = depots[static_cast<size_t>(di)];
             std::copy(d.pos, d.pos + 3, gpos), gi = static_cast<int>(game.flags.size()) + di, arrive = d.radius * 0.7f;
             best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
+        }
+        if (b.want_veh >= 0) {  // still free: walk to it (board() gets in within reach)
+            const Veh& v = vehicles[static_cast<size_t>(b.want_veh)];
+            Mat4 vm = phys.transform(v.id);
+            if (t > b.want_until) b.want_veh = -1, b.board_at = t + 60;  // not reached in 30 s
+            else if (v.wrecked || v.team || v.seats[0].who != -2) b.want_veh = -1;
+            else {
+                gpos[0] = vm.m[12], gpos[1] = vm.m[13], gpos[2] = vm.m[14], arrive = 3;
+                gi = static_cast<int>(game.flags.size() + depots.size()) + b.want_veh;
+                best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
+                b.board_at = std::min(b.board_at, t + 0.5f);
+            }
         }
         b.moving = gi >= 0 && best > arrive * arrive;
         if (!b.moving) {

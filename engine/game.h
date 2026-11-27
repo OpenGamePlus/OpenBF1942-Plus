@@ -211,6 +211,7 @@ private:
         };
         std::vector<PartFx> part_fx;
         float wrecked_at = 0;
+        float no_pilot_until = 0;  // a bot's take-off failed here: bots leave it alone until then
     };
     // LandingGear settings of an aircraft (its first LandingGear part), defaults as the Mac client's template;
     // travel = setMaxRotation / setMaxSpeed (shortcut: the original stops the sound when the rotation stops).
@@ -263,6 +264,11 @@ private:
         float check_at = 0, check_pos[2] = {}, detour_until = 0, detour_side = 1;  // getting unstuck
         int veh = -1, vseat = -1;  // the vehicle and seat it sits in
         float board_at = 0;        // next look for a vehicle to board
+        int want_veh = -1;         // an empty aircraft it walks to, to fly it
+        float want_until = 0;      // gives up walking to it then
+        bool airborne = false;     // flying: past the take-off (first time 30 m up)
+        float takeoff_heading = 0; // flying: the heading it got in with, held on the take-off run (radians)
+        float takeoff_until = 0;   // flying: given up if not up by then
         float reverse_until = 0;   // driving: backing out of a jam
         int jams = 0;              // stuck checks in a row while driving; gives up the vehicle at 4
         std::vector<float> path;  // waypoints (x, z) to the flag it runs for
@@ -332,6 +338,8 @@ private:
     void board(Bot& b, float t);
     void crew(Bot& b, float t, float step, const float* target, int target_veh);
     void leave(Bot& b);
+    void fly(Bot& b, float t, const float* target);
+    int want_plane(size_t vi) const;  // the bot walking to that aircraft, or -1
     void refresh_muzzles(Veh& v);
     void seat_point(const Veh& v, size_t s, float out[3]) const;
     const Seat* shown_seat(int veh, int s) const;  // the seat if its soldier is drawn (seatFlags), else null

@@ -28,13 +28,13 @@
 
 - **Los 78 mapas de Battlefield 1942, Road to Rome y Secret Weapons of WWII cargan y se dibujan**: terreno, edificios, árboles, agua, cielo, niebla e iluminación según la configuración de cada mapa.
 - **Conquista contra bots** en cualquier mapa: banderas, tickets, los cinco kits con cargadores y recargas, pistolas, granadas, minas, cargas explosivas y botiquines, depósitos de suministros, agacharse y tumbarse, escaleras, nado y paracaídas, en primera y tercera persona con las animaciones del juego.
-- **Vehículos**: coches, tanques, aviones y barcos que puedes conducir, con asientos para artilleros y pasajeros, tren de aterrizaje, armas con munición limitada que se recargan en los depósitos de vehículos, y restos destruidos. Los bots siguen los mapas de navegación de cada nivel, tripulan tanques y lanchas de desembarco, lanzan granadas, colocan minas y recurren a la pistola.
+- **Vehículos**: coches, tanques, aviones y barcos que puedes conducir, con asientos para artilleros y pasajeros, tren de aterrizaje, armas con munición limitada que se recargan en los depósitos de vehículos, y restos destruidos. Los bots siguen los mapas de navegación de cada nivel, tripulan tanques y lanchas de desembarco, pilotan aviones, lanzan granadas, colocan minas y recurren a la pistola.
 - **Efectos, sonido y HUD a partir de los datos del juego**: fogonazos, explosiones, impactos, humo y fuego en vehículos dañados, restos en llamas, polvo, escape y estelas; armas, motores, pasos, voces, radio y sonido ambiente; un HUD dispuesto como el original (vida y cargador, tickets, minimapa, mensajes de bajas, botones de radio, paneles de vehículo).
 - **Comparado con el cliente original** en los mismos puntos de Berlín y El Alamein: edificios, bruma, cielo, vehículos y arena dentro de un 15 % aproximado; el HUD medido sobre capturas del original.
 - **Investigación de red**: dos sesiones entre cliente y servidor originales grabadas; transporte, consulta del servidor, servidor maestro, 51 eventos de juego y el 97 % de las actualizaciones de objetos decodificados ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Prototipo temprano.** Una persona solo ha probado partes, muchas reglas son suposiciones y nada está calibrado: manejo, daño y tiempos son estimaciones. Todavía no hay menús, ni multijugador, ni bots pilotos, y las calles de Berlín siguen más oscuras que en el original.
+> **Prototipo temprano.** Una persona solo ha probado partes, muchas reglas son suposiciones y nada está calibrado: manejo, daño y tiempos son estimaciones. Todavía no hay menús, ni multijugador, y las calles de Berlín siguen más oscuras que en el original.
 
 > [!IMPORTANT]
 > **No se incluye contenido del juego: trae tus propios datos.** Este repositorio es solo código fuente: sin ejecutables, archivos, mapas, modelos, texturas ni sonidos. El motor los lee de una copia de Battlefield 1942 que **posees legalmente**, indicada aquí como `<BF1942_DIR>`.
@@ -67,7 +67,7 @@ El orden, con los motivos y los criterios de salida, está en [docs/roadmap/road
 1. **Consolidar** (hecho): el juego como biblioteca, un renderizador y ejecutables finos; integración continua.
 2. **Investigación del protocolo de red** (dos sesiones grabadas, la mayor parte del tráfico decodificado): en paralelo con los pasos siguientes.
 3. **Navegación de la IA** (funciona, débil en ciudades), **audio** (casi todos los sonidos), **HUD** (dispuesto como el original; quedan algunas piezas).
-4. **Soldados y armas completos** (casi hecho), **tripulaciones de vehículos** (tierra y mar hechos, pilotos pendientes), **efectos** (partículas y restos en llamas hechos).
+4. **Soldados y armas completos** (casi hecho), **tripulaciones de vehículos** (tierra, mar y pilotos hechos), **efectos** (partículas y restos en llamas hechos).
 5. **Fidelidad**: medir el original y calibrar.
 6. **Modos de juego**, **menús**.
 7. **Red**: servidor y cliente propios, y luego jugar junto con el original.

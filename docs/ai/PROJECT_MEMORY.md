@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — B3: bot pilots
+
+- Bots walk to empty aircraft within 80 m and fly them: a take-off run that holds the heading, then our own bank-to-turn autopilot to the nearest enemy flag at 100 m, strafing targets ahead with the fixed guns. Gains and heights guessed; the original's AI flight is unread.
+- Checked with temporary traces (never committed): aircraft hold 90–100 m in turns once the pull grows with bank (a fixed pull lost the nose at 58°), and fire on El Alamein and Midway. Some parked aircraft never get off (Wake, Coral Sea decks, Kursk): pilots give up after 40 s and the aircraft rests 5 minutes.
+- 78-level sweep, 300 s: no errors; levels without aircraft identical; bot deaths 471 → 384, as pilots leave the ground fight and vehicles take no collision damage yet (a crashed Bf109 stayed at 100 hp).
+
 ## 2026-11-15 — Documentation site
 
 - GitHub Pages site built with Doxygen and doxygen-awesome-css (as OpenMOHAA-Plus), themed with the banner's colours and fonts: all `docs/` pages plus the `engine/` and `tools/` reference. Theme fetched at build time, not vendored.
