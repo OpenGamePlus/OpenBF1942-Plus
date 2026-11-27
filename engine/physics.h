@@ -66,6 +66,7 @@ struct WeaponDef {
     bool bounce = false;                // dieAfterColl 0 (grenades, mines, explosive packs)
     float near = 0;                     // explodeNearEnemyDistance (mines), 0: none
     bool heals = false;                 // magType 1: a medic pack ("healing type"), fires no projectile
+    bool alt = false;                   // setInputFire c_PIAltFire: on the alternate trigger (bombs)
     std::string muzzle;                 // its EffectBundle child (e_MuzzGun): shown at the muzzle on each shot
     float muzzle_pos[3] = {};           // that child's setPosition on the weapon
 };
@@ -73,7 +74,8 @@ struct WeaponDef {
 // A crew position: the vehicle's own PlayerControlObject (seat 0, the driver) or one nested in it (gunners, passengers).
 struct SeatDef {
     std::string name;            // lower-case PlayerControlObject template
-    WeaponDef weapon;            // its first FireArms; empty name: unarmed
+    WeaponDef weapon;            // its first FireArms on the fire trigger; empty name: unarmed
+    WeaponDef alt;               // its first FireArms on the alternate trigger (a bomb rack); empty name: none
     float exit[3] = {-2, 0, 0};  // setSoldierExitLocation, vehicle space
     float pos[3] = {};           // its SeatObject, vehicle space (at rest)
     Mat4 at = Mat4::identity();  // the SeatObject's transform, vehicle space
@@ -135,6 +137,7 @@ public:
     void step(float dt);  // fixed 60 Hz substeps
     Mat4 transform(int vehicle) const;
     float speed(int vehicle) const;  // m/s
+    void velocity(int vehicle, float out[3]) const;  // m/s, world
 
     // Projectiles: ballistic points (gravity), tested against the world each step; never hit `ignore_vehicle`.
     struct Hit {

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — Bombs and the alternate trigger
+
+- Seats carry their first `setInputFire c_PIAltFire` FireArms as a second weapon (bomb racks, tank coaxials): right mouse or keypad 0, as the original's `air.con`. `weapon_def` used to drop velocity-0 weapons, which hid every bomb rack. Shots from vehicles now carry the vehicle's velocity (unverified).
+- Bot pilots with bombs fly level over ground targets and release on the predicted fall. Traces showed passes 30 m off (a slow heading loop) and targets seen too late (400 m, the fall is ~270 m ahead): line-up gains raised, bombers see 800 m.
+- 78-level sweep: 25 bombs, no errors; tested (alternate-trigger parse).
+
 ## 2026-11-27 — Vehicle collision damage
 
 - Formula from the Mac client decompilation (`handleCollisionLandOrWater`): damage table (ground, vehicle) × speed² × |cos|³ (² in water) × `speedMod` (default 0.05). Jolt contact listener on hulls; static meshes now carry face materials. Tested (drop and splash).

@@ -37,6 +37,7 @@ struct GameInput {
     float look_x = 0, look_y = 0;                      // turrets, mouse motion scaled
     float forward = 0, right = 0;                      // on foot
     bool jump = false, slow = false, fire = false, use = false, reload = false;
+    bool alt_fire = false;  // in a vehicle: the alternate trigger (bombs), right mouse button as the original's air.con
     int select = -1;  // number key: kit weapon slot (0-based), -1 none
     bool detonate = false;  // explosive packs placed by the player
     bool crouch = false;    // held
@@ -174,6 +175,11 @@ private:
         WeaponDef weapon;
         Mat4 muzzle;  // posed FireArms part, for firing
         bool has_muzzle = false;
+        WeaponDef alt;          // on the alternate trigger (bombs); its rack's posed part, rounds and rate
+        Mat4 alt_muzzle;
+        bool has_alt_muzzle = false;
+        Ammo alt_ammo;
+        float next_alt = 0;
         float next_fire = 0, exit[3] = {-2, 0, 0}, pos[3] = {};  // pos: the SeatObject, vehicle space
         Mat4 at;                     // the SeatObject's transform, vehicle space
         int show = 0;                // as SeatDef::show
@@ -338,6 +344,8 @@ private:
     void board(Bot& b, float t);
     void crew(Bot& b, float t, float step, const float* target, int target_veh);
     void leave(Bot& b);
+    void fire_alt(float t);                         // the player's alternate trigger
+    bool drop(Veh& v, Seat& st, float t, int tm);   // the seat's alternate weapon (a bomb), if ready
     void fly(Bot& b, float t, const float* target);
     int want_plane(size_t vi) const;  // the bot walking to that aircraft, or -1
     void refresh_muzzles(Veh& v);
@@ -346,7 +354,7 @@ private:
     Mat4 seated(int veh, const Seat& st) const;     // where a seated soldier's model goes
     std::array<int, 3> deaths{0, 0, 0};
     int detours = 0;  // sidesteps taken by stuck bots
-    int grenades_thrown = 0, boardings = 0, wrecks = 0, mines_laid = 0, packs_laid = 0;
+    int grenades_thrown = 0, boardings = 0, wrecks = 0, mines_laid = 0, packs_laid = 0, bombs = 0;
     DamageTable damage;
     WeaponDef hand;  // the weapon in hand, and its ammunition
     Ammo hand_ammo;

@@ -53,7 +53,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sin ventana:
 | Controles | |
 |---|---|
 | Moverse, mirar | WASD, ratón (capturado; F10 lo libera), shift camina, espacio salta (cayendo: abre el paracaídas) |
-| Armas | clic izquierdo dispara, R recarga, 1–9 armas del kit, G detona las cargas explosivas |
+| Armas | clic izquierdo dispara, R recarga, 1–9 armas del kit, G detona las cargas explosivas; en un vehículo el clic derecho (o el 0 del teclado numérico) suelta bombas o dispara la ametralladora coaxial |
 | Postura, vista | ctrl izquierdo agacharse, Z tumbarse, V primera / tercera persona |
 | Vehículos | E subir / bajar, 1–8 cambiar de asiento, WASD conducir, el ratón apunta las torretas |
 | Radio | F1–F7 abre un menú, luego F1–F7 envía un mensaje; F8 muestra u oculta los botones de radio |

@@ -152,8 +152,12 @@ struct Walker {
                 else if (k == "seatanimationupperbody") sd.upper = v;
             }
         }
-        if (type == "firearms" && static_cast<size_t>(seat) < def.seats.size() && def.seats[static_cast<size_t>(seat)].weapon.name.empty())
-            def.seats[static_cast<size_t>(seat)].weapon = weapon_def(con, name);
+        if (type == "firearms" && static_cast<size_t>(seat) < def.seats.size()) {
+            SeatDef& sd = def.seats[static_cast<size_t>(seat)];
+            WeaponDef wd = weapon_def(con, name);
+            if (wd.alt && sd.alt.name.empty()) sd.alt = wd;
+            else if (!wd.alt && sd.weapon.name.empty()) sd.weapon = wd;
+        }
         std::pair<std::string, int> key{lower(name), seen[lower(name)]++};
         if (prop) def.joints[key].propeller = true;
         if (type == "spring") def.joints[key].wheel = static_cast<int>(def.wheels.size());
@@ -195,7 +199,9 @@ struct Walker {
             def.thrust += tq / 4.0f;
         }
         if (type == "wing") wing(*t, world);
-        if (type == "firearms" && def.weapon.name.empty()) def.weapon = weapon_def(con, name);
+        if (type == "firearms" && def.weapon.name.empty()) {
+            if (WeaponDef wd = weapon_def(con, name); !wd.alt) def.weapon = wd;
+        }
         if (type == "floatingbundle") {
             FloatDef f;
             xform(world, 0, 0, 0, f.pos);
@@ -320,6 +326,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "fireonce") wd.fire_once = std::atoi(a[0].c_str()) != 0;
         else if (k == "ammotype") wd.ammo_type = std::atoi(a[0].c_str());
         else if (k == "magtype") wd.heals = std::atoi(a[0].c_str()) == 1;
+        else if (k == "setinputfire") wd.alt = lower(a[0]) == "c_pialtfire";
         else if (k == "addtemplate") {  // its EffectBundle child: the muzzle flash (e_MuzzGun)
             muzzle_next = false;
             if (const ConObject* c = find(con, a[0]); wd.muzzle.empty() && c && lower(c->type) == "effectbundle" && lower(a[0]).find("muzz") != std::string::npos)
@@ -328,7 +335,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     }
     if (wd.heals) return wd.name = lower(name), wd;  // a medic pack: no projectile
     const ConObject* p = proj.empty() ? nullptr : find(con, proj);
-    if (!p || !(wd.velocity > 0)) return WeaponDef{};
+    if (!p || !(wd.velocity > 0 || (wd.alt && wd.velocity == 0))) return WeaponDef{};  // bombs fall from rest
     wd.name = lower(name);
     wd.projectile = lower(proj);
     for (auto& [k, a] : p->props) {
@@ -1207,6 +1214,11 @@ Mat4 Physics::transform(int vehicle) const {
         for (int i = 0; i < 4; ++i) r.m[c * 4 + i] = col[static_cast<uint>(i)];
     }
     return r;
+}
+
+void Physics::velocity(int vehicle, float out[3]) const {
+    Vec3 v = p_->sys.GetBodyInterface().GetLinearVelocity(p_->vehicles.at(static_cast<size_t>(vehicle)).id);
+    out[0] = v.GetX(), out[1] = v.GetY(), out[2] = v.GetZ();
 }
 
 std::vector<Physics::Crash> Physics::take_crashes() {

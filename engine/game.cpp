@@ -295,7 +295,11 @@ int Game::ground_material(float x, float z) const {
     return material_map[static_cast<size_t>(r) * static_cast<size_t>(n) + static_cast<size_t>(c)];
 }
 
-int Game::fire(const WeaponDef& w, const float pos[3], const float vel[3], int ignore_vehicle, int ignore_character, int tag) {
+int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], int ignore_vehicle, int ignore_character, int tag) {
+    // Fired from a vehicle: the shot keeps the vehicle's velocity (bombs have velocity 0). shortcut: unverified.
+    float vel[3] = {vel_in[0], vel_in[1], vel_in[2]}, carried[3] = {};
+    if (ignore_vehicle >= 0) phys.velocity(ignore_vehicle, carried);
+    for (int i = 0; i < 3; ++i) vel[i] += carried[i];
     int id = phys.fire(pos, vel, w.material, w.material2, w.ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce);
     if (!w.end_effect.empty()) {
         if (end_effects.size() > 4096) end_effects.clear();  // shots that ended without a hit leave entries behind
@@ -500,6 +504,7 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
         st.lower = !sd.lower.empty() ? sd.lower : sd.show == 3 || sd.show == 2 ? "lb_standinvehicle" : "lb_sitinvehicle";
         st.upper = !sd.upper.empty() ? sd.upper : "ub_sitinvehicle";
         st.ammo = Ammo::full(sd.weapon);
+        st.alt = sd.alt, st.alt_ammo = Ammo::full(sd.alt);
         v.seats.push_back(st);
     }
     if (v.seats.empty()) v.seats.push_back(Seat{}), v.seats[0].weapon = def->weapon, v.seats[0].ammo = Ammo::full(def->weapon), std::copy(def->exit, def->exit + 3, v.seats[0].exit);
@@ -736,8 +741,10 @@ void Game::supply(float step) {
         for (const Depot& d : depots) {
             float dx = m.m[12] - d.pos[0], dy = m.m[13] - d.pos[1], dz = m.m[14] - d.pos[2];
             if (!d.vehicles || (d.team && v.team && d.team != v.team) || dx * dx + dy * dy + dz * dz > d.radius * d.radius) continue;
-            for (Seat& st : v.seats)
+            for (Seat& st : v.seats) {
                 if (auto r = d.ammo.find(st.weapon.ammo_type); r != d.ammo.end()) st.ammo.supply(r->second * step, st.weapon);
+                if (auto r = d.ammo.find(st.alt.ammo_type); !st.alt.name.empty() && r != d.ammo.end()) st.alt_ammo.supply(r->second * step, st.alt);
+            }
         }
     }
 }
@@ -779,6 +786,28 @@ void Game::placed_charges(bool detonate) {
         if (go) phys.explode(placed[i].shot);
         ++i;
     }
+}
+
+// The alternate trigger in a vehicle: the seat's bomb rack drops one, from its rack part (else under the hull).
+void Game::fire_alt(float t) {
+    if (cur < 0) return;
+    Veh& v = vehicles[static_cast<size_t>(cur)];
+    Seat& st = v.seats[static_cast<size_t>(seat)];
+    drop(v, st, t, team);
+}
+
+bool Game::drop(Veh& v, Seat& st, float t, int tm) {
+    const WeaponDef& w = st.alt;
+    if (v.wrecked || w.name.empty() || t < st.next_alt || !st.alt_ammo.take(t)) return false;
+    st.next_alt = t + w.interval;
+    Mat4 m = st.has_alt_muzzle ? st.alt_muzzle : phys.transform(v.id) * translate(0, -1.5f, 0);
+    float d[3] = {m.m[8], m.m[9], m.m[10]}, l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    float pos[3] = {m.m[12], m.m[13], m.m[14]}, vel[3] = {};
+    if (l > 1e-6f)
+        for (int i = 0; i < 3; ++i) vel[i] = d[i] / l * w.velocity;
+    fire(w, pos, vel, v.id, -1, tm);
+    sounds.push_back({w.name, {pos[0], pos[1], pos[2]}, 100000 + 16 * v.id + static_cast<int>(&st - v.seats.data())});
+    return true;
 }
 
 void Game::fire(float t) {
@@ -1208,8 +1237,10 @@ void Game::refresh_muzzles(Veh& v) {  // as pose() does, for runs that do not dr
     std::vector<DrawItem> parts = build_object(con, vfs, v.name, phys.transform(v.id), skipped,
                                                [&](const std::string& n, int o) { return phys.joint(v.id, n, o); });
     for (const DrawItem& d : parts)
-        for (Seat& st : v.seats)
+        for (Seat& st : v.seats) {
             if (!st.weapon.name.empty() && d.owner == st.weapon.name) st.muzzle = d.world, st.has_muzzle = true;
+            if (!st.alt.name.empty() && d.owner == st.alt.name) st.alt_muzzle = d.world, st.has_alt_muzzle = true;
+        }
 }
 
 // A bot with nothing to shoot boards a vehicle within 10 m: an empty land vehicle's driver seat, or a free armed
@@ -1374,7 +1405,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
 // A pilot: full throttle down the runway or deck, pulling up from 30 m/s until 30 m up. Then a bank-to-turn
 // autopilot toward the nearest flag its team does not hold, 100 m over the highest ground up to 5 s ahead. A target
 // within 60 deg of the nose and 500 m: it points the nose at it (crew() fires the fixed guns once aligned), pulling out
-// under 40 m plus 2.5 s of its sink rate.
+// under 40 m plus 2.5 s of its sink rate. With bombs left and the target on the ground it flies over it level instead.
 // Stuck for 12 s (also after coming down) or not up after 40 s: it gets out, and bots leave that aircraft alone for
 // 5 minutes (shortcut: no taxiing; parked aircraft facing a wall never get off).
 // shortcut: our own controller with guessed gains and heights (the original's AI flight is unread); no bombs, no landing.
@@ -1409,12 +1440,16 @@ void Game::fly(Bot& b, float t, const float* target) {
     }
     float d[3] = {goal[0] - P[0], goal[1] - P[1], goal[2] - P[2]};
     float want_pitch = std::clamp((100 - alt) * 0.01f, -0.25f, 0.35f);  // nose up, radians
-    bool attack = false;
+    bool attack = false, bomb_run = false;
     if (target) {
         float e[3] = {target[0] - P[0], target[1] - P[1], target[2] - P[2]};
         float dist = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
         float off = std::remainder(std::atan2(e[0], e[2]) - std::atan2(fx, fz), 6.2831853f);
-        if (dist < 500 && alt > low && std::fabs(off) < 1.05f) attack = true, std::copy(e, e + 3, d), want_pitch = std::atan2(e[1], std::sqrt(e[0] * e[0] + e[2] * e[2]));
+        const Seat& st0 = v.seats[0];
+        bomb_run = !st0.alt.name.empty() && st0.alt_ammo.rounds > 0 && target[1] - floor_at(target[0], target[2]) < 4;
+        if (bomb_run) std::copy(e, e + 3, d);  // bombs on a ground target: fly over it level, the drop below releases them
+        else if (dist < 500 && alt > low && std::fabs(off) < 1.05f)
+            attack = true, std::copy(e, e + 3, d), want_pitch = std::atan2(e[1], std::sqrt(e[0] * e[0] + e[2] * e[2]));
     }
     if (alt < low) want_pitch = std::max(want_pitch, 0.3f);
     float err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(fx, fz), 6.2831853f);  // + target to the right
@@ -1422,11 +1457,22 @@ void Game::fly(Bot& b, float t, const float* target) {
     // Banks up to 45 deg (70 attacking), wings level while low or while the nose sinks well under where it should be.
     bool sinking = pitch_now < want_pitch - 0.3f;
     float bank = attack ? 1.2f : 0.8f;
-    float want_roll = alt < low || sinking ? 0.0f : std::clamp(err * (attack ? 3.0f : 1.5f), -bank, bank);
+    float gain = attack ? 3.0f : bomb_run ? 4.0f : 1.5f;  // a bomb run lines up tightly
+    float want_roll = alt < low || sinking ? 0.0f : std::clamp(err * gain, -bank, bank);
     float roll = std::clamp((want_roll - roll_now) * 2, -1.0f, 1.0f);
+    // Bombs: released when their fall (no drag) lands them within 20 m of a target on the ground. shortcut: guessed.
+    if (Seat& st = v.seats[0]; target && !st.alt.name.empty() && target[1] - floor_at(target[0], target[2]) < 4) {
+        float vel[3];
+        phys.velocity(v.id, vel);
+        float h = P[1] - 1.5f - target[1], disc = vel[1] * vel[1] + 2 * 9.81f * h;
+        if (h > 5 && disc >= 0) {
+            float tf = (vel[1] + std::sqrt(disc)) / 9.81f, ix = P[0] + vel[0] * tf - target[0], iz = P[2] + vel[2] * tf - target[2];
+            if (ix * ix + iz * iz < 20 * 20 && drop(v, st, t, b.team)) ++bombs;
+        }
+    }
     float pull = (want_pitch - pitch_now) * 3 + 1.2f * (1 - std::cos(roll_now));  // banked: more pull holds the height
     float pitch = std::clamp(-pull, -1.0f, 1.0f);
-    phys.drive(v.id, 1, std::clamp(err, -1.0f, 1.0f), pitch, roll);
+    phys.drive(v.id, 1, std::clamp(err * (bomb_run ? 4.0f : 1.0f), -1.0f, 1.0f), pitch, roll);
 }
 
 void Game::think(float t, float step) {
@@ -1513,9 +1559,10 @@ void Game::think(float t, float step) {
                 return hit * 10 < v.hp;
             };
             cand.erase(std::remove_if(cand.begin(), cand.end(), [&](const auto& c) { return harmless(c.second); }), cand.end());
-            // shortcut: pilots see 400 m, the rest 120 m (guessed)
+            // shortcut: pilots see 400 m (800 m with bombs left, room to line up a run), the rest 120 m (guessed)
             bool pilot = b.veh >= 0 && b.vseat == 0 && vehicles[static_cast<size_t>(b.veh)].plane;
-            float range = pilot ? 400.0f : 120.0f;
+            const Seat* ps = pilot ? &vehicles[static_cast<size_t>(b.veh)].seats[0] : nullptr;
+            float range = !pilot ? 120.0f : !ps->alt.name.empty() && ps->alt_ammo.rounds > 0 ? 800.0f : 400.0f;
             for (size_t c = 0; c < cand.size() && c < 3 && cand[c].first < range * range; ++c) {
                 float q[3];
                 int ch, veh;
@@ -1654,7 +1701,7 @@ void Game::think(float t, float step) {
         phys.walk(b.ch, gx * 4, gz * 4, t < b.detour_until);  // jumping while stuck helps over low walls
     }
     for (Veh& v : vehicles)
-        for (Seat& st : v.seats) st.ammo.tick(t, st.weapon);
+        for (Seat& st : v.seats) st.ammo.tick(t, st.weapon), st.alt_ammo.tick(t, st.alt);
     supply(step);
     // Who stands at each flag.
     std::vector<std::array<int, 3>> present(game.flags.size(), std::array<int, 3>{0, 0, 0});
@@ -1844,6 +1891,7 @@ void Game::step(float t, float dt, const GameInput& in) {
     bool pull = in.fire && !(cur < 0 && hand.fire_once && fire_held);  // fireOnce: one round per click on foot
     fire_held = in.fire;
     if (pull && !player_dead) fire(t);
+    if (in.alt_fire && !player_dead) fire_alt(t);
     if (cur >= 0 && !vehicles[static_cast<size_t>(cur)].wrecked) {
         Veh& v = vehicles[static_cast<size_t>(cur)];
         float th = in.throttle;
@@ -1981,10 +2029,10 @@ void Game::demo_play(float sim_seconds) {
     int alive = 0, running = 0;
     for (const Bot& b : bots) alive += !b.dead, running += !b.dead && b.moving;
     std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f%s; player %s; "
-                "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d; boardings %d, wrecks %d\n",
+                "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d\n",
                 now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2],
                 game.winner ? (game.winner == 1 ? ", team 1 won" : ", team 2 won") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
-                detours, grenades_thrown, mines_laid, packs_laid, boardings, wrecks);
+                detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks);
     // Parked vehicles after 5 s: those pushed away (spawned inside something) or tipped over.
     int moved = 0, tipped = 0;
     for (size_t i = 0; i < vehicles.size(); ++i) {
@@ -2026,8 +2074,10 @@ void Game::pose() {
                                                    [&](const std::string& n, int o) { return phys.joint(v.id, n, o); });
         for (size_t i = 0; i < parts.size() && i < v.parts; ++i) {
             scene[v.first + i].world = parts[i].world;
-            for (Seat& st : v.seats)
+            for (Seat& st : v.seats) {
                 if (!st.weapon.name.empty() && parts[i].owner == st.weapon.name) st.muzzle = parts[i].world, st.has_muzzle = true;
+                if (!st.alt.name.empty() && parts[i].owner == st.alt.name) st.alt_muzzle = parts[i].world, st.has_alt_muzzle = true;
+            }
         }
         std::vector<DrawItem> wreck = build_object(con, vfs, v.name, v.wrecked ? t : hidden, skipped, nullptr, nullptr, true);
         for (size_t i = 0; i < wreck.size() && i < v.wreck_parts; ++i) scene[v.wreck_first + i].world = wreck[i].world;

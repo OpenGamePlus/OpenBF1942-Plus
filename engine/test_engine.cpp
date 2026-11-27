@@ -639,6 +639,21 @@ int main() {
         assert(con.templates["objecttemplate"]["jeep"].dir == "objects/jeep");  // relative paths (sound scripts) start here
     }
 
+    // Weapons: a bomb rack (setInputFire c_PIAltFire, velocity 0) is a weapon of its own; a velocity-0 gun is none.
+    {
+        Vfs vfs;
+        std::string w = "ObjectTemplate.create Projectile Bomb\nObjectTemplate.material 230\n"
+                        "ObjectTemplate.create FireArms Rack\nObjectTemplate.projectileTemplate Bomb\nObjectTemplate.velocity 0\n"
+                        "ObjectTemplate.setInputFire c_PIAltFire\nObjectTemplate.magSize 2\n"
+                        "ObjectTemplate.create FireArms Dud\nObjectTemplate.projectileTemplate Bomb\nObjectTemplate.velocity 0\n";
+        vfs.add("w.con", std::vector<uint8_t>(w.begin(), w.end()));
+        Con con(vfs);
+        con.run("w.con");
+        WeaponDef rack = weapon_def(con, "Rack");
+        assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230);
+        assert(weapon_def(con, "Dud").name.empty());
+    }
+
     // Conquest: neutralise then capture when alone; contested freezes; bases stay; fewer flags bleed tickets.
     {
         Conquest q;

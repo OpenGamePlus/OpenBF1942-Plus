@@ -143,6 +143,8 @@ Crews (seats):
 - **What a seat has:** its first `FireArms` is that seat's weapon. Its `RotationalBundle`s answer only to that seat's mouse look. Its `SeatObject` places the seat, and its `setSoldierExitLocation` says where you get out.
 - **Getting in:** you take the driver's seat if it is free, otherwise the first free one. Number keys 1–8 move you to a free seat (the original binds `c_PIMenuSelect1-9` in vehicles; F1–F8 are `c_PIRadio1-8`).
 - **Driving:** only seat 1 drives.
+- **Alternate trigger:** a seat's first `FireArms` with `setInputFire c_PIAltFire` is its second weapon: bomb racks (`velocity 0`), tanks' coaxial machine guns. The right mouse button or keypad 0 fires it, as `c_PIAltFire` in the original's `settings/default/controls/air.con`. Bombs fall from the rack part, or from 1.5 m under the hull if the rack has no geometry.
+- **Carried velocity:** every shot fired from a vehicle adds the vehicle's velocity (unverified; bombs need it, since their velocity is 0).
 - **Seated soldiers:** a seat with `seatFlags c_SeatShowFullBodySoldier` shows a sitting soldier. `…HalfBody…` or `…StandingSoldier` show one standing. A seat without a show flag, such as a tank driver inside, shows nobody.
 - **Seat animations:** the seat's own `seatAnimationLowerBody` / `UpperBody` (`Lb_PassengerInWilly`), else `Lb_SitInVehicle` or `Lb_StandInVehicle` with `Ub_SitInVehicle` (`animationStatesVehicle.con`, whose `c_AsmHideWeapon` hides the hand weapon).
 - **Placement:** the `SeatObject` marks the pelvis. The model goes 0.83 m below it sitting and 1.0 m standing (measured on the poses). Checked on a Willys: driver and passenger seated, facing forward. Half-body seats are drawn whole.

@@ -229,7 +229,9 @@ int run(int argc, char** argv) {
             for (int n = 0; n < 9; ++n)  // on foot a kit weapon, in a vehicle a seat (as the original's c_PIMenuSelect)
                 if (k[SDL_SCANCODE_1 + n]) in.select = in.seat = n;
             in.radio = radio_key;
-            in.fire = SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(SDL_BUTTON_LEFT);
+            Uint32 buttons = SDL_GetMouseState(nullptr, nullptr);
+            in.fire = buttons & SDL_BUTTON(SDL_BUTTON_LEFT);
+            in.alt_fire = (buttons & SDL_BUTTON(SDL_BUTTON_RIGHT)) || k[SDL_SCANCODE_KP_0];  // c_PIAltFire in air.con
             game.step(static_cast<float>(SDL_GetTicks()) / 1000.0f, dt, in);
         } else {
             game.demo(sim_seconds);
