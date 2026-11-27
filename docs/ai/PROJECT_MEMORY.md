@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — Pilots skip blocked aircraft
+
+- Traces (contact listener, wheel forces; not committed) showed Wake's deck Zero pushing against the Val parked in front of it, not a wall or hull friction. Bots now take only aircraft with no vehicle in the 60 m ahead. The take-off rudder gain went from 3 to 1 (it pinned the Stuka's tail wheel at -20 deg).
+- Still failing: aircraft whose parked heading is off the runway (Wake SBDs), the Kursk Stuka on bumpy grass; real taxiing needs runway data we do not have.
+- 78-level sweep: no errors; wrecks 54 → 46, bombs 25 → 43.
+
 ## 2026-11-27 — Bombs and the alternate trigger
 
 - Seats carry their first `setInputFire c_PIAltFire` FireArms as a second weapon (bomb racks, tank coaxials): right mouse or keypad 0, as the original's `air.con`. `weapon_def` used to drop velocity-0 weapons, which hid every bomb rack. Shots from vehicles now carry the vehicle's velocity (unverified).

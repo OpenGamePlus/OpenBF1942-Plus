@@ -1260,7 +1260,7 @@ void Game::board(Bot& b, float t) {
         for (size_t k = 1; k < v.seats.size() && s < 0 && v.team; ++k)  // landing craft also take passengers
             if (v.seats[k].who == -2 && (boat || !v.seats[k].weapon.name.empty())) s = static_cast<int>(k);
         if (s < 0) continue;
-        if (v.plane && s == 0 && t < v.no_pilot_until) continue;
+        if (v.plane && s == 0 && (t < v.no_pilot_until || !runway_clear(vi))) continue;
         if (v.plane && s == 0 && want_plane(vi) != static_cast<int>(&b - bots.data()) && want_plane(vi) >= 0) continue;
         b.want_veh = -1, b.airborne = false, b.jams = 0, b.takeoff_heading = std::atan2(m.m[8], m.m[10]), b.takeoff_until = t + 40;
         v.seats[static_cast<size_t>(s)].who = static_cast<int>(&b - bots.data()), v.team = b.team;
@@ -1274,9 +1274,26 @@ void Game::board(Bot& b, float t) {
         const Veh& v = vehicles[vi];
         Mat4 m = phys.transform(v.id);
         float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
-        if (v.plane && !v.wrecked && !v.team && v.seats[0].who == -2 && t >= v.no_pilot_until && want_plane(vi) < 0 && dx * dx + dz * dz < 80 * 80)
+        if (v.plane && !v.wrecked && !v.team && v.seats[0].who == -2 && t >= v.no_pilot_until && want_plane(vi) < 0 && dx * dx + dz * dz < 80 * 80 &&
+            runway_clear(vi))
             b.want_veh = static_cast<int>(vi), b.want_until = t + 30;
     }
+}
+
+// No other vehicle in the 60 m ahead of a parked aircraft's nose, as wide as both (aircraft parked in a row on a deck
+// wait for the one in front). shortcut: straight ahead only, no taxiing round obstacles.
+bool Game::runway_clear(size_t vi) const {
+    Mat4 m = phys.transform(vehicles[vi].id);
+    float fx = m.m[8], fz = m.m[10], fl = std::sqrt(fx * fx + fz * fz);
+    if (fl < 1e-3f) return true;
+    fx /= fl, fz /= fl;
+    for (size_t k = 0; k < vehicles.size(); ++k) {
+        if (k == vi || vehicles[k].wrecked) continue;
+        Mat4 o = phys.transform(vehicles[k].id);
+        float rx = o.m[12] - m.m[12], rz = o.m[14] - m.m[14], along = rx * fx + rz * fz, side = std::fabs(rx * fz - rz * fx);
+        if (along > 0 && along < 60 && side < (vehicles[k].len + vehicles[vi].len) * 0.5f) return false;
+    }
+    return true;
 }
 
 int Game::want_plane(size_t vi) const {
@@ -1431,7 +1448,7 @@ void Game::fly(Bot& b, float t, const float* target) {
     b.airborne = b.airborne || alt > 30;
     if (!b.airborne) {  // the take-off run (runway or deck), rudder holding the heading it got in with
         float hold = std::remainder(b.takeoff_heading - std::atan2(fx, fz), 6.2831853f);
-        return phys.drive(v.id, 1, std::clamp(hold * 3, -1.0f, 1.0f), speed < 30 ? 0.0f : -0.5f, 0);
+        return phys.drive(v.id, 1, std::clamp(hold, -1.0f, 1.0f), speed < 30 ? 0.0f : -0.5f, 0);
     }
     float goal[3] = {P[0] + fx * 100, P[1], P[2] + fz * 100}, best = 1e30f;
     for (const ConquestFlag& f : game.flags) {

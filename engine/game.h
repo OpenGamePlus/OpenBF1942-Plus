@@ -348,6 +348,7 @@ private:
     bool drop(Veh& v, Seat& st, float t, int tm);   // the seat's alternate weapon (a bomb), if ready
     void fly(Bot& b, float t, const float* target);
     int want_plane(size_t vi) const;  // the bot walking to that aircraft, or -1
+    bool runway_clear(size_t vi) const;  // nothing parked straight ahead of that aircraft
     void refresh_muzzles(Veh& v);
     void seat_point(const Veh& v, size_t s, float out[3]) const;
     const Seat* shown_seat(int veh, int s) const;  // the seat if its soldier is drawn (seatFlags), else null
