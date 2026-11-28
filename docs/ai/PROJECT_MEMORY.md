@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — The ramp key ashore
+
+- Landing the bots zeroed the boat's controls after the key had moved the ramp, so it never opened on the shore; the order is swapped. Checked headless with `step` and the key held: shut before, open after.
+
 ## 2026-11-28 — Landing the player's boat, the dead camera
 
 - Maintainer's Omaha run (teams felt even): bots stayed in a boat the player drove; now the ramp key or getting out lands them in under 2 m of water. Checked headless (ashore empties the boat, at sea it does not); ramp collision stays closed.

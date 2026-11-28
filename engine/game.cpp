@@ -2302,8 +2302,8 @@ void Game::step(float t, float dt, const GameInput& in) {
         float th = in.throttle;
         if (v.plane) v.throttle = std::clamp(v.throttle + th * 0.5f * dt, 0.0f, 1.0f), th = v.throttle;
         if (in.seat >= 0) take_seat(in.seat);
+        if (seat == 0 && in.pitch > 0 && troop_boat(v)) ashore(v, t);  // the ramp (c_PIPitch) goes down; before drive(): it zeroes the controls
         if (seat == 0) phys.drive(v.id, th, in.yaw, in.pitch, in.roll);
-        if (seat == 0 && in.pitch > 0 && troop_boat(v)) ashore(v, t);  // the ramp (c_PIPitch) goes down
         phys.look(v.id, in.look_x, in.look_y, seat);
         walk(0, 0, false, false);
     } else {
