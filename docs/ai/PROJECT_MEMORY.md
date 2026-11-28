@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Bombers attack objectives
+
+- In objective mode attacking pilots with bombs fly bomb runs on the nearest standing target: Battle of Britain, 10 min, bombs 4 → 14, defenders' tickets 100 → 84. Essen's attackers spawn off the infantry map (an airfield), so walking never reaches the silos.
+- Tried and dropped: a 16 m corridor search for routes the 2 m A* gives up on (sweep captures 99 → 96, noise; it seldom triggers).
+
 ## 2026-11-28 — Ticket bleed by areaValue
 
 - From the server's `gameStatusPlaying`: a team whose flags sum to `areaValue` ≥ 100 bleeds the other team `setTicketLostPerMin` × sum / 100 a minute, whole tickets (was: fewer flags bleed). All retail control points set it (Wake 20 each: only all five bleed). Tested (unit). Sweep: tickets lost 2,000 → 1,784 over 78 five-minute runs, no errors.

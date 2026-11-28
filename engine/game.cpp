@@ -1593,6 +1593,17 @@ void Game::fly(Bot& b, float t, const float* target) {
         float hold = std::remainder(b.takeoff_heading - std::atan2(fx, fz), 6.2831853f);
         return phys.drive(v.id, 1, std::clamp(hold, -1.0f, 1.0f), speed < 30 ? 0.0f : -0.5f, 0);
     }
+    // Objective mode: an attacker with bombs left goes for the nearest standing target (our rule; the original's
+    // bombers follow the level's ai/ strategies, unread).
+    float objective[3];
+    if (const Seat& st0 = v.seats[0]; game.mode == 5 && b.team == attacker_ && !st0.alt.name.empty() && st0.alt_ammo.rounds > 0) {
+        float tb = 1e30f;
+        for (const Target& tg : targets_) {
+            float g = (tg.centre(0) - P[0]) * (tg.centre(0) - P[0]) + (tg.centre(2) - P[2]) * (tg.centre(2) - P[2]);
+            if (!tg.down && g < tb) tb = g, objective[0] = tg.centre(0), objective[1] = tg.lo[1], objective[2] = tg.centre(2);
+        }
+        if (tb < 1e30f) target = objective;
+    }
     float goal[3] = {P[0] + fx * 100, P[1], P[2] + fz * 100}, best = 1e30f;
     for (const ConquestFlag& f : game.flags) {
         float g = (f.pos[0] - P[0]) * (f.pos[0] - P[0]) + (f.pos[2] - P[2]) * (f.pos[2] - P[2]);
