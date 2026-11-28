@@ -1,24 +1,28 @@
 import struct
 import unittest
 
-from sm import TRIANGLE_LIST, TRIANGLE_STRIP, parse, parse_collision, parse_rs, to_obj, triangles
+from sm import PORTAL_MAGIC, TRIANGLE_LIST, TRIANGLE_STRIP, parse, parse_collision, parse_rs, to_obj, triangles
 
 
 def material_header(name, prim, nv, ni):
     return struct.pack("<I", len(name)) + name + struct.pack("<9I", 0, 0, 0, prim, 0x411, 32, nv, ni, 0)
 
 
-def build(version, collision_blocks, prim=TRIANGLE_LIST, indices=(0, 1, 2)):
+def lod_list(prim=TRIANGLE_LIST, indices=(0, 1, 2)):
+    verts = b"".join(struct.pack("<8f", x, 0, 0, 0, 1, 0, x, 0) for x in (0, 1, 2))
+    return struct.pack("<II", 1, 1) + material_header(b"Mat0", prim, 3, len(indices)) + verts + struct.pack(f"<{len(indices)}H", *indices)
+
+
+def build(version, collision_blocks, prim=TRIANGLE_LIST, indices=(0, 1, 2), shadow=False):
     d = struct.pack("<II6f", version, 0, 0, 0, 0, 1, 1, 1)
     if version == 10:
         d += b"\x00"
     d += struct.pack("<I", len(collision_blocks))
     for block in collision_blocks:
         d += struct.pack("<I", len(block)) + block
-    verts = b"".join(struct.pack("<8f", x, 0, 0, 0, 1, 0, x, 0) for x in (0, 1, 2))
-    d += struct.pack("<II", 1, 1) + material_header(b"Mat0", prim, 3, len(indices))
-    d += verts + struct.pack(f"<{len(indices)}H", *indices)
-    return d + b"\x00" * 62  # retail files end with an undecoded footer
+    d += lod_list(prim, indices)
+    d += struct.pack("<I", 1) + lod_list() if shadow else struct.pack("<I", 0)  # shadow LODs
+    return d + struct.pack("<II", 54, PORTAL_MAGIC) + b"\x00" * 50  # the portal block most retail meshes carry
 
 
 class SmTest(unittest.TestCase):
@@ -31,6 +35,13 @@ class SmTest(unittest.TestCase):
         m = parse(build(10, [b"abc", b"defgh"]))
         self.assertEqual(m["collision"], [b"abc", b"defgh"])
         self.assertEqual(m["lods"][0][0]["name"], "Mat0")
+
+    def test_shadow_lods_and_portal(self):
+        m = parse(build(10, [], shadow=True))
+        self.assertEqual(m["shadow"][0][0]["indices"], [0, 1, 2])
+        self.assertEqual(len(m["portal"]), 54)
+        with self.assertRaises(ValueError):
+            parse(build(9, []) + b"\x00")
 
     def test_bad_index_rejected(self):
         with self.assertRaises(ValueError):

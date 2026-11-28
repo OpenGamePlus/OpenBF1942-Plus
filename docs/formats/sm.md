@@ -11,7 +11,7 @@ Little-endian. Strings are `u32 length` + bytes, no terminator.
 | `u32 version` | 9 or 10 |
 | `u32` | always 0 |
 | `f32 bbox[6]` | min xyz, max xyz |
-| `u8` | **v10 only**; 0 or 1, meaning unknown |
+| `u8` | **v10 only**: 1 when the mesh has an object lightmap (its materials carry lightmap UVs, stride 40): true of all 344 such v10 meshes, 0 in the other 1,141 |
 | `u32 ncol` | collision meshes: 0, 1 or 2 |
 | `ncol × { u32 size, size bytes }` | collision blocks, see below |
 | `u32 nlod` | LOD count; trailing LODs can be empty (`nmat = 0`) |
@@ -31,7 +31,13 @@ Material header:
 
 Material data: `nverts × stride` bytes, then `nindices × u16`.
 
-After the last LOD: a footer, 62 bytes in most files, longer in 288 files where it seems to hold another mesh section. Not decoded.
+After the last LOD (verified on all 2,458 `.sm` of the three mods, every file read to its end; layout from a received spec, see references.md):
+
+| Field | Notes |
+|---|---|
+| `u32 shadow` | 0 or 1 |
+| shadow LODs | if `shadow` is 1: a LOD list as the render one (`u32 nlod`, materials); 184 meshes, one LOD each |
+| `u32 size`, `size` bytes | portal block, starting with class id `0x99C3C2FC`; in every file, 54 bytes in 2,361 (contents not decoded; the 62-byte footer is `shadow` 0 plus this) |
 
 ## Collision block
 

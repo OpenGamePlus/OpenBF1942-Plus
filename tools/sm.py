@@ -16,20 +16,8 @@ from con import load_mod
 TRIANGLE_LIST, TRIANGLE_STRIP = 4, 5  # Direct3D primitive types
 
 
-def parse(d):
-    """-> {version, bbox, collision: [bytes], lods: [[{name, prim, fvf, stride, alpha, vertices, indices}]], end}"""
-    version, _ = struct.unpack_from("<II", d, 0)
-    if version not in (9, 10):
-        raise ValueError(f"unsupported .sm version {version}")
-    bbox = struct.unpack_from("<6f", d, 8)
-    o = 0x20 + (1 if version == 10 else 0)  # v10 has one extra byte, meaning unknown
-    (ncol,) = struct.unpack_from("<I", d, o)
-    o += 4
-    collision = []  # opaque blocks, layout not decoded yet
-    for _ in range(ncol):
-        (size,) = struct.unpack_from("<I", d, o)
-        collision.append(d[o + 4:o + 4 + size])
-        o += 4 + size
+def _lods(d, o):
+    """LOD list at o (u32 count, then per LOD its materials) -> (lods, offset after it)."""
     (nlod,) = struct.unpack_from("<I", d, o)
     o += 4
     lods = []
@@ -56,12 +44,46 @@ def parse(d):
                 raise ValueError(f"{m['name']}: bad index buffer")
             del m["nv"], m["ni"]
         lods.append(mats)
-    if o > len(d):
-        raise ValueError("truncated .sm")
-    return {"version": version, "bbox": bbox, "collision": collision, "lods": lods, "end": o}
+    return lods, o
+
+
+def parse(d):
+    """-> {version, bbox, collision: [bytes], lods: [[{name, prim, fvf, stride, alpha, vertices, indices}]], shadow: lods,
+    portal: bytes}"""
+    version, _ = struct.unpack_from("<II", d, 0)
+    if version not in (9, 10):
+        raise ValueError(f"unsupported .sm version {version}")
+    bbox = struct.unpack_from("<6f", d, 8)
+    o = 0x20 + (1 if version == 10 else 0)  # v10: one byte, 1 when the mesh has an object lightmap (stride 40)
+    (ncol,) = struct.unpack_from("<I", d, o)
+    o += 4
+    collision = []  # opaque blocks, layout not decoded yet
+    for _ in range(ncol):
+        (size,) = struct.unpack_from("<I", d, o)
+        collision.append(d[o + 4:o + 4 + size])
+        o += 4 + size
+    lods, o = _lods(d, o)
+    # Footer (version 9+): u32 shadow flag, then shadow LODs as the render ones (185 retail meshes), then the portal
+    # block: u32 size, size bytes starting with PORTAL_MAGIC (every retail mesh; 54 bytes in most, contents not decoded).
+    (shadow_flag,) = struct.unpack_from("<I", d, o)
+    o += 4
+    if shadow_flag not in (0, 1):
+        raise ValueError(f"unexpected shadow flag {shadow_flag}")
+    shadow = []
+    if shadow_flag:
+        shadow, o = _lods(d, o)
+    (size,) = struct.unpack_from("<I", d, o)
+    portal = d[o + 4:o + 4 + size]
+    o += 4 + size
+    if size and struct.unpack_from("<I", portal)[0] != PORTAL_MAGIC:
+        raise ValueError("unexpected portal block")
+    if o != len(d):
+        raise ValueError("truncated .sm" if o > len(d) else "trailing data after the .sm footer")
+    return {"version": version, "bbox": bbox, "collision": collision, "lods": lods, "shadow": shadow, "portal": portal}
 
 
 COLLISION_MAGIC = 0xEB97C2FA
+PORTAL_MAGIC = 0x99C3C2FC
 
 
 def parse_collision(b):
