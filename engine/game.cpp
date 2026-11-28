@@ -174,22 +174,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         }
         for (auto& inst : con.instances) {
             const ConObject* t = inst.deleted ? nullptr : object_template(inst.name);
-            if (!t) continue;
-            if (lower(t->type) != "spawnpoint") {  // spawn points inside a placed object (Battle of Britain's factory)
-                float at[3] = {}, r[3] = {};
-                for (auto& [k, a] : inst.props)
-                    if (k == "absoluteposition" && !a.empty()) parse_vec3(a[0], at);
-                    else if (k == "rotation" && !a.empty()) parse_vec3(a[0], r);
-                std::vector<NestedSpawn> found;
-                nested_spawns(inst.name, translate(at[0], at[1], at[2]) * rotation_ypr(r[0], r[1], r[2]), 0, found);
-                for (auto& [m, group, para] : found) {
-                    SpawnPt sp;
-                    sp.group = group, sp.para = para, sp.pos[0] = m.m[12], sp.pos[1] = m.m[13], sp.pos[2] = m.m[14];
-                    sp.yaw = std::atan2(m.m[8], m.m[10]) * 57.29578f;
-                    spawn_points.push_back(sp);
-                }
-                continue;
-            }
+            if (!t || lower(t->type) != "spawnpoint") continue;
             SpawnPt sp;
             for (auto& [k, a] : t->props)
                 if (k == "setgroup" && !a.empty()) sp.group = std::atoi(a[0].c_str());
