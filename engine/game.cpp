@@ -169,6 +169,8 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             for (auto& [m, a] : sm->second)
                 if (m == "group" && !a.empty()) g = std::atoi(a[0].c_str());
                 else if (m == "groupteam" && !a.empty() && g >= 0) group_team_[g] = std::clamp(std::atoi(a[0].c_str()), 0, 2);
+                else if ((m == "onlyforhuman" || m == "onlyforai") && !a.empty() && g >= 0 && std::atoi(a[0].c_str()))
+                    group_only_[g] = m == "onlyforhuman" ? 1 : 2;
         }
         for (auto& inst : con.instances) {
             const ConObject* t = inst.deleted ? nullptr : object_template(inst.name);
@@ -186,9 +188,9 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         move_spawns();
         bool skipped_one = false;  // the player takes one of its team's places
         for (const SpawnPt& sp : spawn_points) {
-            int tm = spawn_team(sp);
+            int tm = spawn_team(sp, 2);
             if (tm == 0 || !team_skins.count(tm)) continue;
-            if (tm == team && !skipped_one) {
+            if (tm == team && spawn_team(sp, 1) == team && !skipped_one) {
                 skipped_one = true;
                 continue;
             }
@@ -220,7 +222,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         // map's corner, which on Berlin is under water, out of the playing area).
         std::vector<const SpawnPt*> own;
         for (const SpawnPt& sp : spawn_points)
-            if (spawn_team(sp) == team) own.push_back(&sp);
+            if (spawn_team(sp, 1) == team) own.push_back(&sp);
         if (cx < 0 && player >= 0 && !own.empty()) {
             const SpawnPt* sp = own[std::uniform_int_distribution<size_t>(0, own.size() - 1)(rng)];
             phys.place_character(player, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
@@ -611,7 +613,8 @@ void Game::move_spawns() {
     }
 }
 
-int Game::spawn_team(const SpawnPt& sp) const {
+int Game::spawn_team(const SpawnPt& sp, int who) const {
+    if (auto o = group_only_.find(sp.group); o != group_only_.end() && o->second != who) return 0;  // onlyForHuman / onlyForAI
     if (sp.veh >= 0) return vehicles[static_cast<size_t>(sp.veh)].wrecked ? 0 : sp.team;
     for (auto& f : game.flags)
         if (f.group == sp.group) return f.team;
@@ -1524,14 +1527,14 @@ void Game::fly(Bot& b, float t, const float* target) {
 
 void Game::think(float t, float step) {
     move_spawns();
-    auto owned_spawn = [&](int tm) -> const SpawnPt* {
+    auto owned_spawn = [&](int tm, int who) -> const SpawnPt* {
         std::vector<const SpawnPt*> c;
         for (const SpawnPt& sp : spawn_points)
-            if (spawn_team(sp) == tm) c.push_back(&sp);
+            if (spawn_team(sp, who) == tm) c.push_back(&sp);
         return c.empty() ? nullptr : c[std::uniform_int_distribution<size_t>(0, c.size() - 1)(rng)];
     };
     if (player >= 0 && player_dead && t >= respawn_at && !game.winner)
-        if (const SpawnPt* sp = owned_spawn(team)) {
+        if (const SpawnPt* sp = owned_spawn(team, 1)) {
             phys.place_character(player, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
             phys.set_character_active(player, true);
             player_dead = false, player_hp = hitpoints(soldier_tmpl), cam.yaw = sp->yaw * 3.14159265f / 180.0f;
@@ -1542,7 +1545,7 @@ void Game::think(float t, float step) {
     for (Bot& b : bots) {
         if (!b.dead && b.veh < 0) phys.character_position(b.ch, b.pos);
         if (!b.dead || t - b.died_at < 10 || game.winner) continue;
-        const SpawnPt* sp = owned_spawn(b.team);
+        const SpawnPt* sp = owned_spawn(b.team, 2);
         if (!sp) continue;
         phys.place_character(b.ch, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
         phys.set_character_active(b.ch, true);

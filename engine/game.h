@@ -293,8 +293,8 @@ private:
     float hitpoints(const std::string& n) const;
     std::string primary(int tm, int kt) const;
     std::vector<std::string> kit_weapons(int tm, int kt) const;  // kit order, those with a projectile and medic packs
-    int spawn_team(const SpawnPt& sp) const;
-    std::map<int, int> group_team_;
+    int spawn_team(const SpawnPt& sp, int who) const;  // who: 1 the player, 2 a bot
+    std::map<int, int> group_team_, group_only_;  // group_only_: 1 onlyForHuman, 2 onlyForAI
     std::vector<std::pair<size_t, size_t>> ctf_items_;  // per CTF flag: first scene item, count
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();

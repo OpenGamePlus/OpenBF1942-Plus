@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — B4: co-op
+
+- Co-op is conquest on the `SinglePlayer` folder (server: tickets and bleed for modes 2 and 4 alike); `--mode coop` already loaded it. 17 co-op levels, 5 min: all run, no errors; Bulge ends (team 1 out of tickets).
+- Spawn groups `onlyForHuman` / `onlyForAI` are kept: Battle of Britain's bots now use only its 8 AI spawns. 78-level conquest sweep unchanged. Battle of Britain's Allies still never spawn (their spawns sit in object templates).
+
 ## 2026-11-27 — B4: capture the flag
 
 - Flag and base rules from the dedicated server (`Flag` / `FlagBase::handleUpdate`): take on foot, capture only with one's own flag home (+20), drop on death, return on a friendly touch (+5) or after `TimeToReSpawn`; the score limit counts captures. Flags drawn at their position. Tested (unit).

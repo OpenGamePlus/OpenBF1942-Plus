@@ -58,7 +58,7 @@ At 0 `hitpoints` a vehicle is destroyed: it shows the last child of its `LodObje
 
 A level's `Init.con` names each team's soldier (`game.setTeamSkin <team> <BFSoldier>`, El Alamein: 1 `GermanDesertSoldier`, 2 `BritishSoldier`) and five kits per team (`game.setKit <team> <0 scout | 1 assault | 2 anti-tank | 3 medic | 4 engineer> <Kit>`). A `Kit` adds `KitPart`s (helmet, packs) and `HandFireArms`; the first one with a projectile is taken as the primary (`GB_Assault`: `Bar1918`, then `Colt`, knife, grenades).
 
-Soldier spawn points: a `SpawnPoint`'s `setGroup` matches a `ControlPoint` template's `spawnGroupId`; that control point's `team` (0 = nobody yet) owns it. A group no control point names takes its team from `spawnPointManager.group <g>` / `groupTeam <team>` (main bases, airfields; El Alamein's TDM and CTF start every flag neutral and spawn only there). Which wins when both name a group is unverified; the flag does here. The engine stands one enemy soldier on each spawn point of the other team (911 on the 78 levels; none on the Pacific maps, whose soldiers start on carriers).
+Soldier spawn points: a `SpawnPoint`'s `setGroup` matches a `ControlPoint` template's `spawnGroupId`; that control point's `team` (0 = nobody yet) owns it. A group no control point names takes its team from `spawnPointManager.group <g>` / `groupTeam <team>` (main bases, airfields; El Alamein's TDM and CTF start every flag neutral and spawn only there). Which wins when both name a group is unverified; the flag does here. A group with `onlyForHuman 1` takes only the player, one with `onlyForAI 1` only bots (Battle of Britain's single-player and conquest folders, Coral Sea, global groups 72 and 75). The engine stands one enemy soldier on each spawn point of the other team (911 on the 78 levels; none on the Pacific maps, whose soldiers start on carriers).
 
 Soldiers are hit through a body that follows their capsule. Body part by hit height (shortcut for `setSkeletonCollisionBone`): head above 1.45 m → material 40, chest above 0.85 m → 41, legs → 42. A BAR bullet does 14.4 to a chest: three hits kill (30 hit points). Dead soldiers play `Lb/Ub_DieChestStand` once and stay down.
 
@@ -68,16 +68,16 @@ Soldiers are hit through a body that follows their capsule. Body part by hit hei
 
 Rules as read from those fields (the retail rules are not documented): soldiers of one team alone inside a flag's radius first neutralise an enemy flag (`timeToLoseControl`), then take a neutral one (`timeToGetControl`); the owner alone undoes progress; both teams present freeze it. A team holding fewer flags loses its `setTicketLostPerMin`; every death costs one ticket (the original: `ticketLosePerDeath`, conquest and co-op only); a team at 0 loses. Spawn points belong to the team holding their flag, so captured outposts move the front.
 
-### Other game modes (TDM and CTF implemented, co-op not)
+### Other game modes (TDM, CTF and co-op implemented)
 
 Read from the Linux dedicated server decompilation (`killPlayer`, `handleScore`, `gameStatusPlaying`, `ScoreManager`); `--mode` picks the mode, `--score-limit` stands for `game.serverScoreLimit`.
 
-- `GamePlayMode` values: 1 CTF, 2 conquest, 3 TDM, 4 co-op, 5 objective mode. Each level runs `gametypes/<mode>.con`, which loads that mode's spawns, object spawns and control points; CTF also places the two flag bases (`sobase` / `gebase` style templates, `FlagPole` on clients). Co-op sets `setTicketLostPerMin` 10000 for team 1 (Berlin).
+- `GamePlayMode` values: 1 CTF, 2 conquest, 3 TDM, 4 co-op, 5 objective mode. Each level runs `gametypes/<mode>.con`, which loads that mode's spawns, object spawns and control points; CTF also places the two flag bases (`sobase` / `gebase` style templates, `FlagPole` on clients). Co-op runs the level's `SinglePlayer` folder under the conquest rules (the server checks mode 2 or 4 together for tickets and the bleed); its scripts set their own tickets and bleed (Berlin: 10000 a minute for team 1). The server's `coopskill` and `coopcpu` settings (bot skill and share) are not read here; every spawn point gets a bot. 17 bf1942 levels have `gametypes/coop.con`.
 - Tickets (deaths and the fewer-flags bleed) count only in conquest, co-op and objective mode. In CTF and TDM flags still change hands, as spawn points only. El Alamein's `gametypes/tdm.con` loads the CTF folder.
 - Team score (`ScoreManager` defaults; no retail script changes them): kill +3 to the killer's team, death −1, team kill −3, capture +20, attack and defence +5, objective +5, objective team kill −15; `scoreManager.setKill` and siblings set them.
 - TDM ends when a team's score reaches the score limit; CTF when a team's captures do (0, the retail default, means no limit). At the time limit (`game.serverGameTime`, not implemented) the higher score wins in both, a tie is a draw.
 - CTF flags (`Flag::handleUpdate`, `FlagBase::handleUpdate`): a `FlagBase` instance (`team`, `flagTemplate`, `radius`, `setFlagLocation`) keeps its team's `Flag` (`radius`, `TimeToReSpawn`) at home. At home, the nearest enemy soldier on foot inside the base radius takes it; a soldier of the base's team on foot there with the enemy flag captures it, but only while his own flag is home (+20, the enemy flag goes home). A carrier who dies drops it where he was; a soldier of its team on foot within the flag radius sends it home (+5), else it goes home after `TimeToReSpawn` (10 s for most), and an enemy can take it again. Retail CTF exists on 10 bf1942 levels (those with `gametypes/ctf.con`).
-- Implemented: TDM, CTF and the mode-dependent tickets; the HUD shows team scores (TDM) or captures (CTF) where tickets do not count (the original's HUD in them is unmeasured). Not yet: co-op, the time limit, team-kill score (no friendly fire here); whether a carrier may ride a vehicle (ours may; bots carrying stay on foot).
+- Implemented: TDM, CTF, co-op and the mode-dependent tickets; the HUD shows team scores (TDM) or captures (CTF) where tickets do not count (the original's HUD in them is unmeasured). Not yet: the time limit, team-kill score (no friendly fire here); whether a carrier may ride a vehicle (ours may; bots carrying stay on foot).
 
 ## AI (implemented, placeholder)
 
@@ -104,5 +104,5 @@ El Alamein, simulated with `--sim`: outposts change hands from about 3 minutes i
 - Explosion radius (`material2` applies to the target hit only), effects (`e_*` templates), sounds.
 - Magazines and reloading; projectile drag; `fireingForce`, `recoil*`.
 - Secondary weapons and switching; held weapon drawing; soldiers spawning on vehicles (carriers); real skeleton hit boxes.
-- AI: the level `ai/` strategies, vehicle use, cities (spawns inside buildings, narrow doorways); spawning on ships.
-- Conquest: the real capture and ticket rules; CTF and co-op; the time limit.
+- AI: the level `ai/` strategies, vehicle use, cities (spawns inside buildings, narrow doorways); spawning on ships; spawn points inside object templates (Battle of Britain's Allies, `objects/allies_spawn_groups`), which get no soldier here.
+- Conquest: the real capture and ticket rules; the time limit; `coopskill` / `coopcpu`.
