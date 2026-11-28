@@ -32,6 +32,9 @@ struct GameOptions {
     bool shot = false;       // --shot: scripted demos, game time is simulated
     int score_limit = 0;     // --score-limit: game.serverScoreLimit (TDM), 0 none as the retail default
     float time_limit = 0;    // --time-limit, in minutes: game.serverGameTime (unit unverified), 0 none as the retail default
+    // --friendly-fire, percent: game.serverSoldierFriendlyFire, ...VehicleFriendlyFire and both ...OnSplash at once
+    // (retail ServerSettings.con: 100 each); the server scales damage to the shooter's own team by it, clamped to 0-200 %
+    float friendly_fire = 1;
 };
 
 // One frame of player input (keys and mouse, already mapped).

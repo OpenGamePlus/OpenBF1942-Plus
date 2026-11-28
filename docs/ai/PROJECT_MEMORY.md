@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Friendly fire
+
+- Own-team damage is scaled by the server's friendly-fire ratios (`calcDamage`; retail settings 100 %) instead of dropped; `--friendly-fire <percent>`. Team kills score −3. Sweep at 0 vs 100 %: no errors, captures 95 → 101.
+
 ## 2026-11-28 — Vehicles come back
 
 - Destroyed vehicles respawn at their spawner after the server's `calcSpawnDelay` (Min + (Max − Min) × (1 − players / max)); before, wrecks stayed for the whole round. `Physics::reset_vehicle`; tested (unit). Sweep: 78 came back, no errors.

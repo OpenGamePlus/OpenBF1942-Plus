@@ -53,6 +53,7 @@ int run(int argc, char** argv) {
                      "  (default 10) of conquest and prints flag changes and tickets\n"
                      "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP|GPM_OBJECTIVEMODE> <mod> lines (the original's maplist.con);\n"
                      "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n"
+                     "  --friendly-fire: percent of damage dealt to your own team (game.server*FriendlyFire*; default 100)\n"
                      "  --rounds: rounds on each level before the next (game.serverNumberOfRounds; default 1, -1 the same level forever)\n");
         return 2;
     }
@@ -64,6 +65,7 @@ int run(int argc, char** argv) {
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
     int score_limit = 0;
     float time_limit = 0;  // --time-limit, minutes
+    float friendly_fire = 1;  // --friendly-fire, percent / 100
     bool rotate = false;   // --maplist / --rounds: return 3 once a round has ended, for main to load the next one
     float sim_seconds = 10;  // --shot with --play: seconds of AI after the demo (--sim)
     for (int i = 4; i < argc; ++i) {
@@ -79,6 +81,7 @@ int run(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) score_limit = std::max(0, std::atoi(argv[++i]));
         else if ((!std::strcmp(argv[i], "--maplist") || !std::strcmp(argv[i], "--rounds")) && i + 1 < argc) rotate = true, ++i;
         else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
+        else if (!std::strcmp(argv[i], "--friendly-fire") && i + 1 < argc) friendly_fire = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 200.0f) / 100;
         else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 3600.0f);
         else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
             cx = std::stof(argv[i + 1]), cy = std::stof(argv[i + 2]), cz = std::stof(argv[i + 3]);
@@ -123,7 +126,7 @@ int run(int argc, char** argv) {
     }
 
     GameOptions opt;
-    opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty(), opt.score_limit = score_limit, opt.time_limit = time_limit;
+    opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty(), opt.score_limit = score_limit, opt.time_limit = time_limit, opt.friendly_fire = friendly_fire;
     Game game(vfs, con, hm, info, scene, spawns, opt, Camera{cx, cy, cz, yaw, pitch}, objects);
     {  // the game's texts (radio menu and messages), a loose file of the mod folder; without it keys are shown
         std::ifstream lex(std::filesystem::path(argv[1]) / "Mods" / argv[2] / "lexiconAll.dat", std::ios::binary);

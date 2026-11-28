@@ -1223,8 +1223,11 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 
 // Hits: damage = hit material vs the armour face met (else the vehicle's material). The explosion material (material2)
 // hits everything within the projectile's radius, falling off linearly to 0 at its edge (unverified); without a radius
-// it adds to the direct hit. Soldiers take no damage from their own team (shots carry the shooter's team as their tag).
+// it adds to the direct hit. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
+// by the friendly-fire ratio, as the dedicated server's GameServer::calcDamage: a soldier, or a vehicle with a crew of
+// that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
 void Game::apply_hits() {
+    auto ff = [&](int tag, int target_team) { return tag == target_team ? opt.friendly_fire : 1.0f; };
     auto hurt_player = [&](float d, int tag) {
         player_hp -= d;
         std::printf("you are hit: %.1f hp left\n", std::max(0.0f, player_hp));
@@ -1297,18 +1300,18 @@ void Game::apply_hits() {
         if (h.character >= 0 && h.character == player) {
             float hh = h.height * 1.8f / (posture == 2 ? 0.7f : posture == 1 ? 1.2f : 1.8f);  // as if standing
             part = hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42;
-            if (!player_dead && h.tag != team) hurt_player(direct(part), h.tag);
+            if (!player_dead) hurt_player(direct(part) * ff(h.tag, team), h.tag);
         } else if (h.character >= 0) {
             for (Bot& b : bots)
-                if (b.ch == h.character && !b.dead && h.tag != b.team) {
+                if (b.ch == h.character && !b.dead) {
                     float hh = h.height * 1.8f / body_height(b.posture);  // as if standing
-                    hurt_bot(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42), h.tag);
+                    hurt_bot(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag);
                 }
         } else if (h.vehicle >= 0) {
             for (size_t i = 0; i < vehicles.size(); ++i)
                 if (vehicles[i].id == h.vehicle && !vehicles[i].wrecked) {
                     int target = h.armor >= 0 ? h.armor : vehicles[i].material;
-                    hurt_vehicle(i, direct(target), target, h.tag);
+                    hurt_vehicle(i, direct(target) * ff(h.tag, vehicles[i].team), target, h.tag);
                 }
         }
         for (Target& tg : targets_) {  // objective targets: a hit on (or within 0.5 m of) the box, and the blast
@@ -1321,20 +1324,21 @@ void Game::apply_hits() {
             float dx = q[0] - h.pos[0], dy = q[1] + lift - h.pos[1], dz = q[2] - h.pos[2];
             return std::max(0.0f, 1 - std::sqrt(dx * dx + dy * dy + dz * dz) / h.radius);
         };
-        if (player >= 0 && !player_dead && cur < 0 && h.tag != team) {
+        if (player >= 0 && !player_dead && cur < 0) {
             float q[3];
             phys.character_position(player, q);
-            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f, h.tag);
+            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f * ff(h.tag, team), h.tag);
         }
         for (Bot& b : bots)
-            if (!b.dead && b.veh < 0 && h.tag != b.team)  // crews are inside their vehicle
-                if (float f = falloff(b.pos, 1); f > 0) hurt_bot(b, damage.damage(h.material2, 41) * f, h.tag);
+            if (!b.dead && b.veh < 0)  // crews are inside their vehicle
+                if (float f = falloff(b.pos, 1); f > 0) hurt_bot(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag);
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked) continue;
             Mat4 m = phys.transform(vehicles[i].id);
             float q[3] = {m.m[12], m.m[13], m.m[14]};
             // shortcut: distance to the vehicle's centre of mass, not its hull
-            if (float f = falloff(q, 0); f > 0) hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f, vehicles[i].material, h.tag);
+            if (float f = falloff(q, 0); f > 0)
+                hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag);
         }
     }
     // Hull impacts, as the Mac client's GameServer::handleCollisionLandOrWater (read from the decompilation):

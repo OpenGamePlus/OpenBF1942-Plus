@@ -13,12 +13,12 @@ int Conquest::owned(int team) const {
 }
 
 // Dedicated server killPlayer / ScoreManager::scoreEvent: one ticket (ticketLosePerDeath) in conquest and co-op; scores
-// in every mode. shortcut: no friendly fire here, so no team-kill score (-3).
+// in every mode: death -1, kill +3 to the killer's team, team kill (own team or self) -3 instead (unverified for self).
 void Conquest::death(int team, int killer) {
     if (team < 1 || team > 2 || winner) return;
     if (tickets_count()) tickets[static_cast<size_t>(team)] = std::max(0.0f, tickets[static_cast<size_t>(team)] - 1);
     score[static_cast<size_t>(team)] -= 1;
-    if (killer >= 1 && killer <= 2 && killer != team) score[static_cast<size_t>(killer)] += 3;
+    if (killer >= 1 && killer <= 2) score[static_cast<size_t>(killer)] += killer != team ? 3 : -3;
 }
 
 // shortcut: the retail rules are not documented; these follow the template fields (unverified):

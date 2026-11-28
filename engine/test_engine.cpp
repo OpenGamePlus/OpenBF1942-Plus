@@ -723,6 +723,14 @@ int main() {
         assert(q.score[2] == 5 && q.winner == 2 && ev.back() == "team 2 wins");
     }
 
+    // Team kill: the victim's team loses a ticket and 1 (the death), the killer's (the same) 3 more.
+    {
+        Conquest q;
+        q.flags = {ConquestFlag{}}, q.tickets = {0, 10, 10};
+        q.death(1, 1);
+        assert(q.tickets[1] == 9 && q.score[1] == -4 && q.score[2] == 0);
+    }
+
     // Time limit: tickets compare as a share of the start (conquest), scores elsewhere; equal is a draw.
     {
         Conquest q;
