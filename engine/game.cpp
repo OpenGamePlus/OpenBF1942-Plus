@@ -1212,7 +1212,7 @@ void Game::apply_hits() {
 // half the weapon's rate with ~2 deg of aim error. Otherwise it runs at 4 m/s straight for the nearest flag its
 // team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
 // player after 3) on a spawn point their team owns. Then the flags and tickets move on. t: game time.
-// Bots as crew. shortcut: all numbers guessed; no large ships; seats by order, not EntryPoint.
+// Bots as crew. shortcut: all numbers guessed; large ships only manned, never sailed; seats by order, not EntryPoint.
 void Game::seat_point(const Veh& v, size_t s, float out[3]) const {
     Mat4 m = phys.transform(v.id);
     const float* p = v.seats[s].pos;
@@ -1250,15 +1250,23 @@ void Game::board(Bot& b, float t) {
     b.board_at = t + 3;
     for (size_t vi = 0; vi < vehicles.size(); ++vi) {
         Veh& v = vehicles[vi];
-        bool boat = troop_boat(v);
-        if (v.wrecked || (v.ship && !boat) || (v.team && v.team != b.team)) continue;
+        bool boat = troop_boat(v), big = v.ship && !boat;
+        if (v.wrecked || (v.team && v.team != b.team)) continue;
         Mat4 m = phys.transform(v.id);
         float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
         if (dx * dx + dz * dz > (10 + v.len) * (10 + v.len)) continue;
-        int s = -1;
-        if (v.seats[0].who == -2 && !v.team) s = 0;
-        for (size_t k = 1; k < v.seats.size() && s < 0 && v.team; ++k)  // landing craft also take passengers
-            if (v.seats[k].who == -2 && (boat || !v.seats[k].weapon.name.empty())) s = static_cast<int>(k);
+        int s = -1, aboard = 0;
+        for (const Seat& st : v.seats) aboard += st.who != -2;
+        if (v.seats[0].who == -2 && !v.team && !big) s = 0;
+        // Landing craft also take passengers. Larger ships (gunboats, destroyers, carriers) are not sailed: bots man
+        // their guns from within 10 m of the seat, at most 2 a ship (shortcut: guessed, so most stay in the fight).
+        for (size_t k = 1; k < v.seats.size() && s < 0 && (v.team || big) && (!big || aboard < 2); ++k) {
+            if (v.seats[k].who != -2 || (!boat && v.seats[k].weapon.name.empty())) continue;
+            float q[3];
+            seat_point(v, k, q);
+            float sx = q[0] - b.pos[0], sy = q[1] - b.pos[1], sz = q[2] - b.pos[2];
+            if (!big || sx * sx + sy * sy + sz * sz < 10 * 10) s = static_cast<int>(k);
+        }
         if (s < 0) continue;
         if (v.plane && s == 0 && (t < v.no_pilot_until || !runway_clear(vi))) continue;
         if (v.plane && s == 0 && want_plane(vi) != static_cast<int>(&b - bots.data()) && want_plane(vi) >= 0) continue;
@@ -1425,7 +1433,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
 // under 40 m plus 2.5 s of its sink rate. With bombs left and the target on the ground it flies over it level instead.
 // Stuck for 12 s (also after coming down) or not up after 40 s: it gets out, and bots leave that aircraft alone for
 // 5 minutes (shortcut: no taxiing; parked aircraft facing a wall never get off).
-// shortcut: our own controller with guessed gains and heights (the original's AI flight is unread); no bombs, no landing.
+// shortcut: our own controller with guessed gains and heights (the original's AI flight is unread); no landing.
 void Game::fly(Bot& b, float t, const float* target) {
     Veh& v = vehicles[static_cast<size_t>(b.veh)];
     Mat4 m = phys.transform(v.id);

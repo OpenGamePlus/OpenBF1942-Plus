@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — Bots man ship guns
+
+- Larger ships were left out of boarding. Bots now man a free armed seat within 10 m on any ship (at most 2 per ship), never the helm: traced on Midway (Shokaku and Enterprise AA, Yamato and Hatsuzuki guns) and Wake.
+- 78-level sweep: no errors; boardings 1,020 → 1,067, only Midway, Iwo Jima and Omaha change. Main guns seldom fire: gunners see 120 m.
+
 ## 2026-11-27 — Bombs burst on contact
 
 - Maintainer report: no bombs in play. Bombs say `dieAfterColl 0` like grenades, so they bounced and went off only on their 20 s fuse. Bouncing now needs `hasCollisionEffect 0` too (grenades, mines, packs); bombs (`hasCollisionEffect 1`) burst on contact. Tested (parse); traced a Spitfire drop hitting the ground.
