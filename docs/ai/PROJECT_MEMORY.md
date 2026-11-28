@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — Bombs burst on contact
+
+- Maintainer report: no bombs in play. Bombs say `dieAfterColl 0` like grenades, so they bounced and went off only on their 20 s fuse. Bouncing now needs `hasCollisionEffect 0` too (grenades, mines, packs); bombs (`hasCollisionEffect 1`) burst on contact. Tested (parse); traced a Spitfire drop hitting the ground.
+
 ## 2026-11-27 — Pilots skip blocked aircraft
 
 - Traces (contact listener, wheel forces; not committed) showed Wake's deck Zero pushing against the Val parked in front of it, not a wall or hull friction. Bots now take only aircraft with no vehicle in the 60 m ahead. The take-off rudder gain went from 3 to 1 (it pinned the Stuka's tail wheel at -20 deg).

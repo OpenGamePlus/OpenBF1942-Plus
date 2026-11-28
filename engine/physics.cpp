@@ -338,12 +338,14 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     if (!p || !(wd.velocity > 0 || (wd.alt && wd.velocity == 0))) return WeaponDef{};  // bombs fall from rest
     wd.name = lower(name);
     wd.projectile = lower(proj);
+    bool die_after = true, collision_effect = true;
     for (auto& [k, a] : p->props) {
         if (a.empty()) continue;
         if (k == "material") wd.material = std::atoi(a[0].c_str());
         else if (k == "material2") wd.material2 = std::atoi(a[0].c_str());
         else if (k == "radius") wd.radius = std::clamp(num(a), 0.0f, 100.0f);
-        else if (k == "dieaftercoll") wd.bounce = std::atoi(a[0].c_str()) == 0;
+        else if (k == "dieaftercoll") die_after = std::atoi(a[0].c_str()) != 0;
+        else if (k == "hascollisioneffect") collision_effect = std::atoi(a[0].c_str()) != 0;
         else if (k == "explodenearenemydistance") wd.near = std::clamp(num(a), 0.0f, 100.0f);
         else if (k == "endeffecttemplate") wd.end_effect = lower(a[0]);
         else if (k == "timetolive") {  // CRD_NONE/<seconds>/...
@@ -351,6 +353,8 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
             if (s != std::string::npos) wd.ttl = std::clamp(static_cast<float>(std::atof(a[0].c_str() + s + 1)), 0.1f, 360.0f);
         }
     }
+    // Grenades, mines and packs (no collision effect) bounce and rest until their fuse; bombs (dieAfterColl 0 too) burst on contact.
+    wd.bounce = !die_after && !collision_effect;
     return wd;
 }
 

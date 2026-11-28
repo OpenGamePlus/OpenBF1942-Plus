@@ -63,7 +63,7 @@ struct WeaponDef {
     float radius = 0;                   // projectile radius: explosion (material2 damage falls off to 0 at it)
     std::string end_effect;             // projectile endEffectTemplate (an EffectBundle: explosion sound, later visuals)
     std::string projectile;             // lower-case projectile template (its sound script plays in flight)
-    bool bounce = false;                // dieAfterColl 0 (grenades, mines, explosive packs)
+    bool bounce = false;                // dieAfterColl 0 with hasCollisionEffect 0 (grenades, mines, explosive packs)
     float near = 0;                     // explodeNearEnemyDistance (mines), 0: none
     bool heals = false;                 // magType 1: a medic pack ("healing type"), fires no projectile
     bool alt = false;                   // setInputFire c_PIAltFire: on the alternate trigger (bombs)

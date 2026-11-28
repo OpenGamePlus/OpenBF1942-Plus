@@ -640,9 +640,13 @@ int main() {
     }
 
     // Weapons: a bomb rack (setInputFire c_PIAltFire, velocity 0) is a weapon of its own; a velocity-0 gun is none.
+    // dieAfterColl 0 bounces only without a collision effect: grenades rest until their fuse, bombs burst on contact.
     {
         Vfs vfs;
-        std::string w = "ObjectTemplate.create Projectile Bomb\nObjectTemplate.material 230\n"
+        std::string w = "ObjectTemplate.create Projectile Bomb\nObjectTemplate.material 230\nObjectTemplate.dieAfterColl 0\n"
+                        "ObjectTemplate.hasCollisionEffect 1\n"
+                        "ObjectTemplate.create Projectile Nade\nObjectTemplate.dieAfterColl 0\nObjectTemplate.hasCollisionEffect 0\n"
+                        "ObjectTemplate.create FireArms Thrower\nObjectTemplate.projectileTemplate Nade\nObjectTemplate.velocity 10\n"
                         "ObjectTemplate.create FireArms Rack\nObjectTemplate.projectileTemplate Bomb\nObjectTemplate.velocity 0\n"
                         "ObjectTemplate.setInputFire c_PIAltFire\nObjectTemplate.magSize 2\n"
                         "ObjectTemplate.create FireArms Dud\nObjectTemplate.projectileTemplate Bomb\nObjectTemplate.velocity 0\n";
@@ -650,7 +654,8 @@ int main() {
         Con con(vfs);
         con.run("w.con");
         WeaponDef rack = weapon_def(con, "Rack");
-        assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230);
+        assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230 && !rack.bounce);
+        assert(weapon_def(con, "Thrower").bounce);
         assert(weapon_def(con, "Dud").name.empty());
     }
 
