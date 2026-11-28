@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — .baf block size byte
+
+- The `.baf` block's second byte is the block length in 16-bit words, header included (510,314 / 510,314 blocks); debt row closed.
+
 ## 2026-11-28 — .sm footer and v10 byte
 
 - The `.sm` footer is a shadow flag, shadow LODs in the render-LOD layout (184 meshes) and a portal block (class `0x99C3C2FC`, in every mesh): all 2,458 meshes of the three mods now parse to their end (`tools/sm.py`). The v10 byte is the object-lightmap flag (344 / 344 with lightmap UVs). Tested (synthetic).

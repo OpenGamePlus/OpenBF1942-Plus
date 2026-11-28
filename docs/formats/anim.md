@@ -36,7 +36,7 @@ The stored pose is *not* the skin's bind pose (the flag skeleton holds a waving 
 | `u32 nframes`, `u8 prec` | `prec` 11–15 |
 | per bone | `u16 total_words`, then 7 channels: `qx qy qz qw px py pz` |
 | per channel | `u16 words`, then blocks until `words` are used |
-| block | `u8 head`, `u8` (unused); `n = head & 0x7f`; `head & 0x80`: one `i16` repeated `n` times, else `n` literal `i16` |
+| block | `u8 head`, `u8 size`; `n = head & 0x7f`; `head & 0x80`: one `i16` repeated `n` times, else `n` literal `i16`. `size` is the block's length in 16-bit words, header included (2 repeated, n + 1 literal): all 510,314 blocks of the 1,593 `.baf` of the three mods |
 
 Every channel decodes to exactly `nframes` values; `total_words` = sum of the channel `words`.
 

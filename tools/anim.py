@@ -81,7 +81,7 @@ def parse_baf(d):
             (ln,) = struct.unpack_from("<H", d, o)
             o += 2
             end, vals = o + 2 * ln, []
-            while o < end:  # blocks: count in low 7 bits; high bit = one repeated value
+            while o < end:  # blocks: count in low 7 bits; high bit = one repeated value; 2nd byte = block words
                 head = d[o]
                 n = head & 0x7F
                 o += 2
