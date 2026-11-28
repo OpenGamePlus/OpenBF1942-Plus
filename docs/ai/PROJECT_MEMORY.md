@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Capture progress resets
+
+- Server `ControlPoint`: capture progress starts over when the attackers leave or only the owner stands there (both timers reset; we kept it, or let the owner undo it slowly); unset capture times default to 5 s (we had 10). Tested (unit); sweep identical (no half-made capture abandoned in the runs).
+
 ## 2026-11-28 — Level load order
 
 - The server's `Game::load` runs the game mode before `StaticObjects.con` (we ran it after); fixed in the engine and `tools/con.py`. Sweep: same objects, bots and spawns; only parked-vehicle settling changes. Retail scripts use only `run`, `if`/`else`/`endIf`, `beginrem`, `include`, `var`: the spec's `while` / `elseIf` / `const` are not needed for them.

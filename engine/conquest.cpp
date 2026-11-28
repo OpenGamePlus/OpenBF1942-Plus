@@ -23,7 +23,8 @@ void Conquest::death(int team, int killer) {
 
 // shortcut: the retail rules are not documented; these follow the template fields (unverified):
 // one team alone in the radius first neutralises an enemy flag (timeToLoseControl), then takes a neutral one
-// (timeToGetControl); the owner alone undoes progress; both teams present freeze it. A team at 0 tickets loses.
+// (timeToGetControl); progress starts over when the attackers leave or only the owner is there (dedicated server
+// ControlPoint::control / faildGettingControl reset both timers); both teams present freeze it (unverified). A team at 0 tickets loses.
 std::vector<std::string> Conquest::update(float dt, const std::vector<std::array<int, 3>>& present) {
     std::vector<std::string> events;
     if (winner || !(dt > 0)) return events;
@@ -40,9 +41,8 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
         int t1 = present[i][1], t2 = present[i][2];
         if (f.locked || (t1 > 0 && t2 > 0)) continue;
         int alone = t1 > 0 ? 1 : t2 > 0 ? 2 : 0;
-        if (!alone) continue;
-        if (alone == f.team) {
-            f.progress = std::max(0.0f, f.progress - dt / std::max(f.to_lose, 0.1f)), f.attacker = 0;
+        if (!alone || alone == f.team) {  // nobody, or the owner alone: progress starts over (control, faildGettingControl)
+            f.progress = 0, f.attacker = 0;
             continue;
         }
         if (f.attacker != alone) f.attacker = alone, f.progress = 0;

@@ -11,7 +11,7 @@ namespace obf {
 struct ConquestFlag {
     std::string name;      // setControlPointName
     float pos[3] = {};
-    float radius = 10, to_get = 10, to_lose = 10;  // radius, timeToGetControl, timeToLoseControl (s)
+    float radius = 10, to_get = 5, to_lose = 5;  // radius, timeToGetControl, timeToLoseControl (s; ControlPointTemplate defaults)
     int team = 0, group = -1;                      // owner (0 nobody), spawnGroupId
     bool locked = false;                           // unableToChangeTeam (main bases)
     float progress = 0;                            // towards neutral (owned) or towards the attacker (neutral)

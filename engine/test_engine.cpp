@@ -674,8 +674,13 @@ int main() {
         for (int i = 0; i < 95; ++i) q.update(0.1f, attack);
         assert(q.flags[1].team == 0);
         for (int i = 0; i < 20; ++i) q.update(0.1f, both);  // contested: frozen
+        assert(q.flags[1].progress > 0.9f);
         for (int i = 0; i < 6; ++i) q.update(0.1f, attack);
         assert(q.flags[1].team == 2 && q.owned(2) == 1 && q.owned(1) == 1);
+        std::vector<std::array<int, 3>> retake = {{0, 0, 0}, {0, 2, 0}}, none = {{0, 0, 0}, {0, 0, 0}};
+        for (int i = 0; i < 30; ++i) q.update(0.1f, retake);  // team 1 3 s of 5 on it, then leaves: starts over
+        q.update(0.1f, none);
+        assert(q.flags[1].team == 2 && q.flags[1].progress == 0);
         q.bleed = {0, 60, 60};  // team 2 holds Mid, worth 100: team 1 loses a ticket a second
         q.flags[1].area_value = 100, q.flags[0].area_value = 50;  // team 1's base alone, 50: no bleed of team 2
         for (int i = 0; i < 51; ++i) q.update(0.1f, both);  // 5.1 s
