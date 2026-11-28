@@ -39,6 +39,9 @@ struct Animation {
 
 Skeleton ske_parse(const std::vector<uint8_t>& data);
 Skin skn_parse(const std::vector<uint8_t>& data);
+// The influences a vertex keeps (Mac client dice::anim::Skin): weights >= 0.01, heaviest first, at most 4; none left:
+// the read ones (at most 4) with equal weights; more than 2: the first two, the first weighing 1 - the second.
+void skin_weights(std::vector<SkinInfluence>& inf);
 Animation baf_parse(const std::vector<uint8_t>& data);
 
 // World matrix per skeleton bone. biped_root: turn 3ds Max space (up -z, facing +y) to Y-up facing +z (soldiers).

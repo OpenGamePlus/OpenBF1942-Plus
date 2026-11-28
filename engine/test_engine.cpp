@@ -190,6 +190,19 @@ int main() {
         u32(1), u32(1), f32(1), f32(0.5f), f32(0), d.push_back(1), u16(0), f32(1), f32(0), f32(0.5f), f32(0), u16(1), nm("Tip");
         Skin skin = skn_parse(d);
         assert(skin.bones.size() == 1 && skin.bones[0] == "Tip");
+        // Weights as the original keeps them: under 0.01 dropped, heaviest first, more than two cut to two.
+        auto infs = [](std::initializer_list<float> w) {
+            std::vector<SkinInfluence> v;
+            uint16_t b = 0;
+            for (float x : w) v.push_back({b++, x, {0, 0, 0}});
+            return v;
+        };
+        std::vector<SkinInfluence> w3 = infs({0.2f, 0.5f, 0.3f, 0.005f});
+        skin_weights(w3);
+        assert(w3.size() == 2 && w3[0].bone == 1 && w3[1].bone == 2 && std::fabs(w3[0].weight - 0.7f) < 1e-6f && w3[1].weight == 0.3f);
+        std::vector<SkinInfluence> w0 = infs({0.001f, 0.002f});
+        skin_weights(w0);
+        assert(w0.size() == 2 && w0[0].weight == 0.5f && w0[1].weight == 0.5f);
         // Animation: Tip, 2 frames, 90 deg about z then identity, x = 2 m (prec 10).
         d.clear();
         u32(3), u16(1), nm("Tip"), u32(2), d.push_back(10), u16(17);

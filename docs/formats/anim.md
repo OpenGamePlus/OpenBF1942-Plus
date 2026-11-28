@@ -26,6 +26,7 @@ The stored pose is *not* the skin's bind pose (the flag skeleton holds a waving 
 - The `.sm` named by the `AnimatedMesh` geometry template (`file`) supplies vertices, UVs and materials; `setSkin` names the `.skn`.
 - A mesh vertex belongs to the record with the same position. Exact float match for 60 of 89 animated meshes, within 1 mm for 4 more; the other 25 are tank tracks whose skin covers only part of the mesh (the rest stays rigid).
 - Skinned position = `Σ weight × BoneWorld × offset` — the offset is already in bone space, so no inverse bind matrices.
+- Influences kept (the Mac client's `dice::anim::Skin`, applied by `engine/anim.cpp` at load): weights under 0.01 are dropped, the rest go heaviest first, at most 4; with none left, the read ones share equal weights; more than 2 are cut to the first two, the first weighing 1 − the second. Retail skins: 30,964 vertices with one influence, 5,380 with two, 99 with three to five, 366 weights under 0.01, 17 vertices whose weights sum to 0.
 
 ## Animation (`.baf`)
 

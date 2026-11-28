@@ -1,5 +1,6 @@
 #include "anim.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -73,6 +74,19 @@ Skeleton ske_parse(const std::vector<uint8_t>& d) {
     return s;
 }
 
+void skin_weights(std::vector<SkinInfluence>& inf) {
+    std::vector<SkinInfluence> kept, light;
+    for (const SkinInfluence& i : inf) (i.weight >= 0.01f ? kept : light).push_back(i);
+    std::stable_sort(kept.begin(), kept.end(), [](const SkinInfluence& a, const SkinInfluence& b) { return a.weight > b.weight; });
+    if (kept.size() > 4) kept.resize(4);
+    if (kept.empty() && !light.empty()) {
+        kept.assign(light.begin(), light.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(light.size(), 4)));
+        for (SkinInfluence& i : kept) i.weight = 1.0f / static_cast<float>(inf.size());
+    }
+    if (kept.size() > 2) kept.resize(2), kept[0].weight = 1 - kept[1].weight;
+    inf = std::move(kept);
+}
+
 Skin skn_parse(const std::vector<uint8_t>& d) {
     Reader r{d};
     if (r.get<uint32_t>() != 1) throw std::runtime_error("SKN: unsupported version");
@@ -90,6 +104,7 @@ Skin skn_parse(const std::vector<uint8_t>& d) {
             for (float& f : inf.offset) f = r.get<float>();
             rec.influences.push_back(inf);
         }
+        skin_weights(rec.influences);
     }
     uint16_t nb = r.get<uint16_t>();
     for (uint16_t i = 0; i < nb; ++i) s.bones.push_back(r.name());

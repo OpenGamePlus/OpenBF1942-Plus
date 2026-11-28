@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Skin weights as the original
+
+- Skin influences are trimmed as the Mac client's `dice::anim::Skin` does (drop < 0.01, heaviest first, at most two with the first = 1 − the second, equal weights when none is left); affects 116 retail vertices. Tested (unit).
+
 ## 2026-11-28 — .baf block size byte
 
 - The `.baf` block's second byte is the block length in 16-bit words, header included (510,314 / 510,314 blocks); debt row closed.
