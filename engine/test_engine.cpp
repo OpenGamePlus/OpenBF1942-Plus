@@ -350,7 +350,7 @@ int main() {
         assert(fly(0, 0, 1).m[1] < -0.1f);   // roll +1: right wing (x axis) down
         assert(fly(1, 0, 0).m[8] > 0.05f);   // yaw +1: nose towards +x
     }
-    // Boat (LCVP floats): 4 x lift 6 hold g with 9.81 / 24 of each 2.8 m column under water, so the origin rests
+    // Boat (LCVP floats): 4 x lift 6 (x g / 9.82) hold g with 9.82 / 24 of each 2.8 m column under water, so the origin rests
     // 0.3 + 0.409 x 2.8 = 1.444 m below the surface (retail spawns LCVPs 1.44 m below waterLevel).
     {
         Heightmap hm;
@@ -404,7 +404,7 @@ int main() {
         assert(std::count_if(hits.begin(), hits.end(), [&](const Physics::Hit& h) { return h.character == ch; }) == 1);
     }
 
-    // Parachute: falls freely, then settles near sqrt(g / k) = 6.4 m/s for k = 24 / 100; landing speed reported once.
+    // Parachute: falls freely, then settles near sqrt(g / k) = 7.83 m/s for k = 24 / 100; landing speed reported once.
     {
         Heightmap hm;
         hm.n = 32, hm.y_scale = 1, hm.h.assign(32 * 32, 0);
@@ -418,11 +418,11 @@ int main() {
         phys.character_position(ch, p0);
         phys.step(1.0f / 60);
         phys.character_position(ch, p1);
-        assert(std::fabs((p0[1] - p1[1]) * 60 - 6.39f) < 0.2f);
+        assert(std::fabs((p0[1] - p1[1]) * 60 - 7.7f) < 0.3f);  // 7.6 measured: the explicit drag step
         for (int i = 0; i < 60 * 40 && !phys.character_on_ground(ch); ++i) phys.step(1.0f / 60);
         phys.step(1.0f / 60);
         float land = phys.take_landing(ch);
-        assert(phys.character_on_ground(ch) && !phys.parachute_open(ch) && land > 5.5f && land < 7 && phys.take_landing(ch) == 0);
+        assert(phys.character_on_ground(ch) && !phys.parachute_open(ch) && land > 7 && land < 8.5f && phys.take_landing(ch) == 0);
     }
 
     // Soldier: lands on the ground, walks 5 m in 1 s, jumps, and swims with the head above water.
@@ -522,7 +522,7 @@ int main() {
         assert(std::fabs(p[1] - 8.6f) < 0.3f);
     }
 
-    // Crashes: a wheel-less box dropped 20 m hits the terrain head-on at ~19.8 m/s; one dropped into water reports a
+    // Crashes: a wheel-less box dropped 20 m hits the terrain head-on at ~24.3 m/s (sqrt(2 g h)); one dropped into water reports a
     // splash once; resting on the ground reports nothing more.
     {
         Heightmap hm;
@@ -535,7 +535,7 @@ int main() {
         for (int i = 0; i < 150; ++i) phys.step(1.0f / 60);
         auto crashes = phys.take_crashes();
         assert(!crashes.empty() && crashes[0].vehicle == v && !crashes[0].water && crashes[0].material == -1);
-        assert(std::fabs(crashes[0].speed - 19.8f) < 0.6f && crashes[0].cos > 0.98f);
+        assert(std::fabs(crashes[0].speed - 24.3f) < 0.7f && crashes[0].cos > 0.98f);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         assert(phys.take_crashes().empty());
         Physics sea(hm, 128, 30);

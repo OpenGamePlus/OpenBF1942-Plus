@@ -38,7 +38,7 @@ using namespace JPH;
 
 namespace {
 
-constexpr float kGravity = 9.81f, kStep = 1.0f / 60.0f;
+constexpr float kStep = 1.0f / 60.0f;
 constexpr ObjectLayer kStatic = 0, kMoving = 1;
 
 struct BpLayers final : BroadPhaseLayerInterface {
@@ -789,7 +789,9 @@ void Physics::Impl::forces(Vehicle& v) {
 //      regulated wings are taken to hold 1 g together. Unverified.
 void Physics::Impl::wings(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com) {
     // shortcut: placeholder constants, tuned so a Mustang climbs out at ~30 m/s and rolls/pitches briskly.
-    const float kLift = 0.01f, kFlap = 0.001f, kRegulateSpeed = 30.0f;
+    // Lift values are tuned for g = 9.82: the Mac client's PhysicsWing / PhysicsFloatingBundle::updatePhysics scale
+    // them by the world gravity / 9.82.
+    const float kLift = 0.01f * kGravity / 9.82f, kFlap = 0.001f * kGravity / 9.82f, kRegulateSpeed = 30.0f;
     BodyInterface& bi = sys.GetBodyInterface();
     const VehicleDef& d = v.def;
     Vec3 fwd = T.GetAxisZ();
@@ -819,7 +821,7 @@ void Physics::Impl::wings(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3
     }
 }
 
-// Floats (unverified, docs/formats/vehicles.md): each lifts setFloatMaxLift x mass x the submerged fraction of its
+// Floats (unverified, docs/formats/vehicles.md): each lifts setFloatMaxLift x g / 9.82 x mass x the submerged fraction of its
 // column, straight up, and damps vertical motion. Sideways slip of the hull is damped at the centre (a keel), so long
 // hulls can still turn on their rudders; forward drag is the template's drag (forces()). Returns whether any float is wet.
 bool Physics::Impl::floats(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com) {
@@ -836,7 +838,7 @@ bool Physics::Impl::floats(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec
         if (sub <= 0) continue;
         wet_share += sub / static_cast<float>(d.floats.size());
         Vec3 vp = lin + ang.Cross(Vec3(p - com));
-        bi.AddForce(v.id, Vec3(0, f.lift * sub * d.mass - kVertical * vp.GetY() * sub * share, 0), p);
+        bi.AddForce(v.id, Vec3(0, f.lift * kGravity / 9.82f * sub * d.mass - kVertical * vp.GetY() * sub * share, 0), p);
     }
     if (wet_share > 0) bi.AddForce(v.id, side * (-kSide * lin.Dot(side) * wet_share * d.mass));
     return wet_share > 0;

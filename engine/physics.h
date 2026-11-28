@@ -15,6 +15,10 @@
 
 namespace obf {
 
+// The original's world gravity (BasicPhysicsSystem's default, -14.73 m/s^2 in the Linux server decompilation; no
+// retail script changes it): about 1.5 g. Projectiles, soldiers, vehicles and particles all fall at it.
+constexpr float kGravity = 14.73f;
+
 struct WheelDef {
     float pos[3] = {};          // wheel centre at rest, vehicle space
     float radius = 0.4f;

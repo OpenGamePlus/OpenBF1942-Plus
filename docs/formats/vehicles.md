@@ -57,16 +57,20 @@ All physical parts carry `hasMobilePhysics`, `hasCollisionPhysics`, `hasResponse
 
 All 122 / 142 / 172 `PlayerControlObject`s of bf1942 / XPack1 / XPack2 build and simulate without error, except passenger seats and `Destroyable_Bridge`, which have no geometry of their own. On flat ground every `setVehicleCategory VCLand` vehicle with wheels (7 cars, 13 tracked; Sherman and others declare their category elsewhere and were checked separately) settles upright and drives; the M3A1 half-track and the Sexton still touch the ground with their hull and accelerate at about two thirds of the others.
 
+## Gravity
+
+The world gravity is **14.73 m/s²** (about 1.5 g): the default of the server's `BasicPhysicsSystem` in the Linux decompilation; no retail script sets it. Soldiers, vehicles, projectiles and (inferred) particles fall at it; wing and float lift scale by g / 9.82, so lift values in the templates hold a 9.82 world. Until 2026-11-28 we used 9.81.
+
 ## Aircraft (implemented, unverified)
 
 An aircraft is a `PlayerControlObject` whose `Engine` is `c_ETPlane`, plus `Wing` children: main wings with `setRegulateToLift`, ailerons (`setInputToPitch c_PIRoll`), elevators (`c_PIPitch`), a rudder and a fuselage side wing (both rolled −90°, so their normal is sideways). Example values (Mustang): main wings `setFlapLift 3`, `setRegulateToLift 4.91`, `setPositionOffset` = minus their position; ailerons `setWingLift 2.5`, `setFlapLift 2`, ±30° at 120 °/s.
 
 | Part | Reading |
 |---|---|
-| `Wing` | force along the wing normal at position + `setPositionOffset` (vehicle axes; for main wings this is the model origin). Per wing, as acceleration × mass: −0.01 · `setWingLift` · v_n · \|v\| (angle-of-attack lift and damping, capped so it cannot overshoot in one step) − 0.001 · `setFlapLift` · deflection · v_f² (control). Constants are placeholders |
+| `Wing` | force along the wing normal at position + `setPositionOffset` (vehicle axes; for main wings this is the model origin). Per wing, as acceleration × mass: −0.01 · `setWingLift` · v_n · \|v\| (angle-of-attack lift and damping, capped so it cannot overshoot in one step) − 0.001 · `setFlapLift` · deflection · v_f² (control), both × g / 9.82 (the Mac client's `PhysicsWing::updatePhysics` scales lift by the world gravity over 9.82). Constants are placeholders |
 | Normal | wing local y with its forward part removed: sweep + dihedral tilt it ~0.5° back, which as built-in incidence made a hands-off Mustang loop slowly |
 | Deflection | input × sign of `setAcceleration` (pitch component), moving at `setMaxSpeed` / range. A positive pitch rotation raises the trailing edge (Direct3D convention), so it pushes down. Result: `c_PIRoll` +1 rolls right, `c_PIYaw` +1 turns right (as cars), `c_PIPitch` +1 lowers the nose (stick forward) |
-| `setRegulateToLift` | every retail regulated wing (27) says 4.91 = g/2. Read per wing, the Il-2 (one such wing) would get 0.5 g and the SBD (three) 1.5 g, so the regulated wings are taken to hold 1 g together, scaled by (v_f / 30 m/s)² below 30 m/s: aircraft fly level hands-off and climb by pointing the nose |
+| `setRegulateToLift` | every retail regulated wing (27) says 4.91 (= 9.82 / 2; the world gravity is 14.73, see below). Read per wing, the Il-2 (one such wing) would get 0.5 g and the SBD (three) 1.5 g, so the regulated wings are taken to hold 1 g together, scaled by (v_f / 30 m/s)² below 30 m/s: aircraft fly level hands-off and climb by pointing the nose |
 | `Engine` `c_ETPlane` | thrust along the body axis at the centre of mass: Σ `setTorque` / 4 m/s². Fighters have 15 × 5 (torque × differential), twins 2 × ~7.5 × ~2.1, the B-17 4 × 2.6 × 1.9: summed torque matches the fighters' (B-17 lower), the product does not. Wheels are not driven |
 | Centre of mass | at the model origin, where the main wings' lift acts |
 | `LandingGear` | its springs are wheels as on cars; no retraction |
@@ -81,7 +85,7 @@ A boat has `FloatingBundle` children (4 on the LCVP, 6 on the Elco, 8 on destroy
 
 | Part | Reading |
 |---|---|
-| `FloatingBundle` | a buoyant column from its position down `setHullHeight`; lifts `setFloatMaxLift` × mass × the fraction of the column under `waterLevel`, straight up, and damps vertical motion. `setFloatMinLift`, `setSinkingSpeedMod`, `setDragModifier` unused |
+| `FloatingBundle` | a buoyant column from its position down `setHullHeight`; lifts `setFloatMaxLift` × g / 9.82 × mass × the fraction of the column under `waterLevel` (Mac client `PhysicsFloatingBundle::updatePhysics`: the LCVP still rests 1.44 m deep, as retail spawns it), straight up, and damps vertical motion. `setFloatMinLift`, `setSinkingSpeedMod`, `setDragModifier` unused |
 | Water drag | sideways slip of the hull damped at the centre of mass (a keel, 2 /s × wet fraction); damping at each float would also brake rotation and pin long hulls (a Fletcher turned 0.08 °/s). Forward drag is the template's `drag` |
 | `Engine` `c_ETShip` | propeller: Σ `setTorque` / 4 m/s² while any float is wet; half power astern. Torque × differential would make the Elco PT boat as slow as an LCVP; torque alone ranks them Elco 38, Type 38 27, LCVP 20 m/s, destroyers and carriers ~5 m/s |
 | Rudders | the aircraft wing model unchanged (flap lift × speed²) |
@@ -131,7 +135,7 @@ Ladders:
 - Within 0.6 m of the box, feet from 0.5 m below its foot to its top: walking towards it climbs at 2.5 m/s, held at the ladder until the last metre so it steps off on top; walking away while off the ground climbs down; no input holds on. Speeds and reach are guesses (the original's ladder rules are unread); tested on a synthetic ladder. Bots climb when they walk into one (one extra stuck sidestep on Aberdeen in the 78-level sweep, all else unchanged).
 
 Parachute and falls:
-- `setParachuteDrag 24` is used as a quadratic drag over `mass 100`, so the soldier sinks at about 6.4 m/s. `setParachuteSpeed 30` is not read.
+- `setParachuteDrag 24` is used as a quadratic drag over `mass 100`, so the soldier sinks at about 7.6 m/s (√(g/k) = 7.8 with g 14.73, less the explicit step). `setParachuteSpeed 30` is not read.
 - Space while falling opens it, and it closes on landing. The `Parachute` model is drawn above the soldier while it is open, with its origin (the harness) 1.3 m up at the shoulders, fitted by eye on a screenshot.
 - Landing faster than 10 m/s costs hit points, all of them at 20 m/s; both values are guessed.
 - Bots take no fall damage.

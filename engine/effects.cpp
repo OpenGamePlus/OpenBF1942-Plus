@@ -223,7 +223,7 @@ void Effects::step(float dt) {
             for (Particle& p : er.ps) {
                 p.age += dt;
                 float f = p.age / p.ttl;
-                p.vel[1] -= 9.81f * p.gravity * pd.gravity_t.at(f) * dt;
+                p.vel[1] -= 14.73f * p.gravity * pd.gravity_t.at(f) * dt;
                 float keep = std::max(0.0f, 1 - p.drag * dt);
                 for (int i = 0; i < 3; ++i) p.vel[i] *= keep, p.pos[i] += p.vel[i] * dt;
                 p.rot += p.rot_speed * pd.rotation_speed_t.at(f) * dt, p.frame += p.anim_speed * dt;

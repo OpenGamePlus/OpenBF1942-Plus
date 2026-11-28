@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — World gravity 14.73
+
+- A received spec set (unknown author, from the same decompilation) said gravity is −14.73; confirmed in the Linux server's `BasicPhysicsSystem` constructor, no retail script changes it. Wing and float lift scale by g / 9.82 (Mac client `PhysicsWing` / `PhysicsFloatingBundle`), so the LCVP still floats 1.44 m deep. Bot aim, grenade arcs and particles use it too.
+- 78-level sweep: no errors; grenades 150 → 191, packs 93 → 133, bombs 87 → 110, stuck 19,968 → 18,613.
+
 ## 2026-11-28 — C4 research: MemeFile menus
 
 - `MemeFile 2.0` container read from the Mac client (`ClassIStream`, `Object::load`): string table, u16 name / class indices, size-framed records. `tools/meme.py` parses all 94 menu files of the three mods (63,761 objects, 97 classes); `TransformNode` (X, Y, Width, Height) read field by field. Spec: meme.md. Tested (synthetic).

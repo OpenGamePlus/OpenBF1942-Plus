@@ -1481,7 +1481,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         float dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
         if (dist > 1 && fl > 1e-4f) {
             float tof = dist / std::max(st.weapon.velocity, 1.0f);
-            d[1] += 0.5f * 9.81f * tof * tof;  // lead the drop
+            d[1] += 0.5f * kGravity * tof * tof;  // lead the drop
             float yaw_err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(f[0], f[2]), 6.2831853f) * 57.29578f;
             float pitch_err = (std::atan2(d[1], std::sqrt(d[0] * d[0] + d[2] * d[2])) - std::asin(std::clamp(f[1] / fl, -1.0f, 1.0f))) * 57.29578f;
             // Mouse right turns right, mouse down lowers the gun (the player's mapping).
@@ -1624,9 +1624,9 @@ void Game::fly(Bot& b, float t, const float* target) {
     if (Seat& st = v.seats[0]; target && !st.alt.name.empty() && target[1] - floor_at(target[0], target[2]) < 4) {
         float vel[3];
         phys.velocity(v.id, vel);
-        float h = P[1] - 1.5f - target[1], disc = vel[1] * vel[1] + 2 * 9.81f * h;
+        float h = P[1] - 1.5f - target[1], disc = vel[1] * vel[1] + 2 * kGravity * h;
         if (h > 5 && disc >= 0) {
-            float tf = (vel[1] + std::sqrt(disc)) / 9.81f, ix = P[0] + vel[0] * tf - target[0], iz = P[2] + vel[2] * tf - target[2];
+            float tf = (vel[1] + std::sqrt(disc)) / kGravity, ix = P[0] + vel[0] * tf - target[0], iz = P[2] + vel[2] * tf - target[2];
             if (ix * ix + iz * iz < 20 * 20 && drop(v, st, t, b.team)) ++bombs;
         }
     }
@@ -1762,7 +1762,7 @@ void Game::think(float t, float step) {
             if (bool r = gun_ammo.reloading(t); r && !b.was_reloading) sounds.push_back({gun.name, {b.pos[0], b.pos[1] + 1.5f, b.pos[2]}, static_cast<int>(bi), true});
             b.was_reloading = gun_ammo.reloading(t);
             // A grenade at soldiers 12-35 m away, at most every 8 s (guessed): the low arc that lands on them.
-            float hd = std::sqrt(d[0] * d[0] + d[2] * d[2]), v = b.grenade.velocity, gr = 9.81f;
+            float hd = std::sqrt(d[0] * d[0] + d[2] * d[2]), v = b.grenade.velocity, gr = kGravity;
             float disc = v * v * v * v - gr * (gr * hd * hd + 2 * d[1] * v * v);
             if (!b.grenade.name.empty() && veh < 0 && hd > 12 && hd < 35 && disc > 0 && t >= b.next_grenade && t - b.seen_at > 1.5f &&
                 b.grenades.take(t)) {
