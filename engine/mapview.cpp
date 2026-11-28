@@ -39,7 +39,7 @@ std::string text(const Vfs& vfs, const std::string& path) {
 int run(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows pitch (up = nose down) and roll, A/D rudder; right mouse aims turrets\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -57,6 +57,7 @@ int run(int argc, char** argv) {
     std::string mode = "conquest", soldier, drive, play;
     bool look_demo = false;  // --shot vehicle demo: keep the gun straight ahead (--fire-ahead)
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
+    int score_limit = 0;
     float sim_seconds = 10;  // --shot with --play: seconds of AI after the demo (--sim)
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
@@ -68,6 +69,7 @@ int run(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--play") && i + 1 < argc) play = argv[++i];
         else if (!std::strcmp(argv[i], "--fire-ahead")) look_demo = true;
         else if (!std::strcmp(argv[i], "--kit") && i + 1 < argc) kit = std::clamp(std::atoi(argv[++i]), 0, 4);
+        else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) score_limit = std::max(0, std::atoi(argv[++i]));
         else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 3600.0f);
         else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
             cx = std::stof(argv[i + 1]), cy = std::stof(argv[i + 2]), cz = std::stof(argv[i + 3]);
@@ -112,7 +114,7 @@ int run(int argc, char** argv) {
     }
 
     GameOptions opt;
-    opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty();
+    opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty(), opt.score_limit = score_limit;
     Game game(vfs, con, hm, info, scene, spawns, opt, Camera{cx, cy, cz, yaw, pitch}, objects);
     {  // the game's texts (radio menu and messages), a loose file of the mod folder; without it keys are shown
         std::ifstream lex(std::filesystem::path(argv[1]) / "Mods" / argv[2] / "lexiconAll.dat", std::ios::binary);

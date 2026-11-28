@@ -10,8 +10,13 @@ int Conquest::owned(int team) const {
     return static_cast<int>(std::count_if(flags.begin(), flags.end(), [&](const ConquestFlag& f) { return f.team == team; }));
 }
 
-void Conquest::death(int team) {
-    if (team >= 1 && team <= 2 && !winner) tickets[static_cast<size_t>(team)] = std::max(0.0f, tickets[static_cast<size_t>(team)] - 1);
+// Dedicated server killPlayer / ScoreManager::scoreEvent: one ticket (ticketLosePerDeath) in conquest and co-op; scores
+// in every mode. shortcut: no friendly fire here, so no team-kill score (-3).
+void Conquest::death(int team, int killer) {
+    if (team < 1 || team > 2 || winner) return;
+    if (tickets_count()) tickets[static_cast<size_t>(team)] = std::max(0.0f, tickets[static_cast<size_t>(team)] - 1);
+    score[static_cast<size_t>(team)] -= 1;
+    if (killer >= 1 && killer <= 2 && killer != team) score[static_cast<size_t>(killer)] += 3;
 }
 
 // shortcut: the retail rules are not documented; these follow the template fields (unverified):
@@ -43,6 +48,12 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
             f.team = alone, f.attacker = 0;
         }
     }
+    if (mode == 3) {  // TDM (handleScore): first team at the score limit wins
+        for (int t = 1; t <= 2 && score_limit > 0 && !winner; ++t)
+            if (score[static_cast<size_t>(t)] >= score_limit) winner = t, events.push_back("team " + std::to_string(t) + " wins");
+        return events;
+    }
+    if (!tickets_count()) return events;  // shortcut: CTF's flag rules not implemented
     int o1 = owned(1), o2 = owned(2);
     if (o1 < o2) tickets[1] = std::max(0.0f, tickets[1] - bleed[1] * dt / 60);
     if (o2 < o1) tickets[2] = std::max(0.0f, tickets[2] - bleed[2] * dt / 60);
@@ -55,6 +66,7 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
 
 Conquest conquest_from(const Con& con) {
     Conquest q;
+    q.mode = con.mode == "ctf" ? 1 : con.mode == "tdm" ? 3 : con.mode == "coop" ? 4 : 2;
     auto ot = con.templates.find("objecttemplate");
     for (auto& inst : con.instances) {
         if (inst.deleted || ot == con.templates.end()) continue;

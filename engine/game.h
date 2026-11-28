@@ -29,6 +29,7 @@ struct GameOptions {
     int kit = 1;             // 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
     bool fire_ahead = false; // vehicle demo: gun straight ahead, no steering
     bool shot = false;       // --shot: scripted demos, game time is simulated
+    int score_limit = 0;     // --score-limit: game.serverScoreLimit (TDM), 0 none as the retail default
 };
 
 // One frame of player input (keys and mouse, already mapped).
@@ -293,11 +294,12 @@ private:
     std::string primary(int tm, int kt) const;
     std::vector<std::string> kit_weapons(int tm, int kt) const;  // kit order, those with a projectile and medic packs
     int spawn_team(const SpawnPt& sp) const;
+    std::map<int, int> group_team_;  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();
     void walk(float forward, float right, bool jump, bool slow);
     void fire(float t);
     float game_time() const { return now; }
-    void player_dies();
+    void player_dies(int killer = 0);
     void apply_hits();
     void think(float t, float step);
     void demo_play(float sim_seconds);

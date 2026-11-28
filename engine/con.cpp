@@ -192,7 +192,7 @@ void Con::load_game() {
 
 void Con::load_level(const std::string& level, const std::string& mode) {
     // shortcut: engine-side level sequence is assumed (Init, StaticObjects, game mode as host), unverified.
-    level_dir = "bf1942/levels/" + lower(level);
+    level_dir = "bf1942/levels/" + lower(level), this->mode = lower(mode);
     run(level_dir + "/init.con");
     run(level_dir + "/staticobjects.con");
     std::string gm = level_dir + "/gametypes/" + lower(mode);

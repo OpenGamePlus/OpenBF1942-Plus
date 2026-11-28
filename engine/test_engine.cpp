@@ -683,6 +683,21 @@ int main() {
         assert(q.winner == 2 && !ev.empty() && ev.back() == "team 2 wins");
     }
 
+    // TDM: no tickets lost (deaths or fewer flags); kill +3 to the killer's team, death -1; first at the score limit wins.
+    {
+        Conquest q;
+        ConquestFlag f;
+        f.team = 1;
+        q.flags = {f}, q.tickets = {0, 10, 10}, q.bleed = {0, 60, 60}, q.mode = 3, q.score_limit = 5;
+        std::vector<std::array<int, 3>> none = {{0, 0, 0}};
+        q.death(1, 2), q.death(2, 0);
+        for (int i = 0; i < 50; ++i) q.update(0.1f, none);
+        assert(q.tickets[1] == 10 && q.tickets[2] == 10 && q.score[1] == -1 && q.score[2] == 2 && !q.winner);
+        q.death(1, 2);
+        std::vector<std::string> ev = q.update(0.1f, none);
+        assert(q.score[2] == 5 && q.winner == 2 && ev.back() == "team 2 wins");
+    }
+
     // Damage: materialDamage x damageMod(attGroup, defGroup), material groups default to the material number.
     {
         Vfs vfs;

@@ -37,7 +37,7 @@ public:
     // Commands with no active object (renderer.*, textureManager.*): subsystem -> [(method, args)].
     std::unordered_map<std::string, std::vector<std::pair<std::string, std::vector<std::string>>>> settings;
     std::map<std::string, int> unknown, missing;
-    std::string level_dir;
+    std::string level_dir, mode;  // mode: the game mode load_level ran (lower case)
 
 private:
     void command(const std::string& name, const std::vector<std::string>& args);

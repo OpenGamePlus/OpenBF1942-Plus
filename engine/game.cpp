@@ -105,6 +105,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     // Conquest (engine/conquest.*): flags change hands, tickets run down. Bots of both teams start on the spawn points
     // their team owns: a SpawnPoint's setGroup is a ControlPoint's spawnGroupId, owned by that flag's team (0: nobody).
     game = conquest_from(con);
+    game.score_limit = opt.score_limit;
     if (player >= 0) {
         // Infantry navigation: the level's <Map>/Pathfinding/*infantr*level0map.raw (the name varies by level).
         for (const std::string& p : vfs.paths(con.level_dir + "/pathfinding/")) {
@@ -156,6 +157,12 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             for (auto& [k, a] : inst.props)
                 if (k == "absoluteposition" && !a.empty()) parse_vec3(a[0], d.pos);
             if ((d.soldiers || d.vehicles) && d.radius > 0 && (d.health > 0 || !d.ammo.empty())) depots.push_back(d);
+        }
+        if (auto sm = con.settings.find("spawnpointmanager"); sm != con.settings.end()) {
+            int g = -1;
+            for (auto& [m, a] : sm->second)
+                if (m == "group" && !a.empty()) g = std::atoi(a[0].c_str());
+                else if (m == "groupteam" && !a.empty() && g >= 0) group_team_[g] = std::clamp(std::atoi(a[0].c_str()), 0, 2);
         }
         for (auto& inst : con.instances) {
             const ConObject* t = inst.deleted ? nullptr : object_template(inst.name);
@@ -602,7 +609,8 @@ int Game::spawn_team(const SpawnPt& sp) const {
     if (sp.veh >= 0) return vehicles[static_cast<size_t>(sp.veh)].wrecked ? 0 : sp.team;
     for (auto& f : game.flags)
         if (f.group == sp.group) return f.team;
-    return 0;
+    auto g = group_team_.find(sp.group);  // shortcut: a flag's owner wins over groupTeam (precedence unverified)
+    return g != group_team_.end() ? g->second : 0;
 }
 
 // E: get into the nearest vehicle within reach (shortcut: 5 m + half its length, not the EntryPoint radius);
@@ -1062,11 +1070,11 @@ void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def
     if (ammo.rounds == 0 && !ammo.reloading(now)) v.weapon = "weaponoutofammo" + w, v.weapon_hold = shot, v.span = 0;
 }
 
-void Game::player_dies() {
+void Game::player_dies(int killer) {
     player_dead = true, respawn_at = game_time() + 3;
     note("You were killed");
     phys.set_character_active(player, false);
-    game.death(team);
+    game.death(team, killer);
     std::printf("you died\n");
 }
 
@@ -1083,13 +1091,13 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 // hits everything within the projectile's radius, falling off linearly to 0 at its edge (unverified); without a radius
 // it adds to the direct hit. Soldiers take no damage from their own team (shots carry the shooter's team as their tag).
 void Game::apply_hits() {
-    auto hurt_player = [&](float d) {
+    auto hurt_player = [&](float d, int tag) {
         player_hp -= d;
         std::printf("you are hit: %.1f hp left\n", std::max(0.0f, player_hp));
         float p[3];
         phys.character_position(player, p);
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
-        if (player_hp <= 0) player_dies();
+        if (player_hp <= 0) player_dies(tag);
     };
     auto hurt_bot = [&](Bot& b, float d, int tag) {
         b.hp -= d;
@@ -1098,7 +1106,7 @@ void Game::apply_hits() {
         b.dead = true, b.died_at = game_time();
         phys.character_position(b.ch, b.pos);
         phys.kill_character(b.ch);
-        game.death(b.team);
+        game.death(b.team, tag);
         ++deaths[static_cast<size_t>(std::clamp(b.team, 0, 2))];
         if (tag == team) std::printf("%s (team %d) killed\n", b.tmpl.c_str(), b.team);
         note(b.tmpl + (tag == team ? " killed by your team" : " killed"));
@@ -1129,7 +1137,7 @@ void Game::apply_hits() {
                 hurt_bot(cb, 1e6f, tag);
             }
         note(v.name + " destroyed");
-        if (static_cast<int>(i) == cur && player >= 0) get_in_out(), player_dies();  // the crew dies with it
+        if (static_cast<int>(i) == cur && player >= 0) get_in_out(), player_dies(tag);  // the crew dies with it
         phys.drive(v.id, 0, 0);
     };
     for (const Physics::Hit& h : phys.take_hits()) {
@@ -1155,7 +1163,7 @@ void Game::apply_hits() {
         if (h.character >= 0 && h.character == player) {
             float hh = h.height * 1.8f / (posture == 2 ? 0.7f : posture == 1 ? 1.2f : 1.8f);  // as if standing
             part = hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42;
-            if (!player_dead && h.tag != team) hurt_player(direct(part));
+            if (!player_dead && h.tag != team) hurt_player(direct(part), h.tag);
         } else if (h.character >= 0) {
             for (Bot& b : bots)
                 if (b.ch == h.character && !b.dead && h.tag != b.team) {
@@ -1177,7 +1185,7 @@ void Game::apply_hits() {
         if (player >= 0 && !player_dead && cur < 0 && h.tag != team) {
             float q[3];
             phys.character_position(player, q);
-            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f);
+            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f, h.tag);
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0 && h.tag != b.team)  // crews are inside their vehicle
@@ -2053,9 +2061,9 @@ void Game::demo_play(float sim_seconds) {
     for (int i = 0; i < static_cast<int>(sim_seconds * 60) && !game.winner; ++i) walk(0, 0, false, false), tick();
     int alive = 0, running = 0;
     for (const Bot& b : bots) alive += !b.dead, running += !b.dead && b.moving;
-    std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f%s; player %s; "
+    std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f, score %d / %d%s; player %s; "
                 "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d\n",
-                now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2],
+                now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2], game.score[1], game.score[2],
                 game.winner ? (game.winner == 1 ? ", team 1 won" : ", team 2 won") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
                 detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks);
     // Parked vehicles after 5 s: those pushed away (spawned inside something) or tipped over.
@@ -2227,7 +2235,8 @@ HudInfo Game::hud_info() const {
     float full = std::max(1.0f, hitpoints(soldier_tmpl));
     h.on = true, h.team = team, h.hp = static_cast<int>(std::ceil(std::max(0.0f, player_hp) * 100 / full));  // percent
     h.winner = game.winner;
-    for (int t = 0; t < 2; ++t) h.tickets[t] = static_cast<int>(game.tickets[t + 1]), h.flags[t] = game.owned(t + 1);
+    for (int t = 0; t < 2; ++t)  // shortcut: TDM and CTF show the team score there (the original's HUD in them unmeasured)
+        h.tickets[t] = game.tickets_count() ? static_cast<int>(game.tickets[t + 1]) : game.score[t + 1], h.flags[t] = game.owned(t + 1);
     h.weapon = hand.name;
     if (!hand_ammo.unlimited) h.rounds = hand_ammo.rounds, h.spare = hand_ammo.spare, h.reloading = hand_ammo.reloading(now);
     // HUD textures: the kit's health bar (by its name: GB_Assault -> assault), the weapon's magazine

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — B4: team deathmatch
+
+- Team scores (kill +3, death −1, server `ScoreManager` defaults); tickets only in conquest and co-op; TDM won at `--score-limit` (retail 0: none). The HUD shows scores where tickets do not count. Tested (unit).
+- Spawn groups without a flag take `spawnPointManager.groupTeam`: El Alamein TDM had no bots (its flags start neutral). It also adds base spawns in conquest: 22 of 78 sweep runs change (more bots), no errors.
+
 ## 2026-11-27 — B4 research: game modes
 
 - Linux server decompilation: mode enum (1 CTF, 2 conquest, 3 TDM, 4 co-op, 5 objective), death tickets only in conquest and co-op, CTF / TDM end on `serverScoreLimit`. Written up in weapons.md; nothing implemented. Our engine runs conquest whatever `--mode` says (CTF gets no bots: no control points).
