@@ -242,10 +242,17 @@ private:
     struct SpawnPt {
         float pos[3] = {}, yaw = 0;
         int group = -1;
+        bool para = false;  // setSpawnAsParaTroper: spawns in the air, parachute open
         int veh = -1, team = 0;  // on a ship (moves with vehicle `veh`, local offset `local`), owned by `team`
         float local[3] = {};
     };
     void move_spawns();  // spawn points on vehicles follow them
+    struct NestedSpawn {
+        Mat4 at;
+        int group;
+        bool para;
+    };
+    void nested_spawns(const std::string& n, Mat4 at, int depth, std::vector<NestedSpawn>& out) const;
     struct Bot {
         int ch = -1, team = 0;
         std::string tmpl;

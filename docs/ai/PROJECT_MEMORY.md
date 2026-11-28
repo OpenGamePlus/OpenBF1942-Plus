@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Spawn points inside objects, paratroopers
+
+- Spawn points inside spawned objects that are not vehicles now count (the ship search, shared): Battle of Britain's Allies finally spawn (conquest 0 → 6 bots, co-op 22); Caen and Essen gain their paratrooper object's 6.
+- `setSpawnAsParaTroper` opens the parachute at spawn (bots and player; the player died falling from Caen's 35 m). 78-level sweep: 10 runs change (those three maps and Market Garden), no errors.
+
 ## 2026-11-28 — B4: map rotation
 
 - `--maplist <file>` in the game window reads `game.addLevel` lines (the original's `maplist.con`); 10 s after a round ends the next level loads in the same process, wrapping. Checked in the window: El Alamein CTF → Kursk → El Alamein with 15 s rounds.

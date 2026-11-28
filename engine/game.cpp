@@ -174,10 +174,26 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         }
         for (auto& inst : con.instances) {
             const ConObject* t = inst.deleted ? nullptr : object_template(inst.name);
-            if (!t || lower(t->type) != "spawnpoint") continue;
+            if (!t) continue;
+            if (lower(t->type) != "spawnpoint") {  // spawn points inside a placed object (Battle of Britain's factory)
+                float at[3] = {}, r[3] = {};
+                for (auto& [k, a] : inst.props)
+                    if (k == "absoluteposition" && !a.empty()) parse_vec3(a[0], at);
+                    else if (k == "rotation" && !a.empty()) parse_vec3(a[0], r);
+                std::vector<NestedSpawn> found;
+                nested_spawns(inst.name, translate(at[0], at[1], at[2]) * rotation_ypr(r[0], r[1], r[2]), 0, found);
+                for (auto& [m, group, para] : found) {
+                    SpawnPt sp;
+                    sp.group = group, sp.para = para, sp.pos[0] = m.m[12], sp.pos[1] = m.m[13], sp.pos[2] = m.m[14];
+                    sp.yaw = std::atan2(m.m[8], m.m[10]) * 57.29578f;
+                    spawn_points.push_back(sp);
+                }
+                continue;
+            }
             SpawnPt sp;
             for (auto& [k, a] : t->props)
                 if (k == "setgroup" && !a.empty()) sp.group = std::atoi(a[0].c_str());
+                else if (k == "setspawnasparatroper" && !a.empty()) sp.para = std::atoi(a[0].c_str()) != 0;
             float rot[3] = {};
             for (auto& [k, a] : inst.props)
                 if (k == "absoluteposition" && !a.empty()) parse_vec3(a[0], sp.pos);
@@ -185,6 +201,17 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             sp.yaw = rot[0];
             spawn_points.push_back(sp);
         }
+        for (const SpawnPoint& o : spawns)  // and inside spawned objects that are not vehicles (Battle of Britain's factory)
+            if (!def_for(o.name)) {
+                std::vector<NestedSpawn> found;
+                nested_spawns(o.name, o.world, 0, found);
+                for (auto& [m, group, para] : found) {
+                    SpawnPt sp;
+                    sp.group = group, sp.para = para, sp.pos[0] = m.m[12], sp.pos[1] = m.m[13], sp.pos[2] = m.m[14];
+                    sp.yaw = std::atan2(m.m[8], m.m[10]) * 57.29578f;
+                    spawn_points.push_back(sp);
+                }
+            }
         move_spawns();
         bool skipped_one = false;  // the player takes one of its team's places
         for (const SpawnPt& sp : spawn_points) {
@@ -210,6 +237,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm), b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
             std::copy(sp.pos, sp.pos + 3, b.pos);
             b.ch = phys.add_character(sp.pos[0], sp.pos[1] + 0.1f, sp.pos[2]);
+            if (sp.para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
             for (DrawItem& item : build_object(con, vfs, b.tmpl, Mat4::identity(), skipped, nullptr, hide_1p)) ++b.parts, scene.push_back(std::move(item));
             b.held_first = scene.size(), b.held_parts = add_weapon_items(b.weapon.name);
             b.side_first = scene.size(), b.side_parts = add_weapon_items(b.sidearm.name);
@@ -226,6 +254,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         if (cx < 0 && player >= 0 && !own.empty()) {
             const SpawnPt* sp = own[std::uniform_int_distribution<size_t>(0, own.size() - 1)(rng)];
             phys.place_character(player, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
+            if (sp->para && chute_k > 0) phys.open_parachute(player, chute_k);
             cam.yaw = sp->yaw * 3.14159265f / 180.0f;
             std::printf("player starts on a team %d spawn point at %.0f %.0f %.0f\n", team, sp->pos[0], sp->pos[1], sp->pos[2]);
         }
@@ -525,33 +554,44 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
     if (v.seats.empty()) v.seats.push_back(Seat{}), v.seats[0].weapon = def->weapon, v.seats[0].ammo = Ammo::full(def->weapon), std::copy(def->exit, def->exit + 3, v.seats[0].exit);
     // Ships carry spawn points (FletcherSoldierSpawn): owned by the spawner's team when it has teamOnVehicle 1.
     if (team_on > 0) {
-        std::function<void(const std::string&, Mat4, int)> find = [&](const std::string& n, Mat4 at, int depth) {
-            const ConObject* t = object_template(n);
-            if (!t || depth > 12) return;
-            if (lower(t->type) == "spawnpoint") {
-                SpawnPt sp;
-                sp.veh = static_cast<int>(vehicles.size()), sp.team = team_on;
-                sp.local[0] = at.m[12], sp.local[1] = at.m[13], sp.local[2] = at.m[14];
-                spawn_points.push_back(sp);
-                return;
-            }
-            std::string child;
-            float pos[3] = {}, rot[3] = {};
-            auto flush = [&] {
-                if (!child.empty()) find(child, at * translate(pos[0], pos[1], pos[2]) * rotation_ypr(rot[0], rot[1], rot[2]), depth + 1);
-                child.clear(), pos[0] = pos[1] = pos[2] = rot[0] = rot[1] = rot[2] = 0;
-            };
-            for (auto& [k, a] : t->props) {
-                if (a.empty()) continue;
-                if (k == "addtemplate") flush(), child = a[0];
-                else if (k == "setposition" && !child.empty()) parse_vec3(a[0], pos);
-                else if (k == "setrotation" && !child.empty()) parse_vec3(a[0], rot);
-            }
-            flush();
-        };
-        find(name, Mat4::identity(), 0);
+        std::vector<NestedSpawn> found;
+        nested_spawns(name, Mat4::identity(), 0, found);
+        for (auto& [at, group, para] : found) {
+            SpawnPt sp;
+            sp.veh = static_cast<int>(vehicles.size()), sp.team = team_on;
+            sp.local[0] = at.m[12], sp.local[1] = at.m[13], sp.local[2] = at.m[14];
+            spawn_points.push_back(sp);
+        }
     }
     vehicles.push_back(v);
+}
+
+// The SpawnPoint templates under template `n` (addTemplate children, setPosition / setRotation), each with its
+// transform from `at` and its setGroup.
+void Game::nested_spawns(const std::string& n, Mat4 at, int depth, std::vector<NestedSpawn>& out) const {
+    const ConObject* t = object_template(n);
+    if (!t || depth > 12) return;
+    if (lower(t->type) == "spawnpoint") {
+        NestedSpawn s{at, -1, false};
+        for (auto& [k, a] : t->props)
+            if (k == "setgroup" && !a.empty()) s.group = std::atoi(a[0].c_str());
+            else if (k == "setspawnasparatroper" && !a.empty()) s.para = std::atoi(a[0].c_str()) != 0;
+        out.push_back(s);
+        return;
+    }
+    std::string child;
+    float pos[3] = {}, rot[3] = {};
+    auto flush = [&] {
+        if (!child.empty()) nested_spawns(child, at * translate(pos[0], pos[1], pos[2]) * rotation_ypr(rot[0], rot[1], rot[2]), depth + 1, out);
+        child.clear(), pos[0] = pos[1] = pos[2] = rot[0] = rot[1] = rot[2] = 0;
+    };
+    for (auto& [k, a] : t->props) {
+        if (a.empty()) continue;
+        if (k == "addtemplate") flush(), child = a[0];
+        else if (k == "setposition" && !child.empty()) parse_vec3(a[0], pos);
+        else if (k == "setrotation" && !child.empty()) parse_vec3(a[0], rot);
+    }
+    flush();
 }
 
 const ConObject* Game::object_template(const std::string& n) const {
@@ -1537,6 +1577,7 @@ void Game::think(float t, float step) {
         if (const SpawnPt* sp = owned_spawn(team, 1)) {
             phys.place_character(player, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
             phys.set_character_active(player, true);
+            if (sp->para && chute_k > 0) phys.open_parachute(player, chute_k);
             player_dead = false, player_hp = hitpoints(soldier_tmpl), cam.yaw = sp->yaw * 3.14159265f / 180.0f;
             refill_loadout();
             if (phys.set_posture(player, 0)) posture = 0, lying = false;
@@ -1549,6 +1590,7 @@ void Game::think(float t, float step) {
         if (!sp) continue;
         phys.place_character(b.ch, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
         phys.set_character_active(b.ch, true);
+        if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
         b.dead = false, b.hp = hitpoints(b.tmpl), b.yaw = sp->yaw, b.target = -2, b.seen_at = -1;
         b.ammo = Ammo::full(b.weapon), b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm);
         b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
