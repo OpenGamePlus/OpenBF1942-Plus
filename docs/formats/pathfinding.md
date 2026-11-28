@@ -1,6 +1,6 @@
 # AI path-finding maps
 
-Status: **level 0 decoded and verified (all 207 level-0 maps of the three mods parse to their end; El Alamein and Berlin line up with the level's objects); levels 1+ and `<type>.raw` / `<type>info.raw` not decoded.** Reader: `tools/pathfinding.py`, `engine/nav.*`.
+Status: **cell maps decoded and verified: all 460 `<name>level<k>map.raw` and `<type>info.raw` of the three mods parse to their end with the generic layout below (4 odd XPack2 boat maps excepted); level 0 lines up with the level's objects (El Alamein, Berlin). The 104 strategic `<type>.raw` have the expected size; their records are not decoded.** Reader: `tools/pathfinding.py` (`cells`, `parse`), `engine/nav.*` (level 0).
 
 ## Files
 
@@ -8,22 +8,25 @@ Per level in `<Map>/Pathfinding/`, one set per search map declared in `AIPathFin
 
 | File | Contents |
 |---|---|
-| `<name>level0map.raw` | full-resolution blocked map, below |
-| `<name>level<k>map.raw`, k ≥ 1 | coarser levels; header `a, a, b, k`, a different tile encoding (not decoded) |
-| `<type>.raw` (16,392 bytes) | header `32, 32`, 32 × 32 records of 16 bytes (not decoded) |
-| `<type>info.raw` | header as level 0 with `k` = 1 (not decoded) |
+| `<name>level<k>map.raw` | blocked map at 2^k world units a pixel (level 0: 1 m), 1 bit a pixel, in square cells (below) |
+| `<type>info.raw` | cell map of 2 bits a pixel (79 at 2 m pixels, 22 at 8 m): per the received spec, the index of the connected region a pixel belongs to inside its 64 m strategic cell (unverified) |
+| `<type>.raw` | i32 nX, nZ (world size / 64), then nX × nZ records of 16 bytes, z rows: the strategic map of 64 m cells (connectivity between regions; layout not decoded) |
 
-## Level 0
+## Cell map
+
+Found by checking every file against a received spec of the original (`docs/references.md`); our level-0 reading was this layout with fixed values.
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | u32 a, a | 2^a tiles per side |
-| 8 | u32 b | 2^b cells per tile side (a + b = 11: 2,048 cells; 12 on 4 km maps) |
-| 12 | u32 | level, 0 |
-| 16 | u32 × 4 | 0, 2, 0, 0xFFFFFFFF (unknown) |
-| 32 | tiles | 2^a × 2^a, row-major (z rows, x columns) |
+| 0 | i32 × 2 | log2 of cells along x, along z |
+| 8 | i32 | log2 of a cell's side, world units |
+| 12 | i32 | log2 of a pixel's side (the level k of `level<k>map`) |
+| 16 | i32 | log2 of bits a pixel (0: 1 bit, 1: 2 bits) |
+| 20 | i32 n | patterns in the table of uniform cells (2 in every file: 0, 0xFFFFFFFF) |
+| 24 | u32 × n | the patterns |
+| … | cells | 2^x × 2^z, row-major (z rows, x columns): an i32; ≥ 0 is that pattern repeated over the cell, −1 is followed by the cell's 2^(bits + 2·(cell − pixel) − 5) words (at least 1) |
 
-Each tile starts with a u32 marker: `0` all free, `1` all blocked, `0xFFFFFFFF` followed by 2^b rows of 2^b / 32 u32 words, one bit per cell, bit 0 the lowest x, `1` blocked. Cells cover the terrain: cell size = `worldSize` / cells per side (1 m on every retail level). Blocked covers steep ground, buildings, rocks and water (Wake: 96 % for infantry, an island in a 2 km square).
+Level 0 in these terms: 1 m pixels, 1 bit, cells of 2^5 or more. A stored cell is rows of pixels from the lowest z, each row from the lowest x, bit 0 of each word first; `1` blocked. Cell size = `worldSize` / pixels per side (1 m on every retail level). Blocked covers steep ground, buildings, rocks and water (Wake: 96 % for infantry, an island in a 2 km square). The odd XPack2 files: Hellendoorn `boat2level5map` has −1 cells a side (its 2 km cell is larger than the 1 km world), and three `boatinfo.raw` do not match their header.
 
 ## Use in the engine
 

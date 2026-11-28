@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Path-finding cell maps
+
+- The received specs' generic cell map (5-int header, uniform-pattern table, cells as index or words) parses all 460 level-k and info maps of the three mods (4 odd XPack2 boat maps aside); our level-0 reading was its special case. `tools/pathfinding.py` `cells()`; Tested (synthetic). Strategic `<type>.raw` sizes match; their records are still undecoded. Specs listed in references.md.
+
 ## 2026-11-28 — Capture progress resets
 
 - Server `ControlPoint`: capture progress starts over when the attackers leave or only the owner stands there (both timers reset; we kept it, or let the owner undo it slowly); unset capture times default to 5 s (we had 10). Tested (unit); sweep identical (no half-made capture abandoned in the runs).

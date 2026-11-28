@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from pathfinding import FULL, parse
+from pathfinding import FULL, cells, parse
 
 
 def build(markers_and_tiles, a=1, b=5):
@@ -24,6 +24,18 @@ class PathfindingTest(unittest.TestCase):
         self.assertEqual(g[63 * 64 + 31], 1)        # its row 31, cell 31
         self.assertEqual(g[63 * 64 + 30], 0)
         self.assertEqual(sum(g), 32 * 32 + 2)
+
+    def test_cells(self):
+        # 2 x 1 cells of 2-bit pixels, cell 8 units, pixel 2: 16 pixels = 32 bits, one word; table of 3 patterns
+        d = struct.pack("<6i", 1, 0, 3, 1, 1, 3) + struct.pack("<3I", 0, FULL, 0x5555) + struct.pack("<i", 2)
+        d += struct.pack("<iI", -1, 0x12345678)
+        head, cs = cells(d)
+        self.assertEqual(head, (1, 0, 3, 1, 1))
+        self.assertEqual(cs, [(0x5555,), (0x12345678,)])
+        with self.assertRaises(ValueError):
+            cells(d + b"\0")
+        with self.assertRaises(ValueError):
+            cells(d[:-2])
 
     def test_rejects(self):
         with self.assertRaises(ValueError):
