@@ -30,6 +30,11 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 for (auto& [k, a] : o.props)
                     if (k == "addtocollisiongroup" && !a.empty() && lower(a[0]) == "c_cgladders") ladders.insert(lower(o.name));
         size_t bodies = phys.add_scene(scene, vfs, ladders);
+        std::vector<DrawItem> fixed;  // spawned objects that are not vehicles (silos, factories) collide like the level's
+        for (const DrawItem& d : scene)
+            if (d.spawned && d.spawn >= 0 && static_cast<size_t>(d.spawn) < spawns.size() && !def_for(spawns[static_cast<size_t>(d.spawn)].name))
+                fixed.push_back(d), fixed.back().spawned = false;
+        bodies += phys.add_scene(fixed, vfs, ladders);
         std::printf("physics: %zu static bodies, %zu ladders\n", bodies, phys.ladders());
     }
     const std::string& drive = opt.drive;

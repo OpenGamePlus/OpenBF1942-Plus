@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Spawned objects collide
+
+- Objects placed by spawners that are not vehicles (stationary MG42s, Brownings, AA and anti-tank guns, Essen's silos, Battle of Britain's factory) had no collision; they now collide as static meshes. 78-level sweep: 65 runs change, bot deaths 446 → 383, stuck sidesteps 18,150 → 19,968; no errors.
+
 ## 2026-11-28 — Spawn points inside objects, paratroopers
 
 - Spawn points inside spawned objects that are not vehicles now count (the ship search, shared): Battle of Britain's Allies finally spawn (conquest 0 → 6 bots, co-op 22); Caen and Essen gain their paratrooper object's 6.
