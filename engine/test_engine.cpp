@@ -551,6 +551,8 @@ int main() {
         assert(std::fabs(crashes[0].speed - 24.3f) < 0.7f && crashes[0].cos > 0.98f);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         assert(phys.take_crashes().empty());
+        phys.reset_vehicle(v, translate(70, 30, 64));  // back on its spawner, at rest
+        assert(phys.transform(v).m[12] == 70 && phys.transform(v).m[13] == 30 && phys.speed(v) == 0);
         Physics sea(hm, 128, 30);
         int w = sea.add_vehicle(box, translate(64, 40, 64));
         for (int i = 0; i < 120; ++i) sea.step(1.0f / 60);

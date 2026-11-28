@@ -88,9 +88,21 @@ struct Builder {
             Anim spawned;
             spawned.spawned = true;
             bool team_on_vehicle = false;
-            for (auto& [k, a] : t->props)
-                if (k == "teamonvehicle" && !a.empty()) team_on_vehicle = std::atoi(a[0].c_str()) != 0;
-            if (spawns) spawned.spawn = static_cast<int>(spawns->size()), spawns->push_back({pick, world, team_on_vehicle ? team : 0, depth == 0 ? label : ""});
+            float lo = -1, hi = -1, one = -1;
+            for (auto& [k, a] : t->props) {
+                if (a.empty()) continue;
+                float v = static_cast<float>(std::atof(a[0].c_str()));
+                if (k == "teamonvehicle") team_on_vehicle = std::atoi(a[0].c_str()) != 0;
+                else if (k == "minspawndelay") lo = v;
+                else if (k == "maxspawndelay") hi = v;
+                else if (k == "spawndelay" || k == "setspawndelay") one = v;
+            }
+            if (lo < 0) lo = one;
+            if (hi < 0) hi = std::max(lo, one);
+            if (spawns) {
+                spawned.spawn = static_cast<int>(spawns->size());
+                spawns->push_back({pick, world, team_on_vehicle ? team : 0, depth == 0 ? label : "", lo, hi});
+            }
             return object(pick, world, depth + 1, 0, spawned);
         }
         for (auto& [k, a] : t->props) {

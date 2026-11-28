@@ -50,7 +50,10 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         scene.erase(std::remove_if(scene.begin(), scene.end(), [&](const DrawItem& d) { return d.spawn >= 0 && movable[static_cast<size_t>(d.spawn)]; }),
                     scene.end());
         for (size_t i = 0; i < spawns.size(); ++i)
-            if (movable[i]) add_vehicle(spawns[i].name, spawns[i].world, spawns[i].team);
+            if (movable[i]) {
+                add_vehicle(spawns[i].name, spawns[i].world, spawns[i].team);
+                vehicles.back().respawn_min = spawns[i].min_delay, vehicles.back().respawn_max = spawns[i].max_delay;
+            }
         std::printf("vehicles: %zu of %zu spawners\n", vehicles.size(), spawns.size());
     }
     if (objects && !drive.empty()) {
@@ -836,6 +839,23 @@ void Ammo::tick(float t, const WeaponDef& w) {
 }
 
 // Soldiers inside a depot's radius get ammunition (spare magazines) and hit points.
+// A destroyed vehicle comes back at its spawner after MinSpawnDelay + (MaxSpawnDelay - MinSpawnDelay) x (1 - players /
+// maximum), the dedicated server's ObjectSpawner::calcSpawnDelay (fewer players, longer waits). shortcut: counted from
+// its destruction, the maximum taken as 32 (the recording's serverMaxPlayers); abandoned vehicles (TimeToLive,
+// Distance) are not sent back.
+void Game::respawn_vehicles() {
+    float players = static_cast<float>(bots.size() + (player >= 0 ? 1 : 0)), share = 1 - std::min(1.0f, players / 32);
+    for (size_t i = 0; i < vehicles.size(); ++i) {
+        Veh& v = vehicles[i];
+        if (!v.wrecked || v.respawn_max < 0 || now - v.wrecked_at < v.respawn_min + (v.respawn_max - v.respawn_min) * share) continue;
+        const VehicleDef* d = def_for(v.name);
+        phys.reset_vehicle(v.id, v.start);
+        v.wrecked = false, v.team = 0, v.throttle = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
+        for (Seat& st : v.seats) st.who = -2, st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
+        ++respawned_vehicles;
+    }
+}
+
 void Game::supply(float step) {
     auto at = [&](const float p[3], int tm, Ammo& ammo, const WeaponDef& w, float& hp, float full, const std::string& tmpl, int source) {
         for (const Depot& d : depots) {
@@ -1927,6 +1947,7 @@ void Game::think(float t, float step) {
     for (Veh& v : vehicles)
         for (Seat& st : v.seats) st.ammo.tick(t, st.weapon), st.alt_ammo.tick(t, st.alt);
     supply(step);
+    respawn_vehicles();
     // Who stands at each flag.
     std::vector<std::array<int, 3>> present(game.flags.size(), std::array<int, 3>{0, 0, 0});
     for (size_t i = 0; i < game.flags.size(); ++i) {
@@ -2272,10 +2293,10 @@ void Game::demo_play(float sim_seconds) {
     int alive = 0, running = 0;
     for (const Bot& b : bots) alive += !b.dead, running += !b.dead && b.moving;
     std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f, score %d / %d, captures %d / %d%s; player %s; "
-                "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d\n",
+                "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d, vehicles back %d\n",
                 now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2], game.score[1], game.score[2], game.captures[1], game.captures[2],
                 game.winner ? (game.winner == 1 ? ", team 1 won" : game.winner == 2 ? ", team 2 won" : ", draw") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
-                detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks);
+                detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks, respawned_vehicles);
     // Parked vehicles after 5 s: those pushed away (spawned inside something) or tipped over.
     int moved = 0, tipped = 0;
     for (size_t i = 0; i < vehicles.size(); ++i) {

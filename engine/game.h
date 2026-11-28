@@ -220,6 +220,7 @@ private:
         };
         std::vector<PartFx> part_fx;
         float wrecked_at = 0;
+        float respawn_min = -1, respawn_max = -1;  // its spawner's delays (s); -1: never comes back
         float no_pilot_until = 0;  // a bot's take-off failed here: bots leave it alone until then
     };
     // LandingGear settings of an aircraft (its first LandingGear part), defaults as the Mac client's template;
@@ -239,6 +240,8 @@ private:
     };
     std::vector<Depot> depots;
     void supply(float step);
+    void respawn_vehicles();
+    int respawned_vehicles = 0;
     int nearest_depot(const float pos[3], int team, const WeaponDef& w) const;
     struct SpawnPt {
         float pos[3] = {}, yaw = 0;

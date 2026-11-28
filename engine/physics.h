@@ -134,6 +134,7 @@ public:
     // Inputs in [-1, 1], named after Refractor's c_PI*: yaw +1 = right (cars steer, tanks turn, rudders); roll +1 = right
     // wing down; pitch +1 = nose down (stick forward).
     void drive(int vehicle, float throttle, float yaw, float pitch = 0, float roll = 0);
+    void reset_vehicle(int vehicle, const Mat4& world);  // back at `world`, at rest, controls and parts reset
     void set_velocity(int vehicle, float x, float y, float z);
     void look(int vehicle, float x, float y, int seat = 0);  // c_PIMouseLookX / Y in [-1, 1]: that seat's turrets and guns
     // Local transform of a moving part for build_object (identity for parts that do not move).

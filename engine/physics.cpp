@@ -685,6 +685,19 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     return static_cast<int>(p_->vehicles.size() - 1);
 }
 
+void Physics::reset_vehicle(int vehicle, const Mat4& world) {
+    Impl::Vehicle& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    Vec3 c0(world.m[0], world.m[1], world.m[2]), c1(world.m[4], world.m[5], world.m[6]), c2(world.m[8], world.m[9], world.m[10]);
+    Quat rot = Mat44(Vec4(c0.Normalized(), 0), Vec4(c1.Normalized(), 0), Vec4(c2.Normalized(), 0), Vec4(0, 0, 0, 1)).GetQuaternion().Normalized();
+    BodyInterface& bi = p_->sys.GetBodyInterface();
+    bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, EActivation::Activate);
+    bi.SetLinearAndAngularVelocity(v.id, Vec3::sZero(), Vec3::sZero());
+    v.throttle = v.steer = v.pitch = v.roll = 0;
+    for (auto& l : v.looks) l = {0, 0};
+    std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
+    std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.wet = false;
+}
+
 void Physics::drive(int vehicle, float throttle, float yaw, float pitch, float roll) {
     auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
     v.throttle = std::clamp(throttle, -1.0f, 1.0f), v.steer = std::clamp(yaw, -1.0f, 1.0f);

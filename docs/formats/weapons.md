@@ -52,7 +52,7 @@ The target material is the **armour face** hit: collision meshes carry a materia
 
 Where no face is found the `PlayerControlObject`'s `material` is used. An M1 Garand bullet (220) does 37.5 to a soldier (material 40, 30 hit points) and nothing to tank armour.
 
-At 0 `hitpoints` a vehicle is destroyed: it shows the last child of its `LodObject` when that is a wreck (`WillyWreck`), cannot be driven, and its driver is put out.
+At 0 `hitpoints` a vehicle is destroyed: it shows the last child of its `LodObject` when that is a wreck (`WillyWreck`), cannot be driven, and its driver is put out. It comes back at its spawner, whole and refilled, `MinSpawnDelay` + (`MaxSpawnDelay` − `MinSpawnDelay`) × (1 − players / maximum) seconds after (the server's `ObjectSpawner::calcSpawnDelay`: fewer players, longer waits; `SpawnDelay` when only that is set; retail mostly 40–80 s). Counted from the destruction, the maximum taken as 32; abandoned vehicles (`TimeToLive`, `Distance`) are not sent back. 78 levels, 5 min: 78 vehicles came back.
 
 ## Teams, kits and soldiers
 

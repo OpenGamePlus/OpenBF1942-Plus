@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Vehicles come back
+
+- Destroyed vehicles respawn at their spawner after the server's `calcSpawnDelay` (Min + (Max − Min) × (1 − players / max)); before, wrecks stayed for the whole round. `Physics::reset_vehicle`; tested (unit). Sweep: 78 came back, no errors.
+
 ## 2026-11-28 — Connection packets
 
 - Transport types 1, 2, 4, 5 (and 3, unseen) laid out from the received spec and checked field by field on the 2026-11-13 recording: version `0x1002`, connection id 0 and server clock in the accept, disconnect reason 13 plus a 512-byte message; byte 0 is probably the connection id. network.md.
