@@ -23,5 +23,5 @@ Every file type in the retail archives (bf1942 + XPack1 + XPack2) and how far it
 | `.rcm` | 38 | — | trivial | cube map: INI text listing six face textures |
 | `.vso`, `.vs`, `.pso` | 12 | — | not needed | compiled Direct3D 8 shaders; the engine uses its own GLSL |
 | `.dat` | 50 | — | not decoded | e.g. `loadcounter.dat` (4 bytes) |
-| no extension | 94 | 1 MB | not decoded | menus: `MemeFile 2.0` (DICE serialisation, `dice::meme::*` classes) |
+| no extension | 94 | 1 MB | container done; layouts of `TransformNode` and data classes | menus: `MemeFile 2.0` (DICE serialisation, `dice::meme::*` classes), [meme.md](meme.md) |
 | `.bik` | movies | — | not planned | Bink video, outside the archives |

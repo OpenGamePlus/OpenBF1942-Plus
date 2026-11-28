@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — C4 research: MemeFile menus
+
+- `MemeFile 2.0` container read from the Mac client (`ClassIStream`, `Object::load`): string table, u16 name / class indices, size-framed records. `tools/meme.py` parses all 94 menu files of the three mods (63,761 objects, 97 classes); `TransformNode` (X, Y, Width, Height) read field by field. Spec: meme.md. Tested (synthetic).
+- Positions are 800 × 600 and nest: the health icon reads (47, 525), as measured on captures. Rebuild or decode the menus is still the maintainer's call (roadmap).
+
 ## 2026-11-28 — B4: rounds per level
 
 - `--rounds n` (`game.serverNumberOfRounds`, the server's `gameStatusEndGame`: restart while rounds are left, -1 for ever): checked in the window, Kursk twice then El Alamein CTF twice with 12 s rounds.
