@@ -243,7 +243,7 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     }
 
     if (in.winner) {
-        std::string m = in.winner == in.team ? "VICTORY" : "DEFEAT";
+        std::string m = in.winner < 0 ? "DRAW" : in.winner == in.team ? "VICTORY" : "DEFEAT";
         hud_text(f, m, W / 2 - text_width(f, m, 2 * s) / 2, H / 3, 2 * s, white, q);
     }
     return q;

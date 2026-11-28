@@ -28,6 +28,14 @@ void Conquest::death(int team, int killer) {
 std::vector<std::string> Conquest::update(float dt, const std::vector<std::array<int, 3>>& present) {
     std::vector<std::string> events;
     if (winner || !(dt > 0)) return events;
+    elapsed += dt;
+    if (time_limit > 0 && elapsed >= time_limit) {  // dedicated server gameStatusPlaying, at the time limit
+        float a = static_cast<float>(score[1]), b = static_cast<float>(score[2]);
+        if (tickets_count()) a = tickets[1] / std::max(start_tickets[1], 1.0f), b = tickets[2] / std::max(start_tickets[2], 1.0f);
+        winner = a > b ? 1 : b > a ? 2 : -1;
+        events.push_back(winner < 0 ? "time up: draw" : "time up: team " + std::to_string(winner) + " wins");
+        return events;
+    }
     for (size_t i = 0; i < flags.size() && i < present.size(); ++i) {
         ConquestFlag& f = flags[i];
         int t1 = present[i][1], t2 = present[i][2];
@@ -202,6 +210,7 @@ Conquest conquest_from(const Con& con) {
             if (m == "setnumberoftickets") q.tickets[static_cast<size_t>(team)] = v;
             if (m == "setticketlostpermin") q.bleed[static_cast<size_t>(team)] = v;
         }
+    q.start_tickets = q.tickets;
     return q;
 }
 

@@ -30,6 +30,7 @@ struct GameOptions {
     bool fire_ahead = false; // vehicle demo: gun straight ahead, no steering
     bool shot = false;       // --shot: scripted demos, game time is simulated
     int score_limit = 0;     // --score-limit: game.serverScoreLimit (TDM), 0 none as the retail default
+    float time_limit = 0;    // --time-limit, in minutes: game.serverGameTime (unit unverified), 0 none as the retail default
 };
 
 // One frame of player input (keys and mouse, already mapped).

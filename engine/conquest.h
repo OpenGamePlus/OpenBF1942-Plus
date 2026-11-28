@@ -36,10 +36,14 @@ struct CtfSoldier {  // a living soldier
 struct Conquest {
     std::vector<ConquestFlag> flags;
     std::array<float, 3> tickets{0, 100, 100}, bleed{0, 0, 0};  // [team]; bleed: tickets lost per minute
-    int winner = 0;
+    int winner = 0;  // 0 playing, -1 a draw
     // GamePlayMode as the dedicated server numbers it: 1 CTF, 2 conquest, 3 TDM, 4 co-op. Tickets count in conquest and
     // co-op only; TDM ends when a team's score reaches score_limit (game.serverScoreLimit, 0: no limit).
     int mode = 2, score_limit = 0;
+    // game.serverGameTime in seconds (0: none, the retail default); at it the side with the larger share of its
+    // starting tickets wins (conquest, co-op), else the higher score; equal is a draw.
+    float time_limit = 0, elapsed = 0;
+    std::array<float, 3> start_tickets{0, 100, 100};
     std::array<int, 3> score{0, 0, 0};  // [team]: kill +3 to the killer's team, death -1 (ScoreManager defaults)
     bool tickets_count() const { return mode == 2 || mode == 4; }
     std::vector<CtfFlag> ctf;            // CTF only

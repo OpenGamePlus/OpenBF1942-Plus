@@ -105,7 +105,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     // Conquest (engine/conquest.*): flags change hands, tickets run down. Bots of both teams start on the spawn points
     // their team owns: a SpawnPoint's setGroup is a ControlPoint's spawnGroupId, owned by that flag's team (0: nobody).
     game = conquest_from(con);
-    game.score_limit = opt.score_limit;
+    game.score_limit = opt.score_limit, game.time_limit = opt.time_limit * 60;
     if (game.mode != 1) game.ctf.clear();
     for (const CtfFlag& f : game.ctf) {  // the flags' models, moved by pose()
         size_t first = scene.size();
@@ -2124,7 +2124,7 @@ void Game::demo_play(float sim_seconds) {
     std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f, score %d / %d, captures %d / %d%s; player %s; "
                 "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d\n",
                 now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2], game.score[1], game.score[2], game.captures[1], game.captures[2],
-                game.winner ? (game.winner == 1 ? ", team 1 won" : ", team 2 won") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
+                game.winner ? (game.winner == 1 ? ", team 1 won" : game.winner == 2 ? ", team 2 won" : ", draw") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
                 detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks);
     // Parked vehicles after 5 s: those pushed away (spawned inside something) or tipped over.
     int moved = 0, tipped = 0;

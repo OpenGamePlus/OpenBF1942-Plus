@@ -698,6 +698,21 @@ int main() {
         assert(q.score[2] == 5 && q.winner == 2 && ev.back() == "team 2 wins");
     }
 
+    // Time limit: tickets compare as a share of the start (conquest), scores elsewhere; equal is a draw.
+    {
+        Conquest q;
+        q.flags = {ConquestFlag{}}, q.tickets = {0, 40, 90}, q.start_tickets = {0, 50, 100}, q.time_limit = 1;
+        std::vector<std::array<int, 3>> none = {{0, 0, 0}};
+        q.update(0.5f, none);
+        assert(!q.winner);
+        std::vector<std::string> ev = q.update(0.5f, none);
+        assert(q.winner == 2 && ev.back() == "time up: team 2 wins");  // 0.8 against 0.9
+        Conquest t;
+        t.mode = 3, t.time_limit = 1, t.flags = q.flags;
+        t.update(1, none);
+        assert(t.winner == -1);
+    }
+
     // CTF: an enemy on foot takes the flag at its base; dropped, it goes home on its team's touch (+5) or the timer;
     // a carrier at its own base with its own flag home captures (+20); the score limit counts captures.
     {

@@ -70,14 +70,14 @@ Rules as read from those fields (the retail rules are not documented): soldiers 
 
 ### Other game modes (TDM, CTF and co-op implemented)
 
-Read from the Linux dedicated server decompilation (`killPlayer`, `handleScore`, `gameStatusPlaying`, `ScoreManager`); `--mode` picks the mode, `--score-limit` stands for `game.serverScoreLimit`.
+Read from the Linux dedicated server decompilation (`killPlayer`, `handleScore`, `gameStatusPlaying`, `ScoreManager`); `--mode` picks the mode, `--score-limit` stands for `game.serverScoreLimit`, `--time-limit` (minutes) for `game.serverGameTime`.
 
 - `GamePlayMode` values: 1 CTF, 2 conquest, 3 TDM, 4 co-op, 5 objective mode. Each level runs `gametypes/<mode>.con`, which loads that mode's spawns, object spawns and control points; CTF also places the two flag bases (`sobase` / `gebase` style templates, `FlagPole` on clients). Co-op runs the level's `SinglePlayer` folder under the conquest rules (the server checks mode 2 or 4 together for tickets and the bleed); its scripts set their own tickets and bleed (Berlin: 10000 a minute for team 1). The server's `coopskill` and `coopcpu` settings (bot skill and share) are not read here; every spawn point gets a bot. 17 bf1942 levels have `gametypes/coop.con`.
 - Tickets (deaths and the fewer-flags bleed) count only in conquest, co-op and objective mode. In CTF and TDM flags still change hands, as spawn points only. El Alamein's `gametypes/tdm.con` loads the CTF folder.
 - Team score (`ScoreManager` defaults; no retail script changes them): kill +3 to the killer's team, death −1, team kill −3, capture +20, attack and defence +5, objective +5, objective team kill −15; `scoreManager.setKill` and siblings set them.
-- TDM ends when a team's score reaches the score limit; CTF when a team's captures do (0, the retail default, means no limit). At the time limit (`game.serverGameTime`, not implemented) the higher score wins in both, a tie is a draw.
+- TDM ends when a team's score reaches the score limit; CTF when a team's captures do (0, the retail default, means no limit). At the time limit (`game.serverGameTime`; the server compares it with the world time in seconds, the console value is taken as minutes, unverified) the higher team score wins in both (whether CTF's compared field is the score or the captures is unverified; score here). In conquest and co-op the team with the larger share of its starting tickets wins (40 of 50 loses to 90 of 100). Equal is a draw in every mode.
 - CTF flags (`Flag::handleUpdate`, `FlagBase::handleUpdate`): a `FlagBase` instance (`team`, `flagTemplate`, `radius`, `setFlagLocation`) keeps its team's `Flag` (`radius`, `TimeToReSpawn`) at home. At home, the nearest enemy soldier on foot inside the base radius takes it; a soldier of the base's team on foot there with the enemy flag captures it, but only while his own flag is home (+20, the enemy flag goes home). A carrier who dies drops it where he was; a soldier of its team on foot within the flag radius sends it home (+5), else it goes home after `TimeToReSpawn` (10 s for most), and an enemy can take it again. Retail CTF exists on 10 bf1942 levels (those with `gametypes/ctf.con`).
-- Implemented: TDM, CTF, co-op and the mode-dependent tickets; the HUD shows team scores (TDM) or captures (CTF) where tickets do not count (the original's HUD in them is unmeasured). Not yet: the time limit, team-kill score (no friendly fire here); whether a carrier may ride a vehicle (ours may; bots carrying stay on foot).
+- Implemented: TDM, CTF, co-op and the mode-dependent tickets; the HUD shows team scores (TDM) or captures (CTF) where tickets do not count (the original's HUD in them is unmeasured). Not yet: team-kill score (no friendly fire here); whether a carrier may ride a vehicle (ours may; bots carrying stay on foot).
 
 ## AI (implemented, placeholder)
 
@@ -105,4 +105,4 @@ El Alamein, simulated with `--sim`: outposts change hands from about 3 minutes i
 - Magazines and reloading; projectile drag; `fireingForce`, `recoil*`.
 - Secondary weapons and switching; held weapon drawing; soldiers spawning on vehicles (carriers); real skeleton hit boxes.
 - AI: the level `ai/` strategies, vehicle use, cities (spawns inside buildings, narrow doorways); spawning on ships; spawn points inside object templates (Battle of Britain's Allies, `objects/allies_spawn_groups`), which get no soldier here.
-- Conquest: the real capture and ticket rules; the time limit; `coopskill` / `coopcpu`.
+- Conquest: the real capture and ticket rules; `coopskill` / `coopcpu`; the server's faster bleed for a team left without spawn groups (`canTeamGetAnySpawnGroup`, read but not implemented).

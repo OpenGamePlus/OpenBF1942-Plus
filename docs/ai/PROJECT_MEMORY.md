@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — B4: time limit
+
+- `--time-limit <min>` (`game.serverGameTime`, minutes unverified): at it the server's `gameStatusPlaying` rule picks the winner, the larger share of starting tickets in conquest and co-op, the higher score in TDM and CTF, equal a draw (HUD "DRAW"). Tested (unit); Kursk, 2 min, all four modes end on time. Sweep unchanged (no limit by default).
+
 ## 2026-11-28 — B4: co-op
 
 - Co-op is conquest on the `SinglePlayer` folder (server: tickets and bleed for modes 2 and 4 alike); `--mode coop` already loaded it. 17 co-op levels, 5 min: all run, no errors; Bulge ends (team 1 out of tickets).
