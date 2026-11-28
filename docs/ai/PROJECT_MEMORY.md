@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Connection packets
+
+- Transport types 1, 2, 4, 5 (and 3, unseen) laid out from the received spec and checked field by field on the 2026-11-13 recording: version `0x1002`, connection id 0 and server clock in the accept, disconnect reason 13 plus a 512-byte message; byte 0 is probably the connection id. network.md.
+
 ## 2026-11-28 — Respawn waves
 
 - Bots and the player respawn on 20 s waves, at least 3 s after dying (retail `serverSpawnTime` / `serverSpawnDelay`; the 2026-11-13 recording's two deaths fit); was 10 s for bots, 3 s for the player. Sweep: no errors, bot deaths 427 → 481, captures 94 → 97.

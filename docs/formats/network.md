@@ -61,11 +61,11 @@ How a server registers with the master (heartbeat) is not covered by that resear
 
 ### Transport (checked on all 14,707 packets of the recording)
 
-Little-endian. Byte 0: `00` game packet, `01` connection request (84 bytes, fields not decoded).
+Little-endian. Byte 0: `01` in the connection request; otherwise, per the received spec (references.md), the connection id the server gave the client (0 for the only client of the recording, so a fixed `00` here; two clients would settle it).
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | `00` |
+| 0 | 1 | connection id (`00` in the recording) |
 | 1 | 2 | bits 0–5 sequence (+1 per data packet, wraps at 64); bits 6–11 acknowledgement: the last sequence received from the other side; bits 12–15 type |
 | 3 | 4 | received bitmask: one bit per recent packet from the other side (`ffffffff` once 32 have arrived; `01`, `03`, `07` … at the start) |
 | 7 | … | by type, below |
@@ -73,10 +73,14 @@ Little-endian. Byte 0: `00` game packet, `01` connection request (84 bytes, fiel
 | Type | Rest of the packet |
 |---|---|
 | 15 data | u16 payload length (always the bytes that follow), payload |
-| 7 ping | u8 0, u32 sender's clock (ms), u8 flag (1; 0 in the very first) |
-| 8 pong | u8 value (unverified: 2–5 from the server, 17–72 from the client), u32 the ping's clock echoed, u32 own clock (ms), u8 flag |
-| 2, 4 | once each during the connection (server 2, client 4); not decoded |
-| 5 | disconnect: sent three times each way when the client quits; the rest of the packet is uninitialised memory |
+| 7 ping | u8 padding, u32 sender's clock (ms), u8 flag (1 once the sender has sent data; 0 in the very first) |
+| 8 pong | u8 padding (the server leaves 5 there, the client junk), u32 the ping's clock echoed, u32 own clock (ms), u8 flag |
+| 2 accepted (13 bytes, server) | u8 padding, u8 the connection id given (0), u32 server clock (ms; 12,650, the clock its next ping carries) |
+| 4 acknowledge (8 bytes, client) | header only; byte 0 is the id received |
+| 5 disconnect (524 bytes) | u8 padding, u32 reason (13 both ways when the client quits), 512 bytes of NUL-terminated message (empty; the client's copy carries junk after the NUL); sent three times each way |
+| 3 denied (16 bytes) | u32 reason at 8 (received spec: 2 full, 7 no free id, 17 wrong password, 22 banned, 23 / 24 version too old / new, 30 reserved slots); not seen |
+
+Connection request (type 1, 84 bytes): header with sequence and acknowledgements 0, u8 padding, u32 transport version `0x1002` at 8, a u32 at 12 (`0x64a`, meaning unknown), the server password at 16 (64 bytes, NUL-terminated; empty here, junk after the NUL), a 4-character reconnect password at 80 (empty). Layouts from the received spec, each field checked on the recording.
 
 Every data packet in the recording had the next sequence number (no loss on one machine); 89 of 14,163 acknowledgements lagged the latest packet sent, the ones in flight. Pings and pongs do not advance the sequence.
 
