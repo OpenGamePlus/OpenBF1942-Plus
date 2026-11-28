@@ -398,6 +398,7 @@ private:
     NavGrid boat_nav;  // landing craft (else boat) map, 4 m cells; empty: boats go straight
     bool troop_boat(const Veh& v) const { return v.ship && !v.plane && v.len < 8; }  // LCVP, Higgins, Daihatsu
     void disembark(Veh& v, float t);
+    void ashore(Veh& v, float t);
     // Out of rounds and magazines for its primary (not reloading), with a pistol: it fires the pistol.
     static bool on_sidearm(const Bot& b, float t) {
         return !b.sidearm.name.empty() && !b.ammo.unlimited && b.ammo.rounds == 0 && b.ammo.spare == 0 && !b.ammo.reloading(t);
@@ -453,6 +454,7 @@ private:
     void placed_charges(bool detonate);
     float hand_next = 0, player_hp = 30, respawn_at = -1, now = 0;
     bool player_dead = false;
+    float player_died_at = 0, player_died[3] = {};  // when and where, for the camera and the body
     std::vector<std::pair<float, std::string>> feed;  // (game time, message): kills, captures, destroyed vehicles
     void announce(int patch);  // a GamePlay.ssc announcement to the player, in its language
     void heal(float t);        // the player's medic pack in use

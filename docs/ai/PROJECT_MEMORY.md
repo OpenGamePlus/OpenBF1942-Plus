@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Landing the player's boat, the dead camera
+
+- Maintainer's Omaha run (teams felt even): bots stayed in a boat the player drove; now the ramp key or getting out lands them in under 2 m of water. Checked headless (ashore empties the boat, at sea it does not); ramp collision stays closed.
+- Dead, the camera followed the character parked 10 km below the world (white screen until the wave); it now stays with the body. Checked on a screenshot.
+
 ## 2026-11-28 — Even teams
 
 - Bots fill the server to `--max-players` (32, the player included), each on the team under its share, as the server does; before, one per spawn point (Omaha 21 : 2). `team_to_add`, weapons.md; tested (unit).

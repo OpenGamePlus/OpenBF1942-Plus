@@ -770,6 +770,7 @@ void Game::get_in_out() {
         float e[3];
         for (int i = 0; i < 3; ++i) e[i] = t.m[i] * x[0] + t.m[4 + i] * x[1] + t.m[8 + i] * x[2] + t.m[12 + i];
         if (seat == 0) phys.drive(v.id, 0, 0);
+        if (seat == 0 && !v.wrecked && troop_boat(v)) ashore(v, game_time());
         phys.look(v.id, 0, 0, seat);
         v.seats[static_cast<size_t>(seat)].who = -2;
         bool empty = true;
@@ -1273,8 +1274,9 @@ void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def
 }
 
 void Game::player_dies(int killer) {
-    player_dead = true, respawn_at = next_wave(game_time());
-    note("You were killed");
+    player_dead = true, player_died_at = game_time(), respawn_at = next_wave(game_time());
+    note("You were killed, back in " + std::to_string(static_cast<int>(std::ceil(respawn_at - player_died_at))) + " s");
+    phys.character_position(player, player_died);  // the camera stays with the body
     phys.set_character_active(player, false);
     game.death(team, killer);
     std::printf("you died\n");
@@ -1556,6 +1558,15 @@ void Game::disembark(Veh& v, float t) {
             leave(cb);
             cb.board_at = t + 60;
         }
+}
+
+// The player's landing craft: the bots aboard get out where the bow is in wading depth (our rule: what the original's
+// passengers do is unread).
+void Game::ashore(Veh& v, float t) {
+    Mat4 m = phys.transform(v.id);
+    const float* x = v.seats[0].exit;
+    float ex = m.m[0] * x[0] + m.m[4] * x[1] + m.m[8] * x[2] + m.m[12], ez = m.m[2] * x[0] + m.m[6] * x[1] + m.m[10] * x[2] + m.m[14];
+    if (ground(ex, ez) > info.water_level - 2) disembark(v, t);
 }
 
 // A crew member: the driver heads for the flag (tank map route), every armed seat turns its gun onto the target and fires.
@@ -2292,6 +2303,7 @@ void Game::step(float t, float dt, const GameInput& in) {
         if (v.plane) v.throttle = std::clamp(v.throttle + th * 0.5f * dt, 0.0f, 1.0f), th = v.throttle;
         if (in.seat >= 0) take_seat(in.seat);
         if (seat == 0) phys.drive(v.id, th, in.yaw, in.pitch, in.roll);
+        if (seat == 0 && in.pitch > 0 && troop_boat(v)) ashore(v, t);  // the ramp (c_PIPitch) goes down
         phys.look(v.id, in.look_x, in.look_y, seat);
         walk(0, 0, false, false);
     } else {
@@ -2494,8 +2506,9 @@ void Game::pose() {
     if (player >= 0) {
         float p[3];
         phys.character_position(player, p);
+        if (player_dead) std::copy(player_died, player_died + 3, p);  // the character itself is parked far below the world
         // The soldier faces the camera direction; hidden far below while in a vehicle or seen in first person.
-        bool fp = first_person && cur < 0;
+        bool fp = first_person && cur < 0 && !player_dead;
         const Seat* in_seat = shown_seat(cur, seat);  // seated where the seat shows its soldier (Willys, gunners on top)
         Mat4 w = in_seat ? seated(cur, *in_seat)
                  : cur >= 0 || fp ? translate(0, -10000, 0) : translate(p[0], p[1], p[2]) * rotation_ypr(cam.yaw * 57.29578f, 0, 0);
@@ -2518,6 +2531,7 @@ void Game::pose() {
         me.first = sol_first, me.parts = sol_parts, me.lower = lower_state, me.upper = held.empty() ? "" : upper;
         if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture);
         if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
+        else if (player_dead) me.lower = "lb_diecheststand", me.upper = "ub_diecheststand", me.weapon.clear(), me.hold = player_died_at;
         else if (cur < 0) motion_states(player, move_f, me);
         if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
         // First person: the 1p arms and body hang from the camera at the eye (center1pHands), with the states'
