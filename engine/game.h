@@ -391,6 +391,7 @@ private:
     std::vector<SpawnPt> spawn_points;
     std::vector<Bot> bots;
     NavGrid nav;  // infantry map of the level, 2 m cells; empty: bots run straight
+    NavGrid nav_open;  // the same with the majority rule (thin walls and narrow gaps open): routes nav cannot find
     NavGrid tank_nav;  // tank map, 4 m cells; empty: bot drivers go straight
     NavGrid boat_nav;  // landing craft (else boat) map, 4 m cells; empty: boats go straight
     bool troop_boat(const Veh& v) const { return v.ship && !v.plane && v.len < 8; }  // LCVP, Higgins, Daihatsu

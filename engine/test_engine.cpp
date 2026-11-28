@@ -634,6 +634,7 @@ int main() {
         wall.n = 4, wall.blocked = {0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         NavGrid wc = nav_coarse(wall, 2);
         assert(wc.at(0, 0) && !wc.at(1, 0) && !wc.at(0, 1) && !wc.at(1, 1));
+        assert(!nav_coarse(wall, 2, false).at(0, 0));  // the majority rule opens it
         // A wall across x = 20 from z = 0 to z = 50 on an open 64 x 64 grid: the way round passes its end.
         NavGrid open;
         open.n = 64, open.cell = 1, open.blocked.assign(64 * 64, 0);

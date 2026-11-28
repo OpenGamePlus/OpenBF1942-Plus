@@ -5,7 +5,8 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-11-28 — Thin walls in the coarse path grid
 
 - `nav_coarse` blocks a 2 m cell when at least half (was more than half) of its 1 m cells are, so 1 m walls (Tobruk's spawn bunkers) no longer vanish from the bots' map; tested (unit).
-- Sweep with the strategic AI: stuck sidesteps 30,386 → 16,218, bot deaths 597 → 856, captures 92 → 93; Omaha Beach and Kharkov worse, cause not found.
+- Sweep with the strategic AI: stuck sidesteps 30,386 → 16,218, bot deaths 597 → 856, captures 92 → 93; Omaha Beach and Kharkov worse.
+- Cause: the rule sealed narrow gaps (no path from Omaha's spawns) and moved vehicles onto Kharkov's river bank. Vehicle maps keep the majority rule; routes the infantry grid cannot find use a majority-rule copy: captures 93 → 131, stuck 17,182.
 
 ## 2026-11-28 — Strategic AI
 

@@ -46,7 +46,7 @@ NavGrid nav_parse(const std::vector<uint8_t>& d, float world_size) {
     return g;
 }
 
-NavGrid nav_coarse(const NavGrid& g, int f) {
+NavGrid nav_coarse(const NavGrid& g, int f, bool half) {
     NavGrid c;
     if (f < 1 || g.n % f) throw std::runtime_error("nav_coarse: factor must divide the grid");
     c.n = g.n / f, c.cell = g.cell * static_cast<float>(f);
@@ -56,7 +56,7 @@ NavGrid nav_coarse(const NavGrid& g, int f) {
             int s = 0;
             for (int j = 0; j < f; ++j)
                 for (int k = 0; k < f; ++k) s += g.blocked[static_cast<size_t>(z * f + j) * g.n + x * f + k];
-            c.blocked[static_cast<size_t>(z) * c.n + x] = s * 2 >= f * f;
+            c.blocked[static_cast<size_t>(z) * c.n + x] = half ? s * 2 >= f * f : s * 2 > f * f;
         }
     return c;
 }

@@ -15,9 +15,9 @@ struct NavGrid {
 
 // Level-0 map -> one cell per map cell (world_size / cells metres). Throws std::runtime_error on bad data.
 NavGrid nav_parse(const std::vector<uint8_t>& data, float world_size);
-// Coarser grid: a cell is blocked when at least half of its factor x factor source cells are
-// (a one-cell wall stays closed at factor 2).
-NavGrid nav_coarse(const NavGrid& g, int factor);
+// Coarser grid: a cell is blocked when at least half (half = false: more than half) of its factor x factor source
+// cells are; at least half keeps a one-cell wall closed at factor 2.
+NavGrid nav_coarse(const NavGrid& g, int factor, bool half = true);
 // Path from a to b (x, z in metres) through free cells: A* with 8 neighbours (no corner cutting), then shortened to
 // the waypoints a straight walk cannot skip. Empty if no path; the start and goal snap to the nearest free cell.
 std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, float bz, int max_expand = 200000);

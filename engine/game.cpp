@@ -184,6 +184,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             try {
                 NavGrid g = nav_parse(vfs.read(p), info.world_size);
                 nav = nav_coarse(g, std::max(1, static_cast<int>(2.0f / g.cell + 0.5f)));
+                nav_open = nav_coarse(g, std::max(1, static_cast<int>(2.0f / g.cell + 0.5f)), false);
             } catch (const std::exception& e) {
                 std::printf("navigation %s: %s\n", p.c_str(), e.what());
             }
@@ -196,7 +197,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 if (f.rfind(kind, 0) != 0 || f.size() < 13 || f.compare(f.size() - 13, 13, "level0map.raw") != 0) continue;
                 try {
                     NavGrid g = nav_parse(vfs.read(p), info.world_size);
-                    (std::string(kind) == "tank" ? tank_nav : boat_nav) = nav_coarse(g, std::max(1, static_cast<int>(4.0f / g.cell + 0.5f)));
+                    (std::string(kind) == "tank" ? tank_nav : boat_nav) = nav_coarse(g, std::max(1, static_cast<int>(4.0f / g.cell + 0.5f)), false);
                 } catch (const std::exception& e) {
                     std::printf("navigation %s: %s\n", p.c_str(), e.what());
                 }
@@ -358,7 +359,11 @@ const VehicleDef* Game::def_for(const std::string& name) {
 // free cell would walk the bot into a wall, so it first heads for the nearest free cell it can see (within 15 m).
 std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) const {
     int ix = static_cast<int>(pos[0] / nav.cell), iz = static_cast<int>(pos[2] / nav.cell);
-    if (!nav.at(ix, iz)) return nav_path(nav, pos[0], pos[2], gx, gz);
+    auto plan = [&](float x, float z) {
+        std::vector<float> p = nav_path(nav, x, z, gx, gz);
+        return p.empty() ? nav_path(nav_open, x, z, gx, gz) : p;
+    };
+    if (!nav.at(ix, iz)) return plan(pos[0], pos[2]);
     const float eye[3] = {pos[0], pos[1] + 1.2f, pos[2]};
     int reach = static_cast<int>(15.0f / nav.cell);
     for (int r = 1; r <= reach; ++r) {
@@ -371,13 +376,13 @@ std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) c
             float x = (static_cast<float>(c.first) + 0.5f) * nav.cell, z = (static_cast<float>(c.second) + 0.5f) * nav.cell;
             const float to[3] = {x, std::max(ground(x, z), pos[1]) + 1.2f, z};
             if (!phys.line_of_sight(eye, to, ch, -1, -1)) continue;
-            std::vector<float> rest = nav_path(nav, x, z, gx, gz);
+            std::vector<float> rest = plan(x, z);
             if (rest.empty()) continue;
             rest.insert(rest.begin(), {x, z});
             return rest;
         }
     }
-    return nav_path(nav, pos[0], pos[2], gx, gz);
+    return plan(pos[0], pos[2]);
 }
 
 // Terrain material under (x, z) from the level's material map (row = z, verified with spawn points); 0 if none.
