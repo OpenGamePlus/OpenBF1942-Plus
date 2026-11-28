@@ -41,7 +41,7 @@ std::string text(const Vfs& vfs, const std::string& path) {
 int run(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows pitch (up = nose down) and roll, A/D rudder; right mouse aims turrets\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -52,7 +52,8 @@ int run(int argc, char** argv) {
                      "  drives 2 s, gets out, then reports how far the parked vehicles moved while settling, then plays --sim seconds\n"
                      "  (default 10) of conquest and prints flag changes and tickets\n"
                      "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP|GPM_OBJECTIVEMODE> <mod> lines (the original's maplist.con);\n"
-                     "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n");
+                     "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n"
+                     "  --rounds: rounds on each level before the next (game.serverNumberOfRounds; default 1, -1 the same level forever)\n");
         return 2;
     }
     std::string shot;
@@ -63,7 +64,7 @@ int run(int argc, char** argv) {
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
     int score_limit = 0;
     float time_limit = 0;  // --time-limit, minutes
-    bool rotate = false;   // --maplist: return 3 once a round has ended, for main to load the next level
+    bool rotate = false;   // --maplist / --rounds: return 3 once a round has ended, for main to load the next one
     float sim_seconds = 10;  // --shot with --play: seconds of AI after the demo (--sim)
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
@@ -76,7 +77,7 @@ int run(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fire-ahead")) look_demo = true;
         else if (!std::strcmp(argv[i], "--kit") && i + 1 < argc) kit = std::clamp(std::atoi(argv[++i]), 0, 4);
         else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) score_limit = std::max(0, std::atoi(argv[++i]));
-        else if (!std::strcmp(argv[i], "--maplist") && i + 1 < argc) rotate = true, ++i;
+        else if ((!std::strcmp(argv[i], "--maplist") || !std::strcmp(argv[i], "--rounds")) && i + 1 < argc) rotate = true, ++i;
         else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
         else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 3600.0f);
         else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
@@ -334,10 +335,13 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered: a log file or pipe sees each message as it happens
     try {
         const char* maplist = nullptr;
+        int rounds = 1;  // dedicated server gameStatusEndGame: restarts the level while rounds are left, -1 for ever
         for (int i = 4; i + 1 < argc; ++i)
             if (!std::strcmp(argv[i], "--maplist")) maplist = argv[i + 1];
-        if (!maplist || argc < 4) return run(argc, argv);
-        auto list = read_maplist(maplist);
+            else if (!std::strcmp(argv[i], "--rounds")) rounds = std::max(-1, std::atoi(argv[i + 1])), rounds = rounds == 0 ? 1 : rounds;
+        if ((!maplist && rounds == 1) || argc < 4) return run(argc, argv);
+        // Without a map list the level given is the only entry (its --mode and mod as given).
+        auto list = maplist ? read_maplist(maplist) : std::vector<std::array<std::string, 3>>{{argv[3], "", argv[2]}};
         if (list.empty()) throw std::runtime_error("map list has no level");
         size_t at = 0;
         for (size_t i = 0; i < list.size(); ++i)
@@ -345,10 +349,10 @@ int main(int argc, char** argv) {
                 at = i;
                 break;
             }
-        for (size_t failed = 0;; at = (at + 1) % list.size()) {
+        for (size_t failed = 0, left = static_cast<size_t>(std::max(rounds, 1));;) {
             std::vector<std::string> args(argv, argv + argc);
             args[2] = list[at][2], args[3] = list[at][0];
-            args.insert(args.end(), {"--mode", list[at][1]});  // the last --mode wins
+            if (!list[at][1].empty()) args.insert(args.end(), {"--mode", list[at][1]});  // the last --mode wins
             std::vector<char*> a;
             for (std::string& s : args) a.push_back(s.data());
             std::printf("map list: %s %s (%s)\n", list[at][0].c_str(), list[at][1].c_str(), list[at][2].c_str());
@@ -358,10 +362,13 @@ int main(int argc, char** argv) {
             } catch (const std::exception& e) {  // a level that does not load: on to the next, as long as one does
                 std::fprintf(stderr, "error: %s\n", e.what());
                 if (++failed >= list.size()) return 1;
+                at = (at + 1) % list.size(), left = static_cast<size_t>(std::max(rounds, 1));
                 continue;
             }
             if (r != 3) return r;
             failed = 0;
+            if (rounds == -1 || --left >= 1) continue;  // another round on this level
+            at = (at + 1) % list.size(), left = static_cast<size_t>(std::max(rounds, 1));
         }
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

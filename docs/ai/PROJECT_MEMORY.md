@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — B4: rounds per level
+
+- `--rounds n` (`game.serverNumberOfRounds`, the server's `gameStatusEndGame`: restart while rounds are left, -1 for ever): checked in the window, Kursk twice then El Alamein CTF twice with 12 s rounds.
+
 ## 2026-11-28 — B4: objective mode
 
 - Objective mode from the server's `Objective` classes: destroy-target, AND-composite and timer objectives with their delays, root objective per team wins, tickets = start × (1 − enemy root progress). Targets (Essen's silos, Battle of Britain's factory and radar towers) take splash damage to their box and show their wreck. Tested (unit); 8 packs bring down an Essen silo (checked in the sim).
