@@ -198,12 +198,13 @@ def load_mod(game_dir, mod):
 
 
 def load_level(vm, level, mode="conquest"):
-    # shortcut: engine-side level sequence is assumed (Init, StaticObjects, game mode as host), unverified.
+    # Order as the dedicated server's Game::load: Init, the game mode (as host), then StaticObjects.
+    # shortcut: the animation states and objects/ that Game::load runs between Init and the mode are loaded before.
     vm.level_dir = f"bf1942/levels/{level}".lower()
     d = vm.level_dir  # full paths: a bare "init.con" would resolve to the mod's own init.con
     vm.run(f"{d}/init.con")
-    vm.run(f"{d}/staticobjects.con")
     vm.run(f"{d}/gametypes/{mode}.con" if vm.resolve(f"{d}/gametypes/{mode}", "") else f"{d}/{mode}.con", ["host"])
+    vm.run(f"{d}/staticobjects.con")
 
 
 def main(argv):

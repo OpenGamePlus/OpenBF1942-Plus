@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Level load order
+
+- The server's `Game::load` runs the game mode before `StaticObjects.con` (we ran it after); fixed in the engine and `tools/con.py`. Sweep: same objects, bots and spawns; only parked-vehicle settling changes. Retail scripts use only `run`, `if`/`else`/`endIf`, `beginrem`, `include`, `var`: the spec's `while` / `elseIf` / `const` are not needed for them.
+
 ## 2026-11-28 — Bombers attack objectives
 
 - In objective mode attacking pilots with bombs fly bomb runs on the nearest standing target: Battle of Britain, 10 min, bombs 4 → 14, defenders' tickets 100 → 84. Essen's attackers spawn off the infantry map (an airfield), so walking never reaches the silos.

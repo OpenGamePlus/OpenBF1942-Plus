@@ -6,7 +6,7 @@
 | Patch archive override order | unverified | assumed `_NNN` archives override base files |
 | `rfa.py extract` to disk on large archives | untested | full-install check was in-memory only |
 | Pure-Python LZO speed | accepted debt | ~2 min for non-sound archives; fine for tools |
-| CON level load sequence and object file order | unverified | assumed, see [con.md](../formats/con.md#what-the-engine-loads-by-itself) |
+| CON level load sequence and object file order | partly verified | level order from the server's `Game::load` (mode before StaticObjects); objects/ and animation states still run before the level's Init.con; file order inside objects/ assumed, see [con.md](../formats/con.md#what-the-engine-loads-by-itself) |
 | Loose files vs archives priority | unverified | `con.py` assumes loose files win |
 | CON method case-insensitivity | unverified | subsystems verified, methods assumed |
 | SM collision tree, footer, v10 byte, `alpha` field | open question | triangles and materials decoded; the tree after them is opaque, see [sm.md](../formats/sm.md#collision-block) |

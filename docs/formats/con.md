@@ -79,4 +79,4 @@ No script runs these; `tools/con.py` reproduces them:
 |---|---|---|
 | Game | `bf1942/game/Init.con` | yes |
 | Object templates | every `objects/**/` folder: `Geometries.con`, `Network.con`, `Physics.con`, `Weapons.con`, `Effects.con`, `Objects.con` | folders yes, order assumed |
-| Level | `<Map>/Init.con`, `<Map>/StaticObjects.con`, game mode (`GameTypes/<mode>.con`, else `<mode>.con`) with arg `host` | sequence assumed |
+| Level | `<Map>/Init.con`, game mode (`GameTypes/<mode>.con`, else `<mode>.con`) with arg `host`, `<Map>/StaticObjects.con` | yes (the dedicated server's `Game::load`: `Init.con`, `Animations/AnimationStates.con`, every `.con` under `objects/`, the mode, `StaticObjects.con`; we load the animation states and objects before the level's `Init.con`) |

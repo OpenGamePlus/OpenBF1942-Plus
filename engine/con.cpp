@@ -191,15 +191,16 @@ void Con::load_game() {
 }
 
 void Con::load_level(const std::string& level, const std::string& mode) {
-    // shortcut: engine-side level sequence is assumed (Init, StaticObjects, game mode as host), unverified.
+    // Order as the dedicated server's Game::load: Init, the game mode (as host), then StaticObjects. shortcut: the
+    // animation states and objects/ that Game::load runs between Init and the mode are loaded before (load_game).
     level_dir = "bf1942/levels/" + lower(level), this->mode = lower(mode);
     run(level_dir + "/init.con");
-    run(level_dir + "/staticobjects.con");
     std::string gm = level_dir + "/gametypes/" + lower(mode);
     std::string file = resolve(gm, "").empty() ? level_dir + "/" + lower(mode) + ".con" : gm + ".con";
     // As the server's setNextLevel, which refuses a level without the mode's game type file.
     if (resolve(file, "").empty()) throw std::runtime_error(level + " has no " + lower(mode) + " game type");
     run(file, {"host"});
+    run(level_dir + "/staticobjects.con");
 }
 
 }  // namespace obf
