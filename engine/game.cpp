@@ -838,6 +838,37 @@ void Ammo::tick(float t, const WeaponDef& w) {
     if (rounds <= 0) reload(t, w);  // autoReload is 0 on many weapons; reloading on empty spares a key press
 }
 
+float Deviation::update(const WeaponDef& w, int pose, bool forward, bool side, bool airborne, float ticks) {
+    float m = w.dev_mod[std::clamp(pose, 0, 2)];
+    // add (already x m) for this tick: past the max the value holds at it, else it grows by add x m less the decay
+    // and stays within 0..max x m; with nothing added it decays to 0
+    auto grow = [&](float& acc, float add, float max, float decay) {
+        float cap = max * m, dec = decay / m * ticks;
+        if (!(add > 0)) acc = std::max(0.0f, acc - dec);
+        else if (acc >= cap) acc = std::max(acc - dec, cap);
+        else acc = std::clamp(acc + add * m * ticks - dec, 0.0f, cap);
+    };
+    grow(speed, ((forward ? w.speed_dev[1] : 0.0f) + (side ? w.speed_dev[2] : 0.0f)) * m, w.speed_dev[0], w.speed_dev[3]);
+    grow(turn, 0, w.turn_dev[0], w.turn_dev[3]);
+    grow(misc, airborne ? w.misc_dev[1] * m : 0.0f, w.misc_dev[0], w.misc_dev[2]);
+    fire = std::max(0.0f, fire - w.fire_dev[2] / m * ticks);
+    return total = fire + w.min_dev + speed + turn + misc;
+}
+
+// FireArms::fireBarrel: the velocity gains the barrel's right and up axes x velocity / 100 x a uniform in
+// [-dev, dev] each, so dev is in cm per metre (its 100: the Mac client's constant).
+static void deviate(float vel[3], float dev, std::mt19937& rng) {
+    if (!(dev > 0)) return;
+    float s = std::sqrt(vel[0] * vel[0] + vel[2] * vel[2]), v = std::sqrt(s * s + vel[1] * vel[1]);
+    if (!(v > 1e-6f)) return;
+    float f[3] = {vel[0] / v, vel[1] / v, vel[2] / v};
+    float r[3] = {s > 1e-6f ? vel[2] / s : 1.0f, 0, s > 1e-6f ? -vel[0] / s : 0.0f};  // horizontal, across the shot
+    float u[3] = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
+    std::uniform_real_distribution<float> du(-dev, dev);
+    float a = du(rng) / 100 * v, b = du(rng) / 100 * v;
+    for (int i = 0; i < 3; ++i) vel[i] += r[i] * a + u[i] * b;
+}
+
 // Soldiers inside a depot's radius get ammunition (spare magazines) and hit points.
 // A destroyed vehicle comes back at its spawner after MinSpawnDelay + (MaxSpawnDelay - MinSpawnDelay) x (1 - players /
 // maximum), the dedicated server's ObjectSpawner::calcSpawnDelay (fewer players, longer waits). shortcut: counted from
@@ -972,6 +1003,8 @@ void Game::fire(float t) {
         float p[3], d[3] = {std::sin(cam.yaw) * std::cos(cam.pitch), std::sin(cam.pitch), std::cos(cam.yaw) * std::cos(cam.pitch)}, pos[3], vel[3];
         phys.character_position(player, p);
         for (int i = 0; i < 3; ++i) pos[i] = p[i] + (i == 1 ? eye_height() : 0.0f) + d[i] * 0.6f, vel[i] = d[i] * hand.velocity;
+        deviate(vel, hand_dev.total, rng);
+        hand_dev.shot(hand);
         int id = fire(hand, pos, vel, -1, player, team);
         last_shot = t;
         if (!first_person) effect(hand.muzzle, pos, d, false);  // shortcut: none in first person (the 1p gun is drawn apart)
@@ -1360,8 +1393,8 @@ void Game::apply_hits() {
 
 // AI (shortcut: no path finding, no squads, no vehicles; numbers guessed). Every 0.3 s a bot picks the nearest
 // opponent (bot or player) it can see within 120 m; with one it turns, waits 0.7 s and fires its kit weapon at
-// half the weapon's rate with ~2 deg of aim error. Otherwise it runs at 4 m/s straight for the nearest flag its
-// team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
+// half the weapon's rate with ~2 deg of aim error plus the weapon's deviation. Otherwise it runs at 4 m/s straight
+// for the nearest flag its team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
 // player after 3) on a spawn point their team owns. Then the flags and tickets move on. t: game time.
 // Bots as crew. shortcut: all numbers guessed; large ships only manned, never sailed; seats by order, not EntryPoint.
 void Game::seat_point(const Veh& v, size_t s, float out[3]) const {
@@ -1698,6 +1731,7 @@ void Game::think(float t, float step) {
         if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
         b.dead = false, b.hp = hitpoints(b.tmpl), b.yaw = sp->yaw, b.target = -2, b.seen_at = -1;
         b.ammo = Ammo::full(b.weapon), b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm);
+        b.dev = {};
         b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
         b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.path_goal = -1;
@@ -1724,6 +1758,7 @@ void Game::think(float t, float step) {
         float eye[3] = {b.pos[0], b.pos[1] + body_height(b.posture) - 0.2f, b.pos[2]};
         int own_veh = b.veh >= 0 ? vehicles[static_cast<size_t>(b.veh)].id : -1;
         if (b.veh >= 0) seat_point(vehicles[static_cast<size_t>(b.veh)], static_cast<size_t>(b.vseat), eye);
+        else b.dev.update(b.weapon, b.posture, b.moving, false, !phys.character_on_ground(b.ch), step * 30);
         auto aim_point = [&](int who, float out[3], int& ch, int& veh) {
             if (who == -1) return std::copy(ppos, ppos + 3, out), ch = cur >= 0 ? -1 : player, veh = pveh, void();
             const Bot& o = bots[static_cast<size_t>(who)];
@@ -1815,6 +1850,8 @@ void Game::think(float t, float step) {
                 float dir[3] = {d[0] / dist + err(rng), d[1] / dist + err(rng), d[2] / dist + err(rng)};
                 float l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]), pos[3], vel[3];
                 for (int i = 0; i < 3; ++i) pos[i] = eye[i] + dir[i] / l * 0.6f, vel[i] = dir[i] / l * gun.velocity;
+                deviate(vel, b.dev.total, rng);  // the weapon's, on top of the aim error
+                b.dev.shot(gun);
                 fire(gun, pos, vel, -1, b.ch, b.team);
                 effect(gun.muzzle, pos, dir, false);
                 b.last_shot = t;
@@ -2132,6 +2169,8 @@ void Game::step(float t, float dt, const GameInput& in) {
     if (in.use) get_in_out();
     radio(in.radio);
     if (player >= 0) {
+        if (cur < 0 && !player_dead)
+            hand_dev.update(hand, posture, in.forward != 0, in.right != 0, !phys.character_on_ground(player), dt * 30);
         if (in.select >= 0 && cur < 0) select(static_cast<size_t>(in.select));
         if (in.prone) lying = !lying;
         if (in.view && fp_parts) first_person = !first_person;

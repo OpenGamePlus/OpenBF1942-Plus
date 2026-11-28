@@ -674,6 +674,33 @@ int main() {
         assert(weapon_def(con, "Dud").name.empty());
     }
 
+    // Deviation (HandFireArms::updateDeviation), BAR values: shots build to setFireDev's max and decay per tick;
+    // moving grows to setSpeedDev's max x the pose's setDevMod; the air adds setMiscDev at once; setMinDev always.
+    {
+        Vfs vfs;
+        std::string w = "ObjectTemplate.create Projectile B\nObjectTemplate.create HandFireArms Gun\nObjectTemplate.projectileTemplate B\n"
+                        "ObjectTemplate.velocity 1000\nObjectTemplate.setFireDev 3.5 0.25 0.03\nObjectTemplate.setDevMod 1.0 0.85 0.5\n"
+                        "ObjectTemplate.setMinDev 0.75\nObjectTemplate.setSpeedDev 2.25 0.2 0.2 0.1\nObjectTemplate.setMiscDev 2.5 2.5 0.1\n";
+        vfs.add("w.con", std::vector<uint8_t>(w.begin(), w.end()));
+        Con con(vfs);
+        con.run("w.con");
+        WeaponDef g = weapon_def(con, "Gun");
+        assert(g.fire_dev[0] == 3.5f && g.dev_mod[1] == 0.85f && g.min_dev == 0.75f && g.speed_dev[3] == 0.1f && g.misc_dev[1] == 2.5f);
+        auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+        Deviation d;
+        assert(near(d.update(g, 0, false, false, false, 1), 0.75f));
+        for (int i = 0; i < 20; ++i) d.shot(g);
+        assert(near(d.fire, 3.5f));
+        for (int i = 0; i < 10; ++i) d.update(g, 0, false, false, false, 1);
+        assert(near(d.total, 3.2f + 0.75f));
+        d.update(g, 1, true, false, false, 1);  // crouched: + 0.2 x 0.85^2 - 0.1 / 0.85
+        assert(near(d.speed, 0.2f * 0.85f * 0.85f - 0.1f / 0.85f));
+        for (int i = 0; i < 300; ++i) d.update(g, 1, true, true, false, 1);
+        assert(near(d.speed, 2.25f * 0.85f));
+        d.update(g, 0, false, false, true, 1);
+        assert(near(d.misc, 2.4f));
+    }
+
     // Conquest: neutralise then capture when alone; contested freezes; bases stay; flags worth 100 areaValue bleed the
     // enemy, a whole ticket at a time.
     {

@@ -2,6 +2,7 @@
 // camera that follows the player. No SDL or GL: renderers read the scene and the soldier views.
 // Rules and their status: docs/formats/vehicles.md, docs/formats/weapons.md.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
@@ -84,6 +85,18 @@ struct Ammo {
     bool reloading(float t) const { return t < reload_until; }
     float refill = 0;  // rounds received from a supply depot towards the next spare magazine
     bool supply(float rounds, const WeaponDef& w);  // adds rounds, as spare magazines up to numOfMag; true: one more
+};
+
+// A soldier's weapon deviation, as the dedicated server's HandFireArms::updateDeviation (once per 30 Hz input tick):
+// accumulators for shots, movement, turning and the air, each growing to its max and decaying; the pose's setDevMod m
+// scales movement, turn and air additions by m^2 and decays by 1/m. Total = shots + setMinDev + the three.
+// Spec: docs/formats/weapons.md
+struct Deviation {
+    float fire = 0, speed = 0, turn = 0, misc = 0, total = 0;  // total: as of the last update
+    void shot(const WeaponDef& w) { fire = std::min(fire + w.fire_dev[1], w.fire_dev[0]); }
+    // ticks: elapsed 30 Hz ticks; forward / side: moving on that input; returns the total, in cm per metre (tan x 100)
+    // shortcut: turning adds nothing (mouse-look input scale unread; 2 of 14 retail weapons set setTurnDev).
+    float update(const WeaponDef& w, int pose, bool forward, bool side, bool airborne, float ticks);
 };
 
 struct Camera {
@@ -270,6 +283,7 @@ private:
         float died_at = 0;
         WeaponDef weapon;
         Ammo ammo;
+        Deviation dev;  // shortcut: one for all its weapons (the original keeps one per weapon)
         int kit = 1, posture = 0;  // posture as Physics::set_posture
         WeaponDef grenade;         // the kit's hand grenade, if any
         Ammo grenades;
@@ -397,6 +411,7 @@ private:
     DamageTable damage;
     WeaponDef hand;  // the weapon in hand, and its ammunition
     Ammo hand_ammo;
+    Deviation hand_dev;
     std::vector<std::pair<WeaponDef, Ammo>> loadout;  // the kit's weapons that fire; the held one's ammo lives in hand_ammo
     size_t slot = 0;
     std::vector<std::pair<size_t, size_t>> loadout_items;  // per slot: first draw item, count (held weapon models)

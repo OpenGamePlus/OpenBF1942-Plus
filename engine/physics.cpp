@@ -327,6 +327,12 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "ammotype") wd.ammo_type = std::atoi(a[0].c_str());
         else if (k == "magtype") wd.heals = std::atoi(a[0].c_str()) == 1;
         else if (k == "setinputfire") wd.alt = lower(a[0]) == "c_pialtfire";
+        else if (k == "setfiredev") for (size_t i = 0; i < 3; ++i) wd.fire_dev[i] = num(a, i);
+        else if (k == "setmindev") wd.min_dev = num(a);
+        else if (k == "setdevmod") for (size_t i = 0; i < 3; ++i) wd.dev_mod[i] = num(a, i) > 0 ? num(a, i) : 1.0f;
+        else if (k == "setspeeddev") for (size_t i = 0; i < 4; ++i) wd.speed_dev[i] = num(a, i);
+        else if (k == "setturndev") for (size_t i = 0; i < 4; ++i) wd.turn_dev[i] = num(a, i);
+        else if (k == "setmiscdev") for (size_t i = 0; i < 3; ++i) wd.misc_dev[i] = num(a, i);
         else if (k == "addtemplate") {  // its EffectBundle child: the muzzle flash (e_MuzzGun)
             muzzle_next = false;
             if (const ConObject* c = find(con, a[0]); wd.muzzle.empty() && c && lower(c->type) == "effectbundle" && lower(a[0]).find("muzz") != std::string::npos)

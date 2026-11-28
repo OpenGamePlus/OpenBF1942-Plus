@@ -73,6 +73,9 @@ struct WeaponDef {
     bool alt = false;                   // setInputFire c_PIAltFire: on the alternate trigger (bombs)
     std::string muzzle;                 // its EffectBundle child (e_MuzzGun): shown at the muzzle on each shot
     float muzzle_pos[3] = {};           // that child's setPosition on the weapon
+    // Deviation (hand weapons; spec weapons.md): setFireDev max / per shot / decay, setMinDev, setDevMod by pose
+    // (stand, crouch, lie), setSpeedDev and setTurnDev max / two inputs / decay, setMiscDev max / in the air / decay
+    float fire_dev[3] = {}, min_dev = 0, dev_mod[3] = {1, 1, 1}, speed_dev[4] = {}, turn_dev[4] = {}, misc_dev[3] = {};
 };
 
 // A crew position: the vehicle's own PlayerControlObject (seat 0, the driver) or one nested in it (gunners, passengers).
