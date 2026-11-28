@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Thin walls in the coarse path grid
+
+- `nav_coarse` blocks a 2 m cell when at least half (was more than half) of its 1 m cells are, so 1 m walls (Tobruk's spawn bunkers) no longer vanish from the bots' map; tested (unit).
+- Sweep with the strategic AI: stuck sidesteps 30,386 → 16,218, bot deaths 597 → 856, captures 92 → 93; Omaha Beach and Kharkov worse, cause not found.
+
 ## 2026-11-28 — Strategic AI
 
 - The level `ai/` scripts (areas as corner + centre boxes, neighbours, types, order positions, strategies, prerequisites, conditions) drive a per-team SAI after the server's `SAI` / `AIStrategicArea` / `Strategy`: status from control points or presence, strategy by prerequisite score with the 0.83–1.2 band, timeLimit holds and roulette, attack / defence areas by temperature, bots split by aggression. `engine/sai.*`, ai.md; tested (unit).

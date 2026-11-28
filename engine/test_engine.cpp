@@ -630,6 +630,10 @@ int main() {
         assert(throws([&] { auto e = d; e[36] = 7; nav_parse(e, 128); }));
         NavGrid c = nav_coarse(g, 2);
         assert(c.n == 32 && c.cell == 4 && c.at(16, 0) && !c.at(0, 0));
+        NavGrid wall;  // a one-cell wall survives at half resolution, one blocked cell of four does not
+        wall.n = 4, wall.blocked = {0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        NavGrid wc = nav_coarse(wall, 2);
+        assert(wc.at(0, 0) && !wc.at(1, 0) && !wc.at(0, 1) && !wc.at(1, 1));
         // A wall across x = 20 from z = 0 to z = 50 on an open 64 x 64 grid: the way round passes its end.
         NavGrid open;
         open.n = 64, open.cell = 1, open.blocked.assign(64 * 64, 0);

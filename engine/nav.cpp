@@ -56,7 +56,7 @@ NavGrid nav_coarse(const NavGrid& g, int f) {
             int s = 0;
             for (int j = 0; j < f; ++j)
                 for (int k = 0; k < f; ++k) s += g.blocked[static_cast<size_t>(z * f + j) * g.n + x * f + k];
-            c.blocked[static_cast<size_t>(z) * c.n + x] = s * 2 > f * f;
+            c.blocked[static_cast<size_t>(z) * c.n + x] = s * 2 >= f * f;
         }
     return c;
 }
