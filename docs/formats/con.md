@@ -81,6 +81,10 @@ No script runs these; `tools/con.py` reproduces them:
 | Object templates | every `objects/**/` folder: `Geometries.con`, `Network.con`, `Physics.con`, `Weapons.con`, `Effects.con`, `Objects.con` | folders yes, order assumed |
 | Level | `<Map>/Init.con`, game mode (`GameTypes/<mode>.con`, else `<mode>.con`) with arg `host`, `<Map>/StaticObjects.con` | yes (the dedicated server's `Game::load`: `Init.con`, `Animations/AnimationStates.con`, every `.con` under `objects/`, the mode, `StaticObjects.con`; we load the animation states and objects before the level's `Init.con`) |
 
+## Strategic AI commands
+
+`aiStrategicArea.*`, `aiStrategy.*` and `ai.*` name and select their own objects (`aiStrategicArea.create <name> ...`, `setActive <name>`), so the interpreters keep them in order as settings instead of templates; [ai.md](ai.md) reads them.
+
 ## Controls (implemented in the game window)
 
 `Mods/<mod>/Settings/Controls.con` (loose) runs the active profile's `Profiles/<profile>/Controls/Common.con`, `Infantry.con`, `Land.con` and `Air.con`; each script fills named control maps:

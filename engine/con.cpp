@@ -153,6 +153,9 @@ bool Con::test(const std::vector<std::string>& tok, const Scope& scope) {
 void Con::command(const std::string& name, const std::vector<std::string>& args) {
     auto dot = name.find('.');
     std::string sub = name.substr(0, dot), method = name.substr(dot + 1);
+    // The strategic AI's scripts name and select their own objects (aiStrategicArea.create <name> ..., setActive,
+    // aiStrategy.createStrategy ...): kept in order as settings for the SAI to read.
+    if (sub == "ai" || sub == "aistrategicarea" || sub == "aistrategy") return void(settings[sub].push_back({method, args}));
     if (method == "create") {
         ConObject* obj;
         if (sub == "object") {

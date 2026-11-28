@@ -21,6 +21,7 @@
 #include "effects.h"
 #include "controls.h"
 #include "game.h"
+#include "sai.h"
 #include "dds.h"
 #include "mat.h"
 #include "nav.h"
@@ -675,6 +676,54 @@ int main() {
         assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230 && !rack.bounce);
         assert(weapon_def(con, "Thrower").bounce);
         assert(weapon_def(con, "Dud").name.empty());
+    }
+
+    // Strategic AI: areas (corner and centre), side, a control point linked by the ControlPoint type, a strategy
+    // chosen by its prerequisite, attackers sent to the area next to their own, defenders to their own.
+    {
+        Vfs vfs;
+        std::string w = "aiStrategicArea.create Home 0/0 50/50 10\naiStrategicArea.create Mid 100/0 150/50 20\n"
+                        "aiStrategicArea.create Far 300/0 350/50 30\n"
+                        "aiStrategicArea.setActive Home\nAIStrategicArea.addNeighbour Mid\naiStrategicArea.addObjectTypeFlag Base\naiStrategicArea.setSide 1\n"
+                        "aiStrategicArea.setActive Mid\nAIStrategicArea.addNeighbour Home\nAIStrategicArea.addNeighbour Far\n"
+                        "aiStrategicArea.addObjectTypeFlag ControlPoint\nAIStrategicArea.setOrderPosition Infantry 160/60\n"
+                        "aiStrategicArea.setActive Far\nAIStrategicArea.addNeighbour Mid\naiStrategicArea.setSide 2\n"
+                        "aiStrategy.createConstantCondition never Crisp EqualGreater Friendly ControlPoint 5\naiStrategy.setConditionStrength Required\n"
+                        "aiStrategy.createConstantCondition oneBase Crisp Equal Friendly Base 1\naiStrategy.setConditionStrength Required\n"
+                        "aiStrategy.createPrerequisite noPre\naiStrategy.addCondition never 5\n"
+                        "aiStrategy.createPrerequisite goPre\naiStrategy.addCondition oneBase 5\n"
+                        "aiStrategy.createStrategy hold\naiStrategy.setPrerequisite noPre\n"
+                        "aiStrategy.createStrategy go\naiStrategy.Aggression 0.5\naiStrategy.NumberOfAttacks 1\naiStrategy.NumberOfDefences 1\n"
+                        "aiStrategy.setPrerequisite goPre\naiStrategy.setStrategicObjectsModifier Base 2.0 Owned\n"
+                        "ai.addSAIStrategy 1 hold\nai.addSAIStrategy 1 go\n";
+        vfs.add("w.con", std::vector<uint8_t>(w.begin(), w.end()));
+        Con con(vfs);
+        con.run("w.con");
+        Sai sai;
+        assert(sai.load(con) && sai.areas.size() == 3 && sai.side[1].list.size() == 2);
+        const Sai::Area& mid = sai.areas[1];
+        assert(mid.centre[0] == 150 && mid.half[0] == 50 && mid.inside(105, 5) && !mid.inside(95, 5) && mid.neighbours.size() == 2);
+        assert(sai.areas[0].status[1] == Sai::Owned && sai.areas[0].status[2] == Sai::Hostile && mid.status[1] == Sai::Neutral);
+        float p[2];
+        sai.order_position(1, "infantry", p);
+        assert(p[0] == 160 && p[1] == 60);
+        sai.order_position(0, "infantry", p);
+        assert(p[0] == 50 && p[1] == 50);  // no order position: the centre
+        std::mt19937 rng(1);
+        float tickets[3] = {0, 100, 100};
+        std::vector<Sai::Unit> units = {{0, 1, 40, 40}, {1, 1, 45, 40}, {2, 1, 30, 30}, {3, 2, 320, 20}};
+        std::vector<Sai::ControlPoint> cps = {{150, 50, 0}};  // neutral, inside Mid
+        sai.update(0, units, cps, tickets, rng);
+        assert(sai.strategy(1) == "go" && sai.strategy(2).empty());  // "hold" scores 0
+        assert(sai.areas[1].cp == 0 && sai.side[1].attack_areas == std::vector<int>{1} && sai.side[1].defence_areas == std::vector<int>{0});
+        int att = 0, def = 0;
+        for (int id = 0; id < 3; ++id) (sai.order(id) == 1 ? att : def) += 1, assert(sai.order(id) >= 0);
+        assert(att == 2 && def == 1 && sai.order(3) == -1);  // attackers while their share <= 0.5: two of three
+        cps[0].team = 1;  // taken: Mid is team 1's, Far is next to attack
+        sai.update(1, units, cps, tickets, rng);  // under the 2 s period: nothing yet
+        assert(sai.areas[1].status[1] == Sai::Neutral);
+        sai.update(2, units, cps, tickets, rng);
+        assert(sai.areas[1].status[1] == Sai::Owned && sai.areas[1].status[2] == Sai::Hostile && sai.side[1].attack_areas == std::vector<int>{2});
     }
 
     // Controls: ControlMap scripts bind keys to axes and triggers per map; Settings/Controls.con runs the profile's

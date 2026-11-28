@@ -115,6 +115,12 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     // their team owns: a SpawnPoint's setGroup is a ControlPoint's spawnGroupId, owned by that flag's team (0: nobody).
     game = conquest_from(con);
     game.score_limit = opt.score_limit, game.time_limit = opt.time_limit * 60;
+    // Strategic AI: co-op's mode script runs the level's ai.con (as the original's single player); in conquest we
+    // run it as well (ours: the original has no bots there), so bots of both modes follow the level's strategies.
+    if (game.mode == 2 && !con.settings.count("aistrategicarea") && !con.resolve(con.level_dir + "/ai.con", "").empty())
+        con.run(con.level_dir + "/ai.con", {"host"});
+    if (game.mode == 2 || game.mode == 4) sai_on = sai.load(con) && (!sai.side[1].list.empty() || !sai.side[2].list.empty());
+    if (sai_on) std::printf("strategic AI: %zu areas, %zu / %zu strategies\n", sai.areas.size(), sai.side[1].list.size(), sai.side[2].list.size());
     if (game.mode != 1) game.ctf.clear();
     for (const Objective& o : game.objectives) {  // objective mode: its targets
         if (o.kind != 0) continue;
@@ -1710,6 +1716,22 @@ void Game::fly(Bot& b, float t, const float* target) {
 
 void Game::think(float t, float step) {
     move_spawns();
+    if (sai_on && !game.winner) {
+        std::vector<Sai::Unit> units;
+        for (size_t i = 0; i < bots.size(); ++i)
+            if (!bots[i].dead) units.push_back({static_cast<int>(i), bots[i].team, bots[i].pos[0], bots[i].pos[2]});
+        if (player >= 0 && !player_dead) {
+            float p[3];
+            phys.character_position(player, p);
+            units.push_back({-1, team, p[0], p[2]});  // seen, never ordered
+        }
+        std::vector<Sai::ControlPoint> cps;
+        for (const ConquestFlag& f : game.flags) cps.push_back({f.pos[0], f.pos[2], f.team});
+        std::string was[3] = {"", sai.strategy(1), sai.strategy(2)};
+        sai.update(t, units, cps, game.tickets.data(), rng);
+        for (int tm = 1; tm <= 2; ++tm)
+            if (sai.strategy(tm) != was[tm]) std::printf("team %d strategy: %s\n", tm, sai.strategy(tm).c_str());
+    }
     auto owned_spawn = [&](int tm, int who) -> const SpawnPt* {
         std::vector<const SpawnPt*> c;
         for (const SpawnPt& sp : spawn_points)
@@ -1884,6 +1906,37 @@ void Game::think(float t, float step) {
         float gpos[3] = {}, arrive = 8;
         int gi = -1;
         if (goal) std::copy(goal->pos, goal->pos + 3, gpos), gi = static_cast<int>(goal - game.flags.data());
+        // Strategic AI order: its area's control point while the team does not hold it (ours: the order position may
+        // lie outside the flag radius), else a point in the area, as the server's order: a random one open on the
+        // infantry path-finding map (20 tries), else the area's Infantry order position; reached within 0.25 x the
+        // area's extent + 1 m. shortcut: the server's points span -0.5 to +0.3 of the extent (read as is, unexplained);
+        // ours are centred.
+        if (int ar = sai_on ? sai.order(static_cast<int>(&b - bots.data())) : -1; ar >= 0) {
+            const Sai::Area& a = sai.areas[static_cast<size_t>(ar)];
+            const ConquestFlag* cf = a.cp >= 0 && static_cast<size_t>(a.cp) < game.flags.size() ? &game.flags[static_cast<size_t>(a.cp)] : nullptr;
+            if (cf && cf->team != b.team && !cf->locked) {
+                std::copy(cf->pos, cf->pos + 3, gpos), gi = static_cast<int>(cf - game.flags.data()), arrive = 8;
+            } else {
+                if (b.order_area != ar) {
+                    b.order_area = ar;
+                    sai.order_position(ar, "infantry", b.order_at);
+                    std::uniform_real_distribution<float> u(-1, 1);
+                    for (int k = 0; k < 20 && nav.n > 0; ++k) {
+                        float x = a.centre[0] + a.half[0] * u(rng), z = a.centre[1] + a.half[1] * u(rng);
+                        if (!nav.at(static_cast<int>(x / nav.cell), static_cast<int>(z / nav.cell))) {
+                            b.order_at[0] = x, b.order_at[1] = z;
+                            break;
+                        }
+                    }
+                }
+                const float* q = b.order_at;
+                gpos[0] = q[0], gpos[1] = ground(q[0], q[1]), gpos[2] = q[1];
+                arrive = 0.5f * std::min(a.half[0], a.half[1]) + 1;
+                gi = static_cast<int>(game.flags.size() + depots.size() + vehicles.size() + bots.size()) + 1000 + ar;
+            }
+            best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
+            goal = cf;
+        }
         // TDM: flags only move spawns, so it hunts the nearest living enemy instead (shortcut: our rule, the original
         // bots' TDM strategy is unread); its route is replanned every 5 s as the enemy moves.
         bool hunting = false;

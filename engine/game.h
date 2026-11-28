@@ -19,6 +19,7 @@
 #include "mat.h"
 #include "nav.h"
 #include "physics.h"
+#include "sai.h"
 #include "scene.h"
 #include "terrain.h"
 #include "vfs.h"
@@ -282,6 +283,8 @@ private:
         size_t held_first = 0, held_parts = 0;  // its primary weapon's draw items
         float hp = 30, yaw = 0, pos[3] = {};
         bool dead = false, moving = false;
+        int order_area = -1;  // the strategic AI area it was last sent to, and the point picked there
+        float order_at[2] = {};
         float died_at = 0;
         WeaponDef weapon;
         Ammo ammo;
@@ -367,6 +370,8 @@ private:
     float move_f = 0, move_r = 0;
 
     Conquest game;
+    Sai sai;          // the level's strategic AI (ai/ scripts), when it has areas
+    bool sai_on = false;
     // Objective mode: the objects DestroyTargetObjectives name (a spawner instance's setName), with hit points and a
     // world box; destroyed, their wreck level of detail shows.
     struct Target {

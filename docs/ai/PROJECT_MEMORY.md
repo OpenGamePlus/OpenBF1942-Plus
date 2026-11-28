@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Strategic AI
+
+- The level `ai/` scripts (areas as corner + centre boxes, neighbours, types, order positions, strategies, prerequisites, conditions) drive a per-team SAI after the server's `SAI` / `AIStrategicArea` / `Strategy`: status from control points or presence, strategy by prerequisite score with the 0.83–1.2 band, timeLimit holds and roulette, attack / defence areas by temperature, bots split by aggression. `engine/sai.*`, ai.md; tested (unit).
+- Runs in co-op (as the original) and conquest (ours). Sweep: no errors, bot deaths 536 → 597, captures 99 → 92, stuck sidesteps up (defenders leaving spawn bunkers); co-op 17 levels all pick strategies.
+- Left out: object temperatures, the server's unknown X and S-curve, vehicles, artillery, landing zones.
+
 ## 2026-11-28 — Configurable controls
 
 - The game window takes its keys from the original's `ControlMap` scripts (`Settings/Controls.con` → profile `Controls/*.con`, Default when a file is missing, bf1942's for the XPacks), per map: on foot, land / sea, air. `engine/controls.*`; tested (unit); the 63 key names of the install's profiles all map to SDL. Mouse axes and sensitivities not read.

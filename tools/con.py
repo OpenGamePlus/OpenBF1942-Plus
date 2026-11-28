@@ -151,6 +151,8 @@ class Con:
         sub, _, method = name.partition(".")
         if (sub, method) == ("game", "addmodpath"):
             self.mod_paths.append(args[0] if args else "")
+        elif sub in ("ai", "aistrategicarea", "aistrategy"):  # the strategic AI's own objects, kept in order
+            self.settings[sub].append((method, list(args)))
         elif method == "create":
             if sub == "object":
                 obj = {"template": args[0] if args else "", "props": []}
