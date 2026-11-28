@@ -209,6 +209,7 @@ private:
         int who = -2;  // -2 empty, -1 the player, else a bot
         std::string pco;  // its PlayerControlObject template (HUD icons)
         Ammo ammo;        // its weapon's rounds (magSize, numOfMag); empty ones refill at depots that workOnVehicles
+        Deviation dev, alt_dev;  // FireArms: shots and setMinDev only (no pose, movement or turn parts)
     };
     struct Veh {
         int id = -1;
@@ -240,7 +241,7 @@ private:
         std::vector<PartFx> part_fx;
         float wrecked_at = 0;
         float respawn_min = -1, respawn_max = -1;  // its spawner's delays (s); -1: never comes back
-        float no_pilot_until = 0;  // a bot's take-off failed here: bots leave it alone until then
+        float no_pilot_until = 0;  // a bot's take-off failed, or it got hopelessly stuck, here: no bot drives it until then
     };
     // LandingGear settings of an aircraft (its first LandingGear part), defaults as the Mac client's template;
     // travel = setMaxRotation / setMaxSpeed (shortcut: the original stops the sound when the rotation stops).

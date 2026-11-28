@@ -741,9 +741,9 @@ int Game::spawn_team(const SpawnPt& sp, int who) const {
 
 // E: get into the nearest vehicle within reach (shortcut: 5 m + half its length, not the EntryPoint radius);
 // again: out at its setSoldierExitLocation.
-const char* Game::control_map() const {
+const char* Game::control_map() const {  // the gunners' seats of aircraft are VCLand
     if (cur < 0) return "defaultplayerinputcontrolmap";
-    return vehicles[static_cast<size_t>(cur)].plane ? "airplayerinputcontrolmap" : "landseaplayerinputcontrolmap";
+    return vehicles[static_cast<size_t>(cur)].plane && seat == 0 ? "airplayerinputcontrolmap" : "landseaplayerinputcontrolmap";
 }
 
 void Game::get_in_out() {
@@ -897,7 +897,7 @@ void Game::respawn_vehicles() {
         if (!v.wrecked || v.respawn_max < 0 || now - v.wrecked_at < v.respawn_min + (v.respawn_max - v.respawn_min) * share) continue;
         const VehicleDef* d = def_for(v.name);
         phys.reset_vehicle(v.id, v.start);
-        v.wrecked = false, v.team = 0, v.throttle = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
+        v.wrecked = false, v.team = 0, v.throttle = 0, v.no_pilot_until = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
         for (Seat& st : v.seats) st.who = -2, st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
         ++respawned_vehicles;
     }
@@ -992,6 +992,8 @@ bool Game::drop(Veh& v, Seat& st, float t, int tm) {
     float pos[3] = {m.m[12], m.m[13], m.m[14]}, vel[3] = {};
     if (l > 1e-6f)
         for (int i = 0; i < 3; ++i) vel[i] = d[i] / l * w.velocity;
+    deviate(vel, st.alt_dev.total, rng);
+    st.alt_dev.shot(w);
     fire(w, pos, vel, v.id, -1, tm);
     sounds.push_back({w.name, {pos[0], pos[1], pos[2]}, 100000 + 16 * v.id + static_cast<int>(&st - v.seats.data())});
     return true;
@@ -1009,6 +1011,8 @@ void Game::fire(float t) {
         if (!(l > 1e-6f)) return;
         float pos[3], vel[3];
         for (int i = 0; i < 3; ++i) d[i] /= l, pos[i] = m.m[12 + i] + d[i] * (st.has_muzzle ? 1.0f : v.len), vel[i] = d[i] * w.velocity;
+        deviate(vel, st.dev.total, rng);
+        st.dev.shot(w);
         fire(w, pos, vel, v.id, -1, team);
         effect(w.muzzle, pos, d, false);
         sounds.push_back({w.name, {pos[0], pos[1], pos[2]}, 100000 + 16 * v.id + seat});
@@ -1468,7 +1472,7 @@ void Game::board(Bot& b, float t) {
             if (!big || sx * sx + sy * sy + sz * sz < 10 * 10) s = static_cast<int>(k);
         }
         if (s < 0) continue;
-        if (v.plane && s == 0 && (t < v.no_pilot_until || !runway_clear(vi))) continue;
+        if (s == 0 && (t < v.no_pilot_until || (v.plane && !runway_clear(vi)))) continue;
         if (v.plane && s == 0 && want_plane(vi) != static_cast<int>(&b - bots.data()) && want_plane(vi) >= 0) continue;
         b.want_veh = -1, b.airborne = false, b.jams = 0, b.takeoff_heading = std::atan2(m.m[8], m.m[10]), b.takeoff_until = t + 40;
         v.seats[static_cast<size_t>(s)].who = static_cast<int>(&b - bots.data()), v.team = b.team;
@@ -1528,7 +1532,7 @@ void Game::leave(Bot& b) {
     b.veh = b.vseat = -1;
 }
 
-// Landing craft at the beach: everyone gets out (and keeps away from boats for a minute).
+// Landing craft at the beach, or a vehicle hopelessly stuck: everyone gets out (and boards nothing for a minute).
 void Game::disembark(Veh& v, float t) {
     phys.drive(v.id, 0, 0);
     for (Seat& st : v.seats)
@@ -1568,6 +1572,8 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
                 l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
                 for (int i = 0; i < 3; ++i) pos[i] = o[i] + dir[i] / l * 1.0f, vel[i] = dir[i] / l * st.weapon.velocity;
                 const WeaponDef& w = st.weapon;
+                deviate(vel, st.dev.total, rng);  // the weapon's, on top of the aim error
+                st.dev.shot(w);
                 fire(w, pos, vel, v.id, -1, b.team);
                 sounds.push_back({w.name, {pos[0], pos[1], pos[2]}, 100000 + 16 * v.id + b.vseat});
                 b.last_shot = t;
@@ -1610,8 +1616,8 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     }
     if (boat && b.jams >= 2) return disembark(v, t);  // beached (or aground): everybody out
     if (b.jams >= 4) {  // hopeless (parked vehicles, rocks): on foot, and no boarding for a minute
-        phys.drive(v.id, 0, 0), leave(b), b.board_at = t + 60, b.jams = 0;
-        return;
+        v.no_pilot_until = t + 300, b.jams = 0;  // the crew too: a driverless vehicle keeps its team, nobody would drive it
+        return disembark(v, t);
     }
     if (stuck) b.reverse_until = t + 3, b.replan_at = 0;
     const NavGrid& grid = boat ? boat_nav : tank_nav;
@@ -2049,7 +2055,10 @@ void Game::think(float t, float step) {
         phys.walk(b.ch, gx * 4, gz * 4, t < b.detour_until);  // jumping while stuck helps over low walls
     }
     for (Veh& v : vehicles)
-        for (Seat& st : v.seats) st.ammo.tick(t, st.weapon), st.alt_ammo.tick(t, st.alt);
+        for (Seat& st : v.seats) {
+            st.ammo.tick(t, st.weapon), st.alt_ammo.tick(t, st.alt);
+            st.dev.update(st.weapon, 0, false, false, false, step * 30), st.alt_dev.update(st.alt, 0, false, false, false, step * 30);
+        }
     supply(step);
     respawn_vehicles();
     // Who stands at each flag.

@@ -17,7 +17,13 @@ public:
     // act once per press.
     struct Binding {
         std::string key, negative;
+        bool mouse = false, invert = false;  // addAxisToAxisMapping on the mouse: key is "axis_0" (x) or "axis_1" (y)
     };
+    struct Mouse {
+        float sensitivity = 0.25f;  // game.set<Inf / LandSea / Air>MouseSensitivity
+        bool invert = false;        // ...MouseInvert: the y axis
+    };
+    std::map<std::string, Mouse> mouse;  // by control map
     // map name -> input (c_PIThrottle...) -> bindings, all lower case
     std::map<std::string, std::map<std::string, std::vector<Binding>>> maps;
 
@@ -28,7 +34,10 @@ public:
     bool load(const std::string& game_dir, const std::string& mod);
 
     using Down = std::function<bool(const std::string& key)>;
-    float axis(const std::string& map, const std::string& input, const Down& down) const;  // -1..1
+    // Of the input's bindings the one furthest from 0: keys -1..1, the mouse as given (motion[0] x, [1] y, see scale()).
+    float axis(const std::string& map, const std::string& input, const Down& down, const float motion[2] = nullptr) const;
+    // The factor on both mouse axes (the original's Controls::setMouse): 5 x sensitivity + 0.1.
+    float scale(const std::string& map) const;
     bool held(const std::string& map, const std::string& input, const Down& down) const;
 };
 

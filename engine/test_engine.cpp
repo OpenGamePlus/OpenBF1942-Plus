@@ -739,6 +739,18 @@ int main() {
         Controls::Down down = [&](const std::string& k) { return keys[k]; };
         keys["w"] = true;
         assert(c.axis("defaultplayerinputcontrolmap", "c_pithrottle", down) == 1 && !c.held("airplayerinputcontrolmap", "c_pifire", down));
+        // The mouse: 5 x sensitivity + 0.1; in the air it pitches (y inverted) and rolls, the further of two bindings wins.
+        const float motion[2] = {0.4f, 0.3f};
+        assert(c.axis("airplayerinputcontrolmap", "c_piroll", down, motion) == 0.4f && c.axis("airplayerinputcontrolmap", "c_pipitch", down, motion) == -0.3f);
+        assert(c.axis("airplayerinputcontrolmap", "c_pipitch", down) == 0 && c.axis("defaultplayerinputcontrolmap", "c_pimouselooky", down, motion) == 0.3f);
+        assert(std::fabs(c.scale("airplayerinputcontrolmap") - 3.85f) < 1e-5f && std::fabs(c.scale("defaultplayerinputcontrolmap") - 1.35f) < 1e-5f);
+        keys["arrowup"] = true;
+        assert(c.axis("airplayerinputcontrolmap", "c_pipitch", down, motion) == 1);
+        keys["arrowup"] = false;
+        Controls inv;
+        inv.parse("ControlMap.create defaultPlayerInputControlMap\ngame.setInfMouseInvert 1\ngame.setInfMouseSensitivity nan\ngame.setInfMouseSensitivity 0.5\n");
+        assert(inv.axis("defaultplayerinputcontrolmap", "c_pimouselooky", down, motion) == -0.3f && inv.axis("defaultplayerinputcontrolmap", "c_pimouselookx", down, motion) == 0.4f);
+        assert(std::fabs(inv.scale("defaultplayerinputcontrolmap") - 2.6f) < 1e-5f && !inv.held("defaultplayerinputcontrolmap", "c_pimouselookx", down));
         namespace fs = std::filesystem;
         fs::path root = fs::temp_directory_path() / "obf_controls_test", st = root / "Mods" / "m" / "Settings";
         fs::remove_all(root);
@@ -783,6 +795,11 @@ int main() {
         assert(near(d.speed, 2.25f * 0.85f));
         d.update(g, 0, false, false, true, 1);
         assert(near(d.misc, 2.4f));
+        g = WeaponDef{};  // a vehicle's FireArms (Coaxial_browning): shots and the base only
+        g.fire_dev[0] = 1.9f, g.fire_dev[1] = 0.26f, g.fire_dev[2] = 0.05f, g.min_dev = 0.75f;
+        Deviation v;
+        for (int i = 0; i < 4; ++i) v.shot(g);
+        assert(near(v.update(g, 0, false, false, false, 2), 0.75f + 4 * 0.26f - 0.1f));
     }
 
     // Conquest: neutralise then capture when alone; contested freezes; bases stay; flags worth 100 areaValue bleed the

@@ -2,11 +2,30 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Mouse from the control maps
+
+- Mouse axes, sensitivity and y inversion come from the profile's control maps (scale 5 s + 0.1, larger of two bindings, 30 Hz); the mouse flies aircraft, their gunners use the land map. con.md; tested (unit), not in the window.
+- Open: the original's degrees per count on foot (ours kept at the default sensitivity), `c_PIMouseLook`, keyboard sensitivity, turn deviation.
+
+## 2026-11-28 — Vehicle weapon deviation
+
+- Vehicle guns and alternate weapons (player, crews) spread by `setFireDev` and `setMinDev`; weapons.md; tested (unit).
+
+## 2026-11-28 — Stuck vehicles let the crew out
+
+- The whole crew leaves a hopelessly stuck vehicle and no bot drives it for 5 minutes: bots trapped after getting out 116 → 51 (36 levels × 3 seeds).
+- Rejected: holding at the route's end (no abandonment happens there; 152 of 159 flags are blocked on the tank map anyway), a terrain search for the shore (no effect).
+- Open: vehicles still fall off bridges (Bocage, Baytown).
+
+## 2026-11-28 — Navigation variants measured
+
+- Five variants × 36 levels × 3 seeds (pathfinding.md): the half rule halves stuck sidesteps (13,572 → 7,067); vehicle maps on the majority rule and the fallback copy are kept (the fallback for Omaha Beach; overall neutral).
+- Corrects the stage below and 033e2ad's message: captures 93 → 131 was one seed over repeated levels, the means are 47 → 49, within the spread; Kharkov's change was noise and its river-bank cause unproven.
+
 ## 2026-11-28 — Thin walls in the coarse path grid
 
 - `nav_coarse` blocks a 2 m cell when at least half (was more than half) of its 1 m cells are, so 1 m walls (Tobruk's spawn bunkers) no longer vanish from the bots' map; tested (unit).
-- Sweep with the strategic AI: stuck sidesteps 30,386 → 16,218, bot deaths 597 → 856, captures 92 → 93; Omaha Beach and Kharkov worse.
-- Cause: the rule sealed narrow gaps (no path from Omaha's spawns) and moved vehicles onto Kharkov's river bank. Vehicle maps keep the majority rule; routes the infantry grid cannot find use a majority-rule copy: captures 93 → 131, stuck 17,182.
+- Sweep with the strategic AI: stuck sidesteps 30,386 → 16,218, bot deaths 597 → 856, captures 92 → 93; Omaha Beach and Kharkov worse, cause not found.
 
 ## 2026-11-28 — Strategic AI
 

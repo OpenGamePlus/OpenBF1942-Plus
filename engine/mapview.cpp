@@ -59,7 +59,7 @@ int run(int argc, char** argv) {
         std::fprintf(stderr,
                      "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
-                     "  aircraft: W/S throttle (held), arrows pitch (up = nose down) and roll, A/D rudder; right mouse aims turrets\n"
+                     "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
                      "  aircraft: 20 s take-off run, pulling up from 12 s to 16 s; the vehicle fires from 2 s (--fire-ahead: gun\n"
                      "  straight ahead, no steering)\n"
@@ -213,6 +213,7 @@ int run(int argc, char** argv) {
     std::map<std::string, bool> was_held;  // inputs that act once per press
     bool running = true, look = false, grab = shot.empty() && !play.empty();
     Uint64 last = SDL_GetPerformanceCounter();
+    float mouse_dt = 0, mouse_sum[2] = {}, mouse_rate[2] = {};
     std::vector<float> projectiles;
     Uint32 next_at = 0;  // --maplist: when the next level loads
     bool next = false;
@@ -237,8 +238,7 @@ int run(int argc, char** argv) {
                 float flip = wslg ? -1.0f : 1.0f;
                 float yrel = flip * static_cast<float>(ev.motion.yrel), xrel = flip * static_cast<float>(ev.motion.xrel);
                 mouse_x += xrel, mouse_y += yrel;
-                cam.yaw += xrel * 0.004f;
-                cam.pitch = std::clamp(cam.pitch - yrel * 0.004f, -1.5f, 1.5f);
+                if (play.empty()) cam.yaw += xrel * 0.004f, cam.pitch = std::clamp(cam.pitch - yrel * 0.004f, -1.5f, 1.5f);
             }
         }
         SDL_SetRelativeMouseMode(look || grab ? SDL_TRUE : SDL_FALSE);
@@ -254,7 +254,13 @@ int run(int argc, char** argv) {
                 return c != SDL_SCANCODE_UNKNOWN && k[c] != 0;
             };
             const std::string map = game.control_map();
-            auto axis = [&](const char* input) { return controls.axis(map, input, down); };
+            // The mouse as the original's 30 Hz input reads it: counts x 0.001 x scale / seconds of the tick.
+            mouse_dt += dt, mouse_sum[0] += mouse_x, mouse_sum[1] += mouse_y;
+            if (mouse_dt >= 1.0f / 30) {
+                for (int i = 0; i < 2; ++i) mouse_rate[i] = mouse_sum[i] * 0.001f * controls.scale(map) / mouse_dt, mouse_sum[i] = 0;
+                mouse_dt = 0;
+            }
+            auto axis = [&](const char* input) { return std::clamp(controls.axis(map, input, down, mouse_rate), -1.0f, 1.0f); };
             auto held = [&](const std::string& input) { return controls.held(map, input, down); };
             auto pressed = [&](const std::string& input) {  // once per press (c_CMNonRepetive)
                 bool h = held(input), was = was_held[input];
@@ -264,7 +270,13 @@ int run(int argc, char** argv) {
             in.throttle = in.forward = axis("c_pithrottle");
             in.yaw = in.right = axis("c_piyaw");
             in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
-            in.look_x = mouse_x / 20.0f, in.look_y = mouse_y / 20.0f;  // mouse right / down = +1 at ~20 px per frame
+            in.look_x = axis("c_pimouselookx"), in.look_y = axis("c_pimouselooky");  // mouse right / down = +
+            if (!play.empty()) {  // view on foot: 0.004 rad per count at the default sensitivity (shortcut: ours, the original's degrees per count unread)
+                const float turn = 0.004f / 1.35f * controls.scale(map), moved[2] = {mouse_x * turn, mouse_y * turn};
+                Controls::Down none = [](const std::string&) { return false; };
+                cam.yaw += controls.axis(map, "c_pimouselookx", none, moved);
+                cam.pitch = std::clamp(cam.pitch - controls.axis(map, "c_pimouselooky", none, moved), -1.5f, 1.5f);
+            }
             in.jump = held("c_piaction"), in.slow = held("c_piwalk"), in.use = pressed("c_piuse"), in.reload = held("c_pireload");
             in.detonate = held("c_pidrop"), in.crouch = held("c_picrouch"), in.prone = pressed("c_pilie"), in.view = toggle_view;
             for (int n = 0; n < 9; ++n)  // on foot a kit weapon, in a vehicle a seat (as the original's c_PIMenuSelect)

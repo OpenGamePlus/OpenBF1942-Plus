@@ -50,4 +50,4 @@ The server's extra terms are left out: object temperatures inside the area and a
 
 ## Measured
 
-78-level sweep (conquest, 300 s): no errors; bot deaths 536 → 597, captures 99 → 92 (mixed by level: Bocage 2 → 4, Market Garden 6 → 4), stuck sidesteps 18,751 → 30,386, mostly defenders now leaving spawn bunkers they used to stand in (Tobruk). The coarse path-finding grid had lost those bunkers' 1 m walls; with the fix ([pathfinding.md](pathfinding.md)) stuck sidesteps fall to 17,182 and captures rise to 131. Co-op, 17 bf1942 levels: every one chooses strategies, 61 captures.
+78-level sweep (conquest, 300 s): no errors; bot deaths 536 → 597, captures 99 → 92 (mixed by level: Bocage 2 → 4, Market Garden 6 → 4), stuck sidesteps 18,751 → 30,386, mostly defenders now leaving spawn bunkers they used to stand in (Tobruk). The coarse path-finding grid had lost those bunkers' 1 m walls; the fix halves the stuck sidesteps ([pathfinding.md](pathfinding.md)). Co-op, 17 bf1942 levels: every one chooses strategies, 61 captures.
