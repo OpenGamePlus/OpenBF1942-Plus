@@ -3,6 +3,7 @@
 // Rules and their status: docs/formats/vehicles.md, docs/formats/weapons.md.
 #pragma once
 #include <array>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <random>
@@ -309,6 +310,9 @@ private:
     void walk(float forward, float right, bool jump, bool slow);
     void fire(float t);
     float game_time() const { return now; }
+    // Respawn waves (the dedicated server's gameStatusPlaying, game.serverSpawnTime 20 / serverSpawnDelay 3, the retail
+    // ServerSettings): the dead come back at the first wave, every 20 s from the start, at least 3 s after dying.
+    static float next_wave(float died) { return std::ceil((died + 3) / 20) * 20; }
     void player_dies(int killer = 0);
     void apply_hits();
     void think(float t, float step);

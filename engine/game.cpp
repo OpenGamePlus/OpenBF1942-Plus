@@ -1185,7 +1185,7 @@ void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def
 }
 
 void Game::player_dies(int killer) {
-    player_dead = true, respawn_at = game_time() + 3;
+    player_dead = true, respawn_at = next_wave(game_time());
     note("You were killed");
     phys.set_character_active(player, false);
     game.death(team, killer);
@@ -1666,7 +1666,7 @@ void Game::think(float t, float step) {
         }
     for (Bot& b : bots) {
         if (!b.dead && b.veh < 0) phys.character_position(b.ch, b.pos);
-        if (!b.dead || t - b.died_at < 10 || game.winner) continue;
+        if (!b.dead || t < next_wave(b.died_at) || game.winner) continue;
         const SpawnPt* sp = owned_spawn(b.team, 2);
         if (!sp) continue;
         phys.place_character(b.ch, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);

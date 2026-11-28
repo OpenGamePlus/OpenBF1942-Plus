@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Respawn waves
+
+- Bots and the player respawn on 20 s waves, at least 3 s after dying (retail `serverSpawnTime` / `serverSpawnDelay`; the 2026-11-13 recording's two deaths fit); was 10 s for bots, 3 s for the player. Sweep: no errors, bot deaths 427 → 481, captures 94 → 97.
+
 ## 2026-11-28 — Skin weights as the original
 
 - Skin influences are trimmed as the Mac client's `dice::anim::Skin` does (drop < 0.01, heaviest first, at most two with the first = 1 − the second, equal weights when none is left); affects 116 retail vertices. Tested (unit).
