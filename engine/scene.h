@@ -28,6 +28,7 @@ struct SpawnPoint {
     std::string name;
     Mat4 world;
     int team = 0;  // teamOnVehicle 1: the spawner's team (setTeam) owns what it places, its spawn points included
+    std::string label;  // the spawner instance's setName (lower case): objective targets
 };
 
 // skipped counts what could not be drawn, by reason ("treemesh", "missing template", ...).

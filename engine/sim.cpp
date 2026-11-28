@@ -1,6 +1,6 @@
 // Headless game runner: loads a level and runs the scripted demo of obf_mapview --shot without a window or GL.
 // usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])
-//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--sim seconds]
+//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--sim seconds]
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -21,7 +21,7 @@ using namespace obf;
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr, "usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])\n"
-                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--sim seconds]\n");
+                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--sim seconds]\n");
         return 2;
     }
     try {

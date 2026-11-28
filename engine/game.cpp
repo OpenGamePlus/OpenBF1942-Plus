@@ -1,4 +1,5 @@
 #include "game.h"
+#include "sm.h"
 
 #include <functional>
 
@@ -112,6 +113,56 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     game = conquest_from(con);
     game.score_limit = opt.score_limit, game.time_limit = opt.time_limit * 60;
     if (game.mode != 1) game.ctf.clear();
+    for (const Objective& o : game.objectives) {  // objective mode: its targets
+        if (o.kind != 0) continue;
+        for (size_t i = 0; i < spawns.size(); ++i) {
+            if (spawns[i].label != o.target) continue;
+            Target tg;
+            tg.name = o.target;
+            if (const ConObject* tt = object_template(spawns[i].name))
+                for (auto& [k, a] : tt->props) {
+                    float x = a.empty() ? 0.0f : static_cast<float>(std::atof(a[0].c_str()));
+                    if (k == "hitpoints") tg.hp = std::max(1.0f, x);
+                    else if (k == "maxhitpoints") tg.max_hp = std::max(1.0f, x);
+                    else if (k == "material") tg.material = static_cast<int>(x);
+                }
+            tg.max_hp = std::max(tg.max_hp, tg.hp);
+            for (size_t s = 0; s < scene.size(); ++s) {
+                if (scene[s].spawn != static_cast<int>(i)) continue;
+                tg.intact.push_back(s);
+                try {  // the mesh's box, in world coordinates
+                    SmMesh m = sm_parse(vfs.read(scene[s].mesh));
+                    for (int c = 0; c < 8; ++c) {
+                        float q[3] = {m.bbox[c & 1 ? 3 : 0], m.bbox[c & 2 ? 4 : 1], m.bbox[c & 4 ? 5 : 2]};
+                        const float* w = scene[s].world.m;
+                        for (int k = 0; k < 3; ++k) {
+                            float v = w[k] * q[0] + w[4 + k] * q[1] + w[8 + k] * q[2] + w[12 + k];
+                            tg.lo[k] = std::min(tg.lo[k], v), tg.hi[k] = std::max(tg.hi[k], v);
+                        }
+                    }
+                } catch (const std::exception&) {
+                }
+            }
+            if (tg.intact.empty() || tg.lo[0] > tg.hi[0]) continue;
+            for (DrawItem& item : build_object(con, vfs, spawns[i].name, spawns[i].world, skipped, nullptr, nullptr, true)) {
+                tg.wreck.push_back({scene.size(), item.world});
+                item.world = translate(0, -10000, 0);
+                scene.push_back(std::move(item));
+            }
+            targets_.push_back(std::move(tg));
+            break;
+        }
+    }
+    for (int t = 1; t <= 2; ++t)
+        for (const Objective& o : game.objectives)
+            if (o.spawner == game.root[static_cast<size_t>(t)] && o.kind == 1) attacker_ = t;
+    if (game.mode == 5) {
+        std::printf("objectives: %zu, attacker team %d, targets:", game.objectives.size(), attacker_);
+        for (const Target& tg : targets_)
+            std::printf(" %s %.0f hp at %.0f %.0f %.0f (%.0f x %.0f x %.0f m)", tg.name.c_str(), tg.hp, tg.centre(0), tg.centre(1), tg.centre(2),
+                        tg.hi[0] - tg.lo[0], tg.hi[1] - tg.lo[1], tg.hi[2] - tg.lo[2]);
+        std::printf("\n");
+    }
     for (const CtfFlag& f : game.ctf) {  // the flags' models, moved by pose()
         size_t first = scene.size();
         for (DrawItem& item : build_object(con, vfs, f.tmpl, Mat4::identity(), skipped)) scene.push_back(std::move(item));
@@ -584,6 +635,28 @@ void Game::nested_spawns(const std::string& n, Mat4 at, int depth, std::vector<N
     flush();
 }
 
+float Game::target_distance(const Target& tg, const float p[3]) const {
+    float d2 = 0;
+    for (int k = 0; k < 3; ++k) {
+        float e = std::max({tg.lo[k] - p[k], 0.0f, p[k] - tg.hi[k]});
+        d2 += e * e;
+    }
+    return std::sqrt(d2);
+}
+
+// shortcut: the wreck replaces the object at once; its collision stays (static bodies are not removed) and its
+// armour effect (addArmorEffect, smoke) is not shown.
+void Game::hurt_target(Target& tg, float dmg) {
+    if (tg.down || !(dmg > 0)) return;
+    tg.hp -= dmg;
+    if (tg.hp > 0) return;
+    tg.down = true;
+    for (size_t s : tg.intact) scene[s].world = translate(0, -10000, 0);
+    for (auto& [s, w] : tg.wreck) scene[s].world = w;
+    note(tg.name + " destroyed");
+    std::printf("%s destroyed\n", tg.name.c_str());
+}
+
 const ConObject* Game::object_template(const std::string& n) const {
     auto& ot = con.templates["objecttemplate"];
     auto it = ot.find(lower(n));
@@ -913,6 +986,8 @@ void Game::lay_charges(Bot& b, size_t bi, float t) {
             float q[3] = {m.m[12], m.m[13], m.m[14]};
             if (!v.wrecked && near2d(q, 6 + v.len) && place(b.pack, b.packs, 5)) return void(++packs_laid);
         }
+        for (const Target& tg : targets_)  // an attacker at an objective target
+            if (!tg.down && b.team == attacker_ && target_distance(tg, b.pos) < 4 && place(b.pack, b.packs, 5)) return void(++packs_laid);
     }
     if (!b.mine.name.empty()) {
         int lying = 0;
@@ -1215,6 +1290,11 @@ void Game::apply_hits() {
                     int target = h.armor >= 0 ? h.armor : vehicles[i].material;
                     hurt_vehicle(i, direct(target), target, h.tag);
                 }
+        }
+        for (Target& tg : targets_) {  // objective targets: a hit on (or within 0.5 m of) the box, and the blast
+            float d = target_distance(tg, h.pos), dmg = d < 0.5f ? direct(tg.material) : 0.0f;
+            if (splash && d < h.radius) dmg += damage.damage(h.material2, tg.material) * (1 - d / h.radius);
+            hurt_target(tg, dmg);
         }
         if (!splash) continue;
         auto falloff = [&](const float q[3], float lift) {
@@ -1763,6 +1843,21 @@ void Game::think(float t, float step) {
             best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
             break;
         }
+        // Objective mode: attackers go for the nearest standing target (to its side), defenders guard it from 20 m.
+        // shortcut: our rule, the original bots' objective strategy (the level ai/ files) is unread.
+        if (game.mode == 5 && attacker_) {
+            const Target* to = nullptr;
+            float tb = 1e30f;
+            for (const Target& tg : targets_) {
+                float g = (tg.centre(0) - b.pos[0]) * (tg.centre(0) - b.pos[0]) + (tg.centre(2) - b.pos[2]) * (tg.centre(2) - b.pos[2]);
+                if (!tg.down && g < tb) tb = g, to = &tg;
+            }
+            if (to) {
+                gpos[0] = to->centre(0), gpos[1] = to->lo[1], gpos[2] = to->centre(2), best = tb, hunting = false;
+                arrive = (b.team == attacker_ ? 2.0f : 20.0f) + std::max(to->hi[0] - to->lo[0], to->hi[2] - to->lo[2]) / 2;
+                gi = static_cast<int>(game.flags.size() + depots.size() + vehicles.size() + bots.size()) + 100 + static_cast<int>(to - targets_.data());
+            }
+        }
         // Out of spare magazines: to the nearest depot of its team that has its ammunition, and wait there until full.
         bool dry = !b.ammo.unlimited && b.ammo.spare == 0 && b.ammo.rounds < std::max(1, b.weapon.mag_size / 2);
         if (int di = dry ? nearest_depot(b.pos, b.team, b.weapon) : -1; di >= 0) {
@@ -1845,6 +1940,13 @@ void Game::think(float t, float step) {
     int lead_before = game.owned(team) - game.owned(3 - team);
     float tickets_before = game.tickets[static_cast<size_t>(std::clamp(team, 1, 2))];
     for (const std::string& ev : game.update(step, present)) std::printf("[%.0f s] %s\n", t, ev.c_str()), note(ev);
+    if (game.mode == 5) {
+        std::map<std::string, float> health;
+        for (const Target& tg : targets_) health[tg.name] = tg.down ? 0.0f : tg.hp / tg.max_hp;
+        for (const Objective& o : game.objectives)  // a target that never appeared (not placed): untouched
+            if (o.kind == 0 && !health.count(o.target)) health[o.target] = 1;
+        for (const std::string& ev : game.update_objectives(step, health)) std::printf("[%.0f s] %s\n", t, ev.c_str()), note(ev);
+    }
     // Announcements to the player's team, GamePlay.ssc patches: 0 GainControlPoint, 1 LoseControlPoint,
     // 2 AutoLoseTickets when the team starts losing tickets for holding fewer flags, 3 TicketLow when its tickets drop
     // to a fifth of the start (Mac client: Score::checkTicketLow, re-armed above it; its last-5 % sound left out).
@@ -2333,7 +2435,7 @@ HudInfo Game::hud_info() const {
     h.on = true, h.team = team, h.hp = static_cast<int>(std::ceil(std::max(0.0f, player_hp) * 100 / full));  // percent
     h.winner = game.winner;
     for (int t = 0; t < 2; ++t)  // shortcut: TDM and CTF show the team score there (the original's HUD in them unmeasured)
-        h.tickets[t] = game.tickets_count() ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
+        h.tickets[t] = game.tickets_count() || game.mode == 5 ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
         h.flags[t] = game.owned(t + 1);
     h.weapon = hand.name;
     if (!hand_ammo.unlimited) h.rounds = hand_ammo.rounds, h.spare = hand_ammo.spare, h.reloading = hand_ammo.reloading(now);

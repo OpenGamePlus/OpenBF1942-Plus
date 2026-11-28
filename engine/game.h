@@ -341,6 +341,22 @@ private:
     float move_f = 0, move_r = 0;
 
     Conquest game;
+    // Objective mode: the objects DestroyTargetObjectives name (a spawner instance's setName), with hit points and a
+    // world box; destroyed, their wreck level of detail shows.
+    struct Target {
+        std::string name;
+        float hp = 1, max_hp = 1;
+        int material = 0;
+        float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+        std::vector<size_t> intact;            // scene items of the object as placed
+        std::vector<std::pair<size_t, Mat4>> wreck;  // its wreck items, kept out of sight until destroyed
+        bool down = false;
+        float centre(int k) const { return (lo[k] + hi[k]) / 2; }
+    };
+    std::vector<Target> targets_;
+    int attacker_ = 0;  // objective mode: the team whose root objective is a composite (destroy them all)
+    float target_distance(const Target& tg, const float p[3]) const;  // to its box, 0 inside
+    void hurt_target(Target& tg, float dmg);
     std::vector<SpawnPt> spawn_points;
     std::vector<Bot> bots;
     NavGrid nav;  // infantry map of the level, 2 m cells; empty: bots run straight

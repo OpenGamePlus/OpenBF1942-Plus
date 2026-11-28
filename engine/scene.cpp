@@ -37,6 +37,7 @@ struct Builder {
     bool follow_spawners = true;
     bool wreck = false;
     std::map<std::string, int> seen;  // template visits by name: the occurrence index passed to joint
+    std::string label;                // the level instance's setName, for the spawner it places directly
 
     const ConObject* find(const std::string& sub, const std::string& name) const {
         auto s = con.templates.find(sub);
@@ -89,7 +90,7 @@ struct Builder {
             bool team_on_vehicle = false;
             for (auto& [k, a] : t->props)
                 if (k == "teamonvehicle" && !a.empty()) team_on_vehicle = std::atoi(a[0].c_str()) != 0;
-            if (spawns) spawned.spawn = static_cast<int>(spawns->size()), spawns->push_back({pick, world, team_on_vehicle ? team : 0});
+            if (spawns) spawned.spawn = static_cast<int>(spawns->size()), spawns->push_back({pick, world, team_on_vehicle ? team : 0, depth == 0 ? label : ""});
             return object(pick, world, depth + 1, 0, spawned);
         }
         for (auto& [k, a] : t->props) {
@@ -142,14 +143,16 @@ struct Builder {
 
 std::vector<DrawItem> build_scene(const Con& con, const Vfs& vfs, std::map<std::string, int>& skipped,
                                   const std::function<bool(const std::string&)>& hide, std::vector<SpawnPoint>* spawns) {
-    Builder b{con, vfs, skipped, hide, {}, 0, nullptr, nullptr, true, false, {}};
+    Builder b{con, vfs, skipped, hide, {}, 0, nullptr, nullptr, true, false, {}, {}};
     b.spawns = spawns;
     for (auto& inst : con.instances) {
         if (inst.deleted) continue;
         float pos[3] = {}, rot[3] = {}, scl[3] = {1, 1, 1};
         int team = 0;
+        b.label.clear();
         for (auto& [k, a] : inst.props) {
             if (a.empty()) continue;
+            if (k == "setname") b.label = lower(a[0]);
             if (k == "setteam") team = std::atoi(a[0].c_str());
             else if (k == "absoluteposition") parse_vec3(a[0], pos);
             else if (k == "rotation") parse_vec3(a[0], rot);
@@ -167,7 +170,7 @@ std::vector<DrawItem> build_scene(const Con& con, const Vfs& vfs, std::map<std::
 std::vector<DrawItem> build_object(const Con& con, const Vfs& vfs, const std::string& name, const Mat4& world,
                                    std::map<std::string, int>& skipped, const JointFn& joint,
                                    const std::function<bool(const std::string&)>& hide, bool wreck) {
-    Builder b{con, vfs, skipped, hide, {}, 0, nullptr, nullptr, true, false, {}};
+    Builder b{con, vfs, skipped, hide, {}, 0, nullptr, nullptr, true, false, {}, {}};
     b.joint = &joint;
     b.wreck = wreck;
     b.follow_spawners = false;

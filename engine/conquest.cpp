@@ -31,7 +31,7 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
     elapsed += dt;
     if (time_limit > 0 && elapsed >= time_limit) {  // dedicated server gameStatusPlaying, at the time limit
         float a = static_cast<float>(score[1]), b = static_cast<float>(score[2]);
-        if (tickets_count()) a = tickets[1] / std::max(start_tickets[1], 1.0f), b = tickets[2] / std::max(start_tickets[2], 1.0f);
+        if (tickets_count() || mode == 5) a = tickets[1] / std::max(start_tickets[1], 1.0f), b = tickets[2] / std::max(start_tickets[2], 1.0f);
         winner = a > b ? 1 : b > a ? 2 : -1;
         events.push_back(winner < 0 ? "time up: draw" : "time up: team " + std::to_string(winner) + " wins");
         return events;
@@ -71,6 +71,55 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
         winner = tickets[1] <= 0 ? 2 : 1;
         events.push_back("team " + std::to_string(winner) + " wins");
     }
+    return events;
+}
+
+const Objective* find_objective(const std::vector<Objective>& all, const std::string& spawner) {
+    for (const Objective& o : all)
+        if (o.spawner == spawner) return &o;
+    return nullptr;
+}
+
+// Dedicated server getCompletion: destroy 1 - hp / max hp (health: the remaining share by target name; a target
+// missing counts as destroyed), composite the mean of its children, timer (unread here) the share of its time run.
+float Conquest::progress(const std::string& spawner, const std::map<std::string, float>& health) const {
+    const Objective* o = find_objective(objectives, spawner);
+    if (!o) return 0;
+    if (o->done) return 1;
+    if (o->kind == 0) {
+        auto h = health.find(o->target);
+        return h == health.end() ? 1 : 1 - std::clamp(h->second, 0.0f, 1.0f);
+    }
+    if (o->kind == 2) return o->time_limit > 0 ? std::min(1.0f, o->timer / o->time_limit) : 1;
+    float sum = 0;
+    for (const std::string& c : o->children) sum += progress(c, health);
+    return o->children.empty() ? 0 : sum / static_cast<float>(o->children.size());
+}
+
+// Dedicated server Objective::handleUpdate and the evaluate()s: a destroy objective holds once its target is
+// destroyed, a composite once all its children are done, a timer once timeLimit has run; after setObjectiveDelay
+// it is done. Tickets (gameStatusPlaying, mode 5): each team's start tickets x (1 - the enemy root's completion);
+// a team whose root objective is done wins.
+std::vector<std::string> Conquest::update_objectives(float dt, const std::map<std::string, float>& health) {
+    std::vector<std::string> events;
+    if (winner || mode != 5 || !(dt > 0)) return events;
+    for (Objective& o : objectives) {
+        if (o.done) continue;
+        if (o.kind == 2) o.timer += dt;
+        bool holds = o.kind == 0 ? progress(o.spawner, health) >= 1 : o.kind == 2 ? o.timer >= o.time_limit : !o.children.empty();
+        for (const std::string& c : o.children) {
+            const Objective* k = find_objective(objectives, c);
+            holds = holds && k && k->done;
+        }
+        if (!holds) continue;
+        o.waited = o.waited < 0 ? 0 : o.waited + dt;
+        if (o.waited >= o.delay) o.done = true, events.push_back(o.spawner + " done");
+    }
+    for (int t = 1; t <= 2; ++t)
+        tickets[static_cast<size_t>(t)] = std::round(start_tickets[static_cast<size_t>(t)] * (1 - progress(root[static_cast<size_t>(3 - t)], health)));
+    for (int t = 1; t <= 2 && !winner; ++t)
+        if (const Objective* o = find_objective(objectives, root[static_cast<size_t>(t)]); o && o->done)
+            winner = t, events.push_back("team " + std::to_string(t) + " wins");
     return events;
 }
 
@@ -146,7 +195,7 @@ std::vector<std::string> Conquest::update_ctf(float dt, const std::vector<CtfSol
 
 Conquest conquest_from(const Con& con) {
     Conquest q;
-    q.mode = con.mode == "ctf" ? 1 : con.mode == "tdm" ? 3 : con.mode == "coop" ? 4 : 2;
+    q.mode = con.mode == "ctf" ? 1 : con.mode == "tdm" ? 3 : con.mode == "coop" ? 4 : con.mode == "objectivemode" ? 5 : 2;
     auto ot = con.templates.find("objecttemplate");
     for (auto& inst : con.instances) {
         if (inst.deleted || ot == con.templates.end()) continue;
@@ -170,6 +219,27 @@ Conquest conquest_from(const Con& con) {
                 }
             for (int k = 0; k < 3; ++k) f.pos[k] = f.base[k] + f.offset[k];
             if (f.team) q.ctf.push_back(f);
+            continue;
+        }
+        if (t != ot->second.end() && lower(t->second.type) == "objectspawner") {  // objective mode: what it places
+            std::string pick, label;
+            for (auto& [k, a] : t->second.props)
+                if (k == "setobjecttemplate" && a.size() >= 2 && pick.empty()) pick = lower(a[1]);
+            for (auto& [k, a] : inst.props)
+                if (k == "setname" && !a.empty()) label = lower(a[0]);
+            auto o = ot->second.find(pick);
+            std::string ty = o == ot->second.end() ? "" : lower(o->second.type);
+            if (ty != "destroytargetobjective" && ty != "andcompositeobjective" && ty != "timerobjective") continue;
+            Objective ob;
+            ob.spawner = label, ob.kind = ty == "destroytargetobjective" ? 0 : ty == "andcompositeobjective" ? 1 : 2;
+            for (auto& [k, a] : o->second.props) {
+                if (a.empty()) continue;
+                if (k == "settargetname") ob.target = lower(a[0]);
+                else if (k == "addobjectivespawnertocomposite") ob.children.push_back(lower(a[0]));
+                else if (k == "timelimit") ob.time_limit = std::max(0.0f, static_cast<float>(std::atof(a[0].c_str())));
+                else if (k == "setobjectivedelay") ob.delay = std::max(0.0f, static_cast<float>(std::atof(a[0].c_str())));
+            }
+            q.objectives.push_back(ob);
             continue;
         }
         if (t == ot->second.end() || lower(t->second.type) != "controlpoint") continue;
@@ -211,6 +281,12 @@ Conquest conquest_from(const Con& con) {
             if (m == "setticketlostpermin") q.bleed[static_cast<size_t>(team)] = v;
         }
     q.start_tickets = q.tickets;
+    if (auto m = con.settings.find("objectivemanager"); m != con.settings.end())
+        for (auto& [k, a] : m->second)
+            if (k == "setrootobjectspawner" && a.size() >= 2) {
+                int team = std::atoi(a[0].c_str());
+                if (team == 1 || team == 2) q.root[static_cast<size_t>(team)] = lower(a[1]);
+            }
     return q;
 }
 

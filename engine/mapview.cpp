@@ -41,7 +41,7 @@ std::string text(const Vfs& vfs, const std::string& path) {
 int run(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--maplist file] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows pitch (up = nose down) and roll, A/D rudder; right mouse aims turrets\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -51,7 +51,7 @@ int run(int argc, char** argv) {
                      "  (parked vehicles are drivable with --play or --drive); with --shot: runs 2 s, gets into the nearest vehicle,\n"
                      "  drives 2 s, gets out, then reports how far the parked vehicles moved while settling, then plays --sim seconds\n"
                      "  (default 10) of conquest and prints flag changes and tickets\n"
-                     "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP> <mod> lines (the original's maplist.con);\n"
+                     "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP|GPM_OBJECTIVEMODE> <mod> lines (the original's maplist.con);\n"
                      "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n");
         return 2;
     }
@@ -309,7 +309,7 @@ int run(int argc, char** argv) {
 }
 
 // A map list (--maplist): game.addLevel <level> <mode> <mod> lines as the original's Settings/maplist.con; mode
-// GPM_CQ / GPM_CTF / GPM_TDM / GPM_COOP (or the plain names). Each entry is {level, mode, mod}.
+// GPM_CQ / GPM_CTF / GPM_TDM / GPM_COOP / GPM_OBJECTIVEMODE (or the plain names). Each entry is {level, mode, mod}.
 std::vector<std::array<std::string, 3>> read_maplist(const char* path) {
     std::vector<std::array<std::string, 3>> list;
     std::ifstream in(path);
@@ -323,8 +323,7 @@ std::vector<std::array<std::string, 3>> read_maplist(const char* path) {
         std::string m = lower(e[1]);
         if (m.rfind("gpm_", 0) == 0) m = m.substr(4);
         e[1] = m == "cq" ? "conquest" : m;
-        if (e[1] == "conquest" || e[1] == "ctf" || e[1] == "tdm" || e[1] == "coop") list.push_back(e);
-        else std::printf("map list: %s %s skipped (mode not implemented)\n", e[0].c_str(), e[1].c_str());
+        list.push_back(e);
     }
     return list;
 }

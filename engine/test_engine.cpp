@@ -713,6 +713,25 @@ int main() {
         assert(t.winner == -1);
     }
 
+    // Objective mode: a destroy objective holds once its target is gone, a composite once all its children are done,
+    // each after its delay; tickets are the start x (1 - the enemy root's progress); a done root wins.
+    {
+        Conquest q;
+        q.mode = 5, q.start_tickets = {0, 100, 100};
+        Objective d1, d2, all, timer;
+        d1.spawner = "o1", d1.target = "t1", d1.delay = 1;
+        d2.spawner = "o2", d2.target = "t2", d2.delay = 1;
+        all.spawner = "allied", all.kind = 1, all.children = {"o1", "o2"}, all.delay = 3;
+        timer.spawner = "axis", timer.kind = 2, timer.time_limit = 100, timer.delay = 3;
+        q.objectives = {d1, d2, all, timer}, q.root = {"", "axis", "allied"};
+        q.update_objectives(10, {{"t1", 0.5f}, {"t2", 1}});
+        assert(q.tickets[1] == 75 && q.tickets[2] == 90 && !q.winner);  // allied half of one target; axis 10 of 100 s
+        q.update_objectives(0.5f, {{"t1", 0}, {"t2", 1}}), q.update_objectives(1, {{"t1", 0}, {"t2", 1}});
+        assert(q.objectives[0].done && !q.objectives[1].done && q.tickets[1] == 50);
+        for (int i = 0; i < 5; ++i) q.update_objectives(1, {{"t1", 0}});  // t2 gone: destroyed
+        assert(q.objectives[1].done && q.objectives[2].done && q.winner == 2);
+    }
+
     // CTF: an enemy on foot takes the flag at its base; dropped, it goes home on its team's touch (+5) or the timer;
     // a carrier at its own base with its own flag home captures (+20); the score limit counts captures.
     {

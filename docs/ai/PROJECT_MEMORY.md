@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — B4: objective mode
+
+- Objective mode from the server's `Objective` classes: destroy-target, AND-composite and timer objectives with their delays, root objective per team wins, tickets = start × (1 − enemy root progress). Targets (Essen's silos, Battle of Britain's factory and radar towers) take splash damage to their box and show their wreck. Tested (unit); 8 packs bring down an Essen silo (checked in the sim).
+- 7 objective levels, 5 min: no errors; the defenders' 900 s timer wins (bots seldom reach the targets). Conquest sweep unchanged.
+
 ## 2026-11-28 — Spawned objects collide
 
 - Objects placed by spawners that are not vehicles (stationary MG42s, Brownings, AA and anti-tank guns, Essen's silos, Battle of Britain's factory) had no collision; they now collide as static meshes. 78-level sweep: 65 runs change, bot deaths 446 → 383, stuck sidesteps 18,150 → 19,968; no errors.
