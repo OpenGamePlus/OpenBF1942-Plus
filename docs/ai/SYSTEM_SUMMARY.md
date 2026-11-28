@@ -52,7 +52,7 @@ tools/test_*.py      unit tests (synthetic data only)
 | Build engine | `cmake -S . -B build && cmake --build build -j` |
 | Engine tests | `ctest --test-dir build` |
 | Build engine (Windows) | MSVC x64 prompt (VS 2019+ Build Tools) and vcpkg: `vcpkg install sdl2 libepoxy pkgconf --triplet x64-windows`, then `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DPKG_CONFIG_EXECUTABLE=<vcpkg>/installed/x64-windows/tools/pkgconf/pkgconf.exe && cmake --build build` (DLLs copied next to the exes) |
-| Map viewer | `build/obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--soldier <template>] [--drive <vehicle>] [--play <team or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]` |
+| Map viewer | `build/obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--maplist file] [--soldier <template>] [--drive <vehicle>] [--play <team or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]` |
 | Headless game run | `build/obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] \| --drive <vehicle> [--fire-ahead]) [--cam x y z yaw pitch] [--sim s]` — the `--shot` demo without a window |
 | Doc checks | `python3 tools/check_docs.py` |
 | Docs site | GitHub Pages from `docs/Doxyfile`, built by `.github/workflows/pages.yml` on every push to main |

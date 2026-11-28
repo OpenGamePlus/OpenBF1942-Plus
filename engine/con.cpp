@@ -196,7 +196,10 @@ void Con::load_level(const std::string& level, const std::string& mode) {
     run(level_dir + "/init.con");
     run(level_dir + "/staticobjects.con");
     std::string gm = level_dir + "/gametypes/" + lower(mode);
-    run(resolve(gm, "").empty() ? level_dir + "/" + lower(mode) + ".con" : gm + ".con", {"host"});
+    std::string file = resolve(gm, "").empty() ? level_dir + "/" + lower(mode) + ".con" : gm + ".con";
+    // As the server's setNextLevel, which refuses a level without the mode's game type file.
+    if (resolve(file, "").empty()) throw std::runtime_error(level + " has no " + lower(mode) + " game type");
+    run(file, {"host"});
 }
 
 }  // namespace obf

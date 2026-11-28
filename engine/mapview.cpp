@@ -4,6 +4,7 @@
 #include <SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include <iterator>
 #include <map>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -39,7 +41,7 @@ std::string text(const Vfs& vfs, const std::string& path) {
 int run(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop] [--score-limit n] [--time-limit min] [--maplist file] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows pitch (up = nose down) and roll, A/D rudder; right mouse aims turrets\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -48,7 +50,9 @@ int run(int argc, char** argv) {
                      "  --play: walk a soldier (WASD, shift walks, space jumps, the mouse looks (F10 frees it), left mouse fires, R reloads, 1-9 weapons, G detonates explosive packs, left ctrl crouches, Z lies down, V first / third person), E gets into / out of the nearest vehicle, 1-8 change seat, F1-F7 radio menu then F1-F7 message\n"
                      "  (parked vehicles are drivable with --play or --drive); with --shot: runs 2 s, gets into the nearest vehicle,\n"
                      "  drives 2 s, gets out, then reports how far the parked vehicles moved while settling, then plays --sim seconds\n"
-                     "  (default 10) of conquest and prints flag changes and tickets\n");
+                     "  (default 10) of conquest and prints flag changes and tickets\n"
+                     "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP> <mod> lines (the original's maplist.con);\n"
+                     "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n");
         return 2;
     }
     std::string shot;
@@ -59,6 +63,7 @@ int run(int argc, char** argv) {
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
     int score_limit = 0;
     float time_limit = 0;  // --time-limit, minutes
+    bool rotate = false;   // --maplist: return 3 once a round has ended, for main to load the next level
     float sim_seconds = 10;  // --shot with --play: seconds of AI after the demo (--sim)
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
@@ -71,6 +76,7 @@ int run(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fire-ahead")) look_demo = true;
         else if (!std::strcmp(argv[i], "--kit") && i + 1 < argc) kit = std::clamp(std::atoi(argv[++i]), 0, 4);
         else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) score_limit = std::max(0, std::atoi(argv[++i]));
+        else if (!std::strcmp(argv[i], "--maplist") && i + 1 < argc) rotate = true, ++i;
         else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
         else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 3600.0f);
         else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
@@ -185,6 +191,8 @@ int run(int argc, char** argv) {
     bool running = true, look = false, grab = shot.empty() && !play.empty();
     Uint64 last = SDL_GetPerformanceCounter();
     std::vector<float> projectiles;
+    Uint32 next_at = 0;  // --maplist: when the next level loads
+    bool next = false;
     while (running) {
         SDL_Event ev;
         float mouse_x = 0, mouse_y = 0;  // this frame's look motion (turrets when driving)
@@ -241,6 +249,10 @@ int run(int argc, char** argv) {
             game.demo(sim_seconds);
         }
         game.pose();
+        if (rotate && shot.empty()) {  // shortcut: 10 s between rounds, the server's own delay is unread
+            if (!next_at && game.hud_info().winner) next_at = SDL_GetTicks() + 10000;
+            if (next_at && SDL_GetTicks() >= next_at) running = false, next = true;
+        }
         {  // every 5 s: frame and audio timing, to tell a slow game loop from a starved audio device
             static float span = 0, worst_frame = 0;
             static int nframes = 0;
@@ -293,7 +305,28 @@ int run(int argc, char** argv) {
     SDL_GL_DeleteContext(ctx);
     SDL_DestroyWindow(win);
     SDL_Quit();
-    return 0;
+    return next ? 3 : 0;
+}
+
+// A map list (--maplist): game.addLevel <level> <mode> <mod> lines as the original's Settings/maplist.con; mode
+// GPM_CQ / GPM_CTF / GPM_TDM / GPM_COOP (or the plain names). Each entry is {level, mode, mod}.
+std::vector<std::array<std::string, 3>> read_maplist(const char* path) {
+    std::vector<std::array<std::string, 3>> list;
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error(std::string("cannot read map list ") + path);
+    std::string cmd, line;
+    while (std::getline(in, line)) {
+        std::istringstream ws(line);
+        std::array<std::string, 3> e;
+        if (!(ws >> cmd >> e[0] >> e[1]) || lower(cmd) != "game.addlevel") continue;
+        if (!(ws >> e[2])) e[2] = "bf1942";
+        std::string m = lower(e[1]);
+        if (m.rfind("gpm_", 0) == 0) m = m.substr(4);
+        e[1] = m == "cq" ? "conquest" : m;
+        if (e[1] == "conquest" || e[1] == "ctf" || e[1] == "tdm" || e[1] == "coop") list.push_back(e);
+        else std::printf("map list: %s %s skipped (mode not implemented)\n", e[0].c_str(), e[1].c_str());
+    }
+    return list;
 }
 
 }  // namespace
@@ -301,7 +334,36 @@ int run(int argc, char** argv) {
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered: a log file or pipe sees each message as it happens
     try {
-        return run(argc, argv);
+        const char* maplist = nullptr;
+        for (int i = 4; i + 1 < argc; ++i)
+            if (!std::strcmp(argv[i], "--maplist")) maplist = argv[i + 1];
+        if (!maplist || argc < 4) return run(argc, argv);
+        auto list = read_maplist(maplist);
+        if (list.empty()) throw std::runtime_error("map list has no level");
+        size_t at = 0;
+        for (size_t i = 0; i < list.size(); ++i)
+            if (lower(list[i][0]) == lower(argv[3])) {
+                at = i;
+                break;
+            }
+        for (size_t failed = 0;; at = (at + 1) % list.size()) {
+            std::vector<std::string> args(argv, argv + argc);
+            args[2] = list[at][2], args[3] = list[at][0];
+            args.insert(args.end(), {"--mode", list[at][1]});  // the last --mode wins
+            std::vector<char*> a;
+            for (std::string& s : args) a.push_back(s.data());
+            std::printf("map list: %s %s (%s)\n", list[at][0].c_str(), list[at][1].c_str(), list[at][2].c_str());
+            int r;
+            try {
+                r = run(static_cast<int>(a.size()), a.data());
+            } catch (const std::exception& e) {  // a level that does not load: on to the next, as long as one does
+                std::fprintf(stderr, "error: %s\n", e.what());
+                if (++failed >= list.size()) return 1;
+                continue;
+            }
+            if (r != 3) return r;
+            failed = 0;
+        }
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;

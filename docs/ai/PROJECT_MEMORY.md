@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — B4: map rotation
+
+- `--maplist <file>` in the game window reads `game.addLevel` lines (the original's `maplist.con`); 10 s after a round ends the next level loads in the same process, wrapping. Checked in the window: El Alamein CTF → Kursk → El Alamein with 15 s rounds.
+- A level without the mode's game type file is now an error (the server's `setNextLevel` refuses it) instead of an empty level; the rotation skips it. 78-level sweep unchanged.
+
 ## 2026-11-28 — B4: time limit
 
 - `--time-limit <min>` (`game.serverGameTime`, minutes unverified): at it the server's `gameStatusPlaying` rule picks the winner, the larger share of starting tickets in conquest and co-op, the higher score in TDM and CTF, equal a draw (HUD "DRAW"). Tested (unit); Kursk, 2 min, all four modes end on time. Sweep unchanged (no limit by default).
