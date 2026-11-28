@@ -1678,6 +1678,25 @@ void Game::think(float t, float step) {
         float gpos[3] = {}, arrive = 8;
         int gi = -1;
         if (goal) std::copy(goal->pos, goal->pos + 3, gpos), gi = static_cast<int>(goal - game.flags.data());
+        // TDM: flags only move spawns, so it hunts the nearest living enemy instead (shortcut: our rule, the original
+        // bots' TDM strategy is unread); its route is replanned every 5 s as the enemy moves.
+        bool hunting = false;
+        if (game.mode == 3) {
+            float hb = 1e30f;
+            int hi = -1;
+            auto consider = [&](const float* q, int id) {
+                float g = (q[0] - b.pos[0]) * (q[0] - b.pos[0]) + (q[2] - b.pos[2]) * (q[2] - b.pos[2]);
+                if (g < hb) hb = g, hi = id, std::copy(q, q + 3, gpos);
+            };
+            for (const Bot& e : bots)
+                if (!e.dead && e.team != b.team) consider(e.pos, static_cast<int>(&e - bots.data()));
+            if (player >= 0 && !player_dead && team != b.team) {
+                float q[3];
+                phys.character_position(player, q);
+                consider(q, static_cast<int>(bots.size()));
+            }
+            if (hi >= 0) hunting = true, best = hb, arrive = 15, gi = static_cast<int>(game.flags.size() + depots.size() + vehicles.size()) + hi;
+        }
         // Out of spare magazines: to the nearest depot of its team that has its ammunition, and wait there until full.
         bool dry = !b.ammo.unlimited && b.ammo.spare == 0 && b.ammo.rounds < std::max(1, b.weapon.mag_size / 2);
         if (int di = dry ? nearest_depot(b.pos, b.team, b.weapon) : -1; di >= 0) {
@@ -1709,7 +1728,7 @@ void Game::think(float t, float step) {
             stuck = mx * mx + mz * mz < 4;
             b.check_at = t + 2, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];
         }
-        if (nav.n > 0 && (gi != b.path_goal || (stuck && t >= b.replan_at))) {
+        if (nav.n > 0 && (gi != b.path_goal || ((stuck || hunting) && t >= b.replan_at))) {
             b.path = route(b.ch, b.pos, gpos[0], gpos[2]);
             b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;
             stuck = stuck && b.path.empty();

@@ -5,6 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-11-27 — B4: team deathmatch
 
 - Team scores (kill +3, death −1, server `ScoreManager` defaults); tickets only in conquest and co-op; TDM won at `--score-limit` (retail 0: none). The HUD shows scores where tickets do not count. Tested (unit).
+- In TDM bots on foot hunt the nearest enemy (our rule): 16 levels, 5 min, bot deaths 36 → 75.
 - Spawn groups without a flag take `spawnPointManager.groupTeam`: El Alamein TDM had no bots (its flags start neutral). It also adds base spawns in conquest: 22 of 78 sweep runs change (more bots), no errors.
 
 ## 2026-11-27 — B4 research: game modes
