@@ -79,4 +79,8 @@ struct Conquest {
 // Flags: ControlPoint instances of the level; tickets: game.setNumberOfTickets / setTicketLostPerMin.
 Conquest conquest_from(const Con& con);
 
+// The team a joining player or bot goes to (the server's PlayerManager::getTeamToAddPlayer): the one under its share
+// r1 : r2 of n1 + n2 players, else the one that ends nearer to it, else by the coin.
+int team_to_add(int n1, int n2, float r1, float r2, bool coin);
+
 }  // namespace obf

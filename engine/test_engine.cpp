@@ -802,6 +802,10 @@ int main() {
         assert(near(v.update(g, 0, false, false, false, 2), 0.75f + 4 * 0.26f - 0.1f));
     }
 
+    // Bots join the team under its share; the coin decides a tie.
+    assert(team_to_add(0, 0, 1, 1, true) == 1 && team_to_add(1, 0, 1, 1, false) == 2 && team_to_add(3, 4, 1, 1, false) == 1);
+    assert(team_to_add(4, 4, 1, 1, false) == 1 && team_to_add(4, 4, 1, 1, true) == 2 && team_to_add(4, 3, 2, 1, false) == 1 && team_to_add(5, 2, 2, 1, false) == 2);
+
     // Conquest: neutralise then capture when alone; contested freezes; bases stay; flags worth 100 areaValue bleed the
     // enemy, a whole ticket at a time.
     {

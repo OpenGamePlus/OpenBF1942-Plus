@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Even teams
+
+- Bots fill the server to `--max-players` (32, the player included), each on the team under its share, as the server does; before, one per spawn point (Omaha 21 : 2). `team_to_add`, weapons.md; tested (unit).
+- 36 levels × 3 seeds: bot deaths 459 → 581, stuck 7,697 → 9,204, captures 47 → 49 (within the spread); these are the new reference figures.
+
 ## 2026-11-28 — Mouse from the control maps
 
 - Mouse axes, sensitivity and y inversion come from the profile's control maps (scale 5 s + 0.1, larger of two bindings, 30 Hz); the mouse flies aircraft, their gunners use the land map. con.md; tested (unit), not in the window.

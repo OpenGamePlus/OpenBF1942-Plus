@@ -264,35 +264,50 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 }
             }
         move_spawns();
-        bool skipped_one = false;  // the player takes one of its team's places
-        for (const SpawnPt& sp : spawn_points) {
-            int tm = spawn_team(sp, 2);
-            if (tm == 0 || !team_skins.count(tm)) continue;
-            if (tm == team && spawn_team(sp, 1) == team && !skipped_one) {
-                skipped_one = true;
-                continue;
+        // Bots fill the server up to its player limit, the player included, each on the team that is short (the
+        // server's gameStatusFirstPlaying). They start spread over their team's spawn points, one a point; the rest
+        // come with the first spawn wave.
+        int count[3] = {};
+        if (team == 1 || team == 2) ++count[team];
+        for (int n = 1; n < opt.max_players; ++n) ++count[team_to_add(count[1], count[2], 1, 1, rng() & 1)];
+        std::vector<const SpawnPt*> places[3];
+        for (const SpawnPt& sp : spawn_points)
+            if (int tm = spawn_team(sp, 2)) places[tm].push_back(&sp);
+        for (int tm = 1; tm <= 2; ++tm) {
+            if (!team_skins.count(tm)) continue;
+            const std::vector<const SpawnPt*>& at = places[tm];
+            const size_t want = static_cast<size_t>(count[tm] - (tm == team));
+            for (size_t i = 0; i < want; ++i) {
+                const SpawnPt* sp = want <= at.size() ? at[i * at.size() / want] : i < at.size() ? at[i] : nullptr;
+                Bot b;
+                b.team = tm, b.tmpl = team_skins[tm], b.hp = hitpoints(b.tmpl), b.first = scene.size();
+                b.kit = static_cast<int>(bots.size() % 5);  // the five classes in turn
+                b.weapon = weapon_def(con, primary(tm, b.kit));
+                b.ammo = Ammo::full(b.weapon);
+                for (const std::string& w : kit_weapons(tm, b.kit)) {
+                    WeaponDef g = weapon_def(con, w);
+                    WeaponDef& slot = g.bounce && g.radius > 0 && g.ttl < 60 ? b.grenade
+                                    : g.bounce && g.near > 0 ? b.mine
+                                    : g.bounce ? b.pack
+                                    : g.fire_once && !g.heals && g.mag_size > 0 && g.name != b.weapon.name ? b.sidearm : g;
+                    if (&slot != &g && slot.name.empty()) slot = g;
+                }
+                b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm), b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
+                if (sp) {
+                    b.yaw = sp->yaw;
+                    std::copy(sp->pos, sp->pos + 3, b.pos);
+                    b.ch = phys.add_character(sp->pos[0], sp->pos[1] + 0.1f, sp->pos[2]);
+                    if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
+                } else {
+                    b.pos[1] = -10000, b.dead = true;
+                    b.ch = phys.add_character(0, -10000, 0);
+                    phys.kill_character(b.ch);
+                }
+                for (DrawItem& item : build_object(con, vfs, b.tmpl, Mat4::identity(), skipped, nullptr, hide_1p)) ++b.parts, scene.push_back(std::move(item));
+                b.held_first = scene.size(), b.held_parts = add_weapon_items(b.weapon.name);
+                b.side_first = scene.size(), b.side_parts = add_weapon_items(b.sidearm.name);
+                bots.push_back(std::move(b));
             }
-            Bot b;
-            b.team = tm, b.tmpl = team_skins[tm], b.yaw = sp.yaw, b.hp = hitpoints(b.tmpl), b.first = scene.size();
-            b.kit = static_cast<int>(bots.size() % 5);  // the five classes in turn
-            b.weapon = weapon_def(con, primary(tm, b.kit));
-            b.ammo = Ammo::full(b.weapon);
-            for (const std::string& w : kit_weapons(tm, b.kit)) {
-                WeaponDef g = weapon_def(con, w);
-                WeaponDef& slot = g.bounce && g.radius > 0 && g.ttl < 60 ? b.grenade
-                                : g.bounce && g.near > 0 ? b.mine
-                                : g.bounce ? b.pack
-                                : g.fire_once && !g.heals && g.mag_size > 0 && g.name != b.weapon.name ? b.sidearm : g;
-                if (&slot != &g && slot.name.empty()) slot = g;
-            }
-            b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm), b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
-            std::copy(sp.pos, sp.pos + 3, b.pos);
-            b.ch = phys.add_character(sp.pos[0], sp.pos[1] + 0.1f, sp.pos[2]);
-            if (sp.para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
-            for (DrawItem& item : build_object(con, vfs, b.tmpl, Mat4::identity(), skipped, nullptr, hide_1p)) ++b.parts, scene.push_back(std::move(item));
-            b.held_first = scene.size(), b.held_parts = add_weapon_items(b.weapon.name);
-            b.side_first = scene.size(), b.side_parts = add_weapon_items(b.sidearm.name);
-            bots.push_back(std::move(b));
         }
         int n1 = static_cast<int>(std::count_if(bots.begin(), bots.end(), [](const Bot& b) { return b.team == 1; }));
         std::printf("conquest: %zu flags, %zu CTF bases, tickets %.0f / %.0f; bots: %d team 1, %zu team 2; %zu spawn points; navigation %d x %d; %zu supply depots\n",
@@ -888,10 +903,10 @@ static void deviate(float vel[3], float dev, std::mt19937& rng) {
 // Soldiers inside a depot's radius get ammunition (spare magazines) and hit points.
 // A destroyed vehicle comes back at its spawner after MinSpawnDelay + (MaxSpawnDelay - MinSpawnDelay) x (1 - players /
 // maximum), the dedicated server's ObjectSpawner::calcSpawnDelay (fewer players, longer waits). shortcut: counted from
-// its destruction, the maximum taken as 32 (the recording's serverMaxPlayers); abandoned vehicles (TimeToLive,
+// its destruction, abandoned vehicles (TimeToLive,
 // Distance) are not sent back.
 void Game::respawn_vehicles() {
-    float players = static_cast<float>(bots.size() + (player >= 0 ? 1 : 0)), share = 1 - std::min(1.0f, players / 32);
+    float players = static_cast<float>(bots.size() + (player >= 0 ? 1 : 0)), share = 1 - std::min(1.0f, players / static_cast<float>(opt.max_players));
     for (size_t i = 0; i < vehicles.size(); ++i) {
         Veh& v = vehicles[i];
         if (!v.wrecked || v.respawn_max < 0 || now - v.wrecked_at < v.respawn_min + (v.respawn_max - v.respawn_min) * share) continue;

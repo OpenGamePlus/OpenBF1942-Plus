@@ -37,6 +37,7 @@ struct GameOptions {
     // --friendly-fire, percent: game.serverSoldierFriendlyFire, ...VehicleFriendlyFire and both ...OnSplash at once
     // (retail ServerSettings.con: 100 each); the server scales damage to the shooter's own team by it, clamped to 0-200 %
     float friendly_fire = 1;
+    int max_players = 32;    // --max-players: game.serverMaxPlayers (retail 32); bots fill the places the player leaves
 };
 
 // One frame of player input (keys and mouse, already mapped).

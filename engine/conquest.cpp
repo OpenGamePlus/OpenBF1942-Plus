@@ -304,4 +304,12 @@ Conquest conquest_from(const Con& con) {
     return q;
 }
 
+int team_to_add(int n1, int n2, float r1, float r2, bool coin) {
+    if (n1 + n2 == 0) return 1;  // its 0 / 0 compares false throughout
+    auto over = [&](int a, int b) { return (static_cast<float>(a) - static_cast<float>(b)) / static_cast<float>(a + b) - (r1 - r2) / (r1 + r2); };
+    if (float o = over(n1, n2); o != 0) return o > 0 ? 2 : 1;
+    float with1 = std::fabs(over(n1 + 1, n2)), with2 = std::fabs(over(n1, n2 + 1));
+    return with1 != with2 ? (with1 < with2 ? 1 : 2) : coin ? 2 : 1;
+}
+
 }  // namespace obf
