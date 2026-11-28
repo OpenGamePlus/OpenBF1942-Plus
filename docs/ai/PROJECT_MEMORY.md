@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — B4 research: game modes
+
+- Linux server decompilation: mode enum (1 CTF, 2 conquest, 3 TDM, 4 co-op, 5 objective), death tickets only in conquest and co-op, CTF / TDM end on `serverScoreLimit`. Written up in weapons.md; nothing implemented. Our engine runs conquest whatever `--mode` says (CTF gets no bots: no control points).
+
 ## 2026-11-27 — Bots man ship guns
 
 - Larger ships were left out of boarding. Bots now man a free armed seat within 10 m on any ship (at most 2 per ship), never the helm: traced on Midway (Shokaku and Enterprise AA, Yamato and Hatsuzuki guns) and Wake.

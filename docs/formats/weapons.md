@@ -66,7 +66,15 @@ Soldiers are hit through a body that follows their capsule. Body part by hit hei
 
 `engine/conquest.*`. Flags are the level's `ControlPoint` instances: `radius`, `team` (0 nobody), `timeToGetControl`, `timeToLoseControl`, `unableToChangeTeam` (main bases), `spawnGroupId`, `setControlPointName`. Tickets: `game.setNumberOfTickets <team> <n>`, `game.setTicketLostPerMin <team> <n>` (El Alamein: 100 each, 5 a minute).
 
-Rules as read from those fields (the retail rules are not documented): soldiers of one team alone inside a flag's radius first neutralise an enemy flag (`timeToLoseControl`), then take a neutral one (`timeToGetControl`); the owner alone undoes progress; both teams present freeze it. A team holding fewer flags loses its `setTicketLostPerMin`; every death costs one ticket; a team at 0 loses. Spawn points belong to the team holding their flag, so captured outposts move the front.
+Rules as read from those fields (the retail rules are not documented): soldiers of one team alone inside a flag's radius first neutralise an enemy flag (`timeToLoseControl`), then take a neutral one (`timeToGetControl`); the owner alone undoes progress; both teams present freeze it. A team holding fewer flags loses its `setTicketLostPerMin`; every death costs one ticket (the original: `ticketLosePerDeath`, conquest and co-op only); a team at 0 loses. Spawn points belong to the team holding their flag, so captured outposts move the front.
+
+### Other game modes (research, not implemented)
+
+Read from the Linux dedicated server decompilation; field meanings partly unidentified.
+
+- `GamePlayMode` values: 1 CTF, 2 conquest, 3 TDM, 4 co-op, 5 objective mode. Each level runs `gametypes/<mode>.con`, which loads that mode's spawns, object spawns and control points; CTF also places the two flag bases (`sobase` / `gebase` style templates, `FlagPole` on clients). Co-op sets `setTicketLostPerMin` 10000 for team 1 (Berlin).
+- A death costs `ticketLosePerDeath` tickets only in conquest and co-op (not for bots in some branch still unread); objective mode keeps its own counters; CTF and TDM take none.
+- CTF and TDM end when a team counter reaches `game.serverScoreLimit` (0, the retail default, means no limit): CTF counts one team-score field, TDM another (probably flag captures and kills; unverified). Per-mode ticket bleed (`gameStatusPlaying`) is unread.
 
 ## AI (implemented, placeholder)
 
