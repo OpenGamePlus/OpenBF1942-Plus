@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-27 — B4: capture the flag
+
+- Flag and base rules from the dedicated server (`Flag` / `FlagBase::handleUpdate`): take on foot, capture only with one's own flag home (+20), drop on death, return on a friendly touch (+5) or after `TimeToReSpawn`; the score limit counts captures. Flags drawn at their position. Tested (unit).
+- Bots: carriers run home, a third defend, the rest attack; CTF drivers head for the enemy base. 10 CTF levels, 10 min: 4 takes, 2 captures; on large maps bots stall ~80 m out (the conquest AI's weakness).
+
 ## 2026-11-27 — B4: team deathmatch
 
 - Team scores (kill +3, death −1, server `ScoreManager` defaults); tickets only in conquest and co-op; TDM won at `--score-limit` (retail 0: none). The HUD shows scores where tickets do not count. Tested (unit).

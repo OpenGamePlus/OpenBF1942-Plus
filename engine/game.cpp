@@ -106,6 +106,12 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     // their team owns: a SpawnPoint's setGroup is a ControlPoint's spawnGroupId, owned by that flag's team (0: nobody).
     game = conquest_from(con);
     game.score_limit = opt.score_limit;
+    if (game.mode != 1) game.ctf.clear();
+    for (const CtfFlag& f : game.ctf) {  // the flags' models, moved by pose()
+        size_t first = scene.size();
+        for (DrawItem& item : build_object(con, vfs, f.tmpl, Mat4::identity(), skipped)) scene.push_back(std::move(item));
+        ctf_items_.push_back({first, scene.size() - first});
+    }
     if (player >= 0) {
         // Infantry navigation: the level's <Map>/Pathfinding/*infantr*level0map.raw (the name varies by level).
         for (const std::string& p : vfs.paths(con.level_dir + "/pathfinding/")) {
@@ -208,8 +214,8 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             bots.push_back(std::move(b));
         }
         int n1 = static_cast<int>(std::count_if(bots.begin(), bots.end(), [](const Bot& b) { return b.team == 1; }));
-        std::printf("conquest: %zu flags, tickets %.0f / %.0f; bots: %d team 1, %zu team 2; %zu spawn points; navigation %d x %d; %zu supply depots\n",
-                    game.flags.size(), game.tickets[1], game.tickets[2], n1, bots.size() - static_cast<size_t>(n1), spawn_points.size(), nav.n, nav.n, depots.size());
+        std::printf("conquest: %zu flags, %zu CTF bases, tickets %.0f / %.0f; bots: %d team 1, %zu team 2; %zu spawn points; navigation %d x %d; %zu supply depots\n",
+                    game.flags.size(), game.ctf.size(), game.tickets[1], game.tickets[2], n1, bots.size() - static_cast<size_t>(n1), spawn_points.size(), nav.n, nav.n, depots.size());
         // Without --cam the player starts on a spawn point its team owns, as when respawning (it used to start in the
         // map's corner, which on Berlin is under water, out of the playing area).
         std::vector<const SpawnPt*> own;
@@ -1254,7 +1260,7 @@ void Game::refresh_muzzles(Veh& v) {  // as pose() does, for runs that do not dr
 // A bot with nothing to shoot boards a vehicle within 10 m: an empty land vehicle's driver seat, or a free armed
 // seat of one its team already crews. Checked every 3 s.
 void Game::board(Bot& b, float t) {
-    if (t < b.board_at) return;
+    if (t < b.board_at || game.carrying(static_cast<int>(&b - bots.data())) >= 0) return;  // flag carriers stay on foot
     b.board_at = t + 3;
     for (size_t vi = 0; vi < vehicles.size(); ++vi) {
         Veh& v = vehicles[vi];
@@ -1394,13 +1400,21 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         float g = (fl.pos[0] - b.pos[0]) * (fl.pos[0] - b.pos[0]) + (fl.pos[2] - b.pos[2]) * (fl.pos[2] - b.pos[2]);
         if (fl.team != b.team && !fl.locked && g < best) best = g, goal = &fl;
     }
+    const float* gp = goal ? goal->pos : nullptr;
+    int gi = goal ? static_cast<int>(goal - game.flags.data()) : -1;
+    bool ctf = false;
+    for (const CtfFlag& e : game.ctf)  // CTF: drive to the enemy flag's base, and get out there to take it on foot
+        if (e.team != b.team) {
+            gp = e.base, gi = static_cast<int>(game.flags.size() + 1 + (&e - game.ctf.data())), ctf = true;
+            best = (gp[0] - b.pos[0]) * (gp[0] - b.pos[0]) + (gp[2] - b.pos[2]) * (gp[2] - b.pos[2]);
+        }
     bool boat = troop_boat(v);
-    if (boat && goal && best < 40 * 40) return disembark(v, t);
-    if (!goal || (!boat && (best < 15 * 15 || target))) {  // there, or fighting: hold (landing craft keep going)
+    if (boat && gp && best < 40 * 40) return disembark(v, t);
+    if (ctf && best < 15 * 15) return phys.drive(v.id, 0, 0), leave(b), b.board_at = t + 60, void();
+    if (!gp || (!boat && (best < 15 * 15 || target))) {  // there, or fighting: hold (landing craft keep going)
         phys.drive(v.id, 0, 0);
         return;
     }
-    int gi = static_cast<int>(goal - game.flags.data());
     bool stuck = false;
     if (t >= b.check_at && t >= b.reverse_until) {  // under 2 m in 3 s
         float mx = b.pos[0] - b.check_pos[0], mz = b.pos[2] - b.check_pos[1];
@@ -1416,10 +1430,10 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     if (stuck) b.reverse_until = t + 3, b.replan_at = 0;
     const NavGrid& grid = boat ? boat_nav : tank_nav;
     if (grid.n > 0 && (gi != b.path_goal || (stuck && t >= b.replan_at))) {
-        b.path = nav_path(grid, b.pos[0], b.pos[2], goal->pos[0], goal->pos[2]);
+        b.path = nav_path(grid, b.pos[0], b.pos[2], gp[0], gp[2]);
         b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;
     }
-    float tx = goal->pos[0], tz = goal->pos[2];
+    float tx = gp[0], tz = gp[2];
     while (b.waypoint * 2 + 1 < b.path.size()) {
         float wx = b.path[b.waypoint * 2], wz = b.path[b.waypoint * 2 + 1];
         if ((wx - b.pos[0]) * (wx - b.pos[0]) + (wz - b.pos[2]) * (wz - b.pos[2]) > 6 * 6) {
@@ -1697,6 +1711,23 @@ void Game::think(float t, float step) {
             }
             if (hi >= 0) hunting = true, best = hb, arrive = 15, gi = static_cast<int>(game.flags.size() + depots.size() + vehicles.size()) + hi;
         }
+        // CTF: a carrier runs home; every third bot goes for its own flag while it is away (to return it or catch the
+        // carrier), the rest for the enemy flag. shortcut: our rule, the original bots' CTF strategy is unread.
+        for (size_t k = 0; k < game.ctf.size(); ++k) {
+            const CtfFlag& own = game.ctf[k];
+            if (own.team != b.team) continue;
+            int bi = static_cast<int>(&b - bots.data()), id = static_cast<int>(game.flags.size() + depots.size() + vehicles.size() + bots.size()) + 1;
+            const CtfFlag* to = nullptr;
+            if (game.carrying(bi) >= 0) to = &own, std::copy(own.base, own.base + 3, gpos), arrive = 1;
+            else if (!own.home && own.carrier != bi && bi % 3 == 0) to = &own, std::copy(own.pos, own.pos + 3, gpos), arrive = 1;
+            else
+                for (const CtfFlag& e : game.ctf)
+                    if (e.team != b.team && e.carrier != bi) to = &e, std::copy(e.pos, e.pos + 3, gpos), arrive = 1;
+            if (!to) break;
+            hunting = true, gi = id + static_cast<int>(to - game.ctf.data());
+            best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
+            break;
+        }
         // Out of spare magazines: to the nearest depot of its team that has its ammunition, and wait there until full.
         bool dry = !b.ammo.unlimited && b.ammo.spare == 0 && b.ammo.rounds < std::max(1, b.weapon.mag_size / 2);
         if (int di = dry ? nearest_depot(b.pos, b.team, b.weapon) : -1; di >= 0) {
@@ -1766,6 +1797,13 @@ void Game::think(float t, float step) {
         for (const Bot& b : bots)
             if (!b.dead && near(b.pos)) ++present[i][static_cast<size_t>(std::clamp(b.team, 0, 2))];
         if (palive && near(ppos)) ++present[i][static_cast<size_t>(std::clamp(team, 0, 2))];
+    }
+    if (!game.ctf.empty()) {  // CTF: soldier ids are bot indices, the player kCtfPlayer
+        std::vector<CtfSoldier> alive;
+        for (const Bot& b : bots)
+            if (!b.dead) alive.push_back({static_cast<int>(&b - bots.data()), b.team, {b.pos[0], b.pos[1], b.pos[2]}, b.veh < 0});
+        if (palive) alive.push_back({kCtfPlayer, team, {ppos[0], ppos[1], ppos[2]}, cur < 0});
+        for (const std::string& ev : game.update_ctf(step, alive)) std::printf("[%.0f s] %s\n", t, ev.c_str()), note(ev);
     }
     std::vector<int> owners;
     for (const ConquestFlag& f : game.flags) owners.push_back(f.team);
@@ -2080,9 +2118,9 @@ void Game::demo_play(float sim_seconds) {
     for (int i = 0; i < static_cast<int>(sim_seconds * 60) && !game.winner; ++i) walk(0, 0, false, false), tick();
     int alive = 0, running = 0;
     for (const Bot& b : bots) alive += !b.dead, running += !b.dead && b.moving;
-    std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f, score %d / %d%s; player %s; "
+    std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f, score %d / %d, captures %d / %d%s; player %s; "
                 "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d\n",
-                now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2], game.score[1], game.score[2],
+                now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2], game.score[1], game.score[2], game.captures[1], game.captures[2],
                 game.winner ? (game.winner == 1 ? ", team 1 won" : ", team 2 won") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
                 detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks);
     // Parked vehicles after 5 s: those pushed away (spawned inside something) or tipped over.
@@ -2120,6 +2158,11 @@ void Game::demo_vehicle() {
 void Game::pose() {
     // Every vehicle's parts (wheels, turrets, control surfaces, propellers); destroyed ones show their wreck.
     const Mat4 hidden = translate(0, -10000, 0);
+    for (size_t k = 0; k < game.ctf.size() && k < ctf_items_.size(); ++k) {
+        const CtfFlag& f = game.ctf[k];
+        std::vector<DrawItem> parts = build_object(con, vfs, f.tmpl, translate(f.pos[0], f.pos[1], f.pos[2]), skipped);
+        for (size_t i = 0; i < parts.size() && i < ctf_items_[k].second; ++i) scene[ctf_items_[k].first + i].world = parts[i].world;
+    }
     for (Veh& v : vehicles) {
         Mat4 t = phys.transform(v.id);
         std::vector<DrawItem> parts = build_object(con, vfs, v.name, v.wrecked ? hidden : t, skipped,
@@ -2255,7 +2298,8 @@ HudInfo Game::hud_info() const {
     h.on = true, h.team = team, h.hp = static_cast<int>(std::ceil(std::max(0.0f, player_hp) * 100 / full));  // percent
     h.winner = game.winner;
     for (int t = 0; t < 2; ++t)  // shortcut: TDM and CTF show the team score there (the original's HUD in them unmeasured)
-        h.tickets[t] = game.tickets_count() ? static_cast<int>(game.tickets[t + 1]) : game.score[t + 1], h.flags[t] = game.owned(t + 1);
+        h.tickets[t] = game.tickets_count() ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
+        h.flags[t] = game.owned(t + 1);
     h.weapon = hand.name;
     if (!hand_ammo.unlimited) h.rounds = hand_ammo.rounds, h.spare = hand_ammo.spare, h.reloading = hand_ammo.reloading(now);
     // HUD textures: the kit's health bar (by its name: GB_Assault -> assault), the weapon's magazine

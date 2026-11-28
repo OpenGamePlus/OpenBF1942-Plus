@@ -294,7 +294,9 @@ private:
     std::string primary(int tm, int kt) const;
     std::vector<std::string> kit_weapons(int tm, int kt) const;  // kit order, those with a projectile and medic packs
     int spawn_team(const SpawnPt& sp) const;
-    std::map<int, int> group_team_;  // spawnPointManager.group / groupTeam: spawn groups no flag owns
+    std::map<int, int> group_team_;
+    std::vector<std::pair<size_t, size_t>> ctf_items_;  // per CTF flag: first scene item, count
+    static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();
     void walk(float forward, float right, bool jump, bool slow);
     void fire(float t);

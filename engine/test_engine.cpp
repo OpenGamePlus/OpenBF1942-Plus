@@ -698,6 +698,33 @@ int main() {
         assert(q.score[2] == 5 && q.winner == 2 && ev.back() == "team 2 wins");
     }
 
+    // CTF: an enemy on foot takes the flag at its base; dropped, it goes home on its team's touch (+5) or the timer;
+    // a carrier at its own base with its own flag home captures (+20); the score limit counts captures.
+    {
+        Conquest q;
+        q.mode = 1, q.score_limit = 1;
+        CtfFlag a1, a2;
+        a1.team = 1, a2.team = 2, a2.base[0] = 100, a1.respawn = a2.respawn = 10, a1.offset[1] = a2.offset[1] = 7.6f;
+        q.ctf = {a1, a2};
+        auto at = [](int id, int team, float x, bool foot = true) { return CtfSoldier{id, team, {x, 0, 0}, foot}; };
+        q.update_ctf(0.1f, {at(7, 1, 100, false)});  // in a vehicle: no
+        assert(q.ctf[1].home && q.carrying(7) < 0);
+        q.update_ctf(0.1f, {at(7, 1, 98)});
+        assert(!q.ctf[1].home && q.carrying(7) == 1);
+        q.update_ctf(0.1f, {at(7, 1, 50)});
+        assert(q.ctf[1].pos[0] == 50);
+        q.update_ctf(0.1f, {});  // carrier died: dropped at x 50
+        assert(q.carrying(7) < 0 && !q.ctf[1].home && q.ctf[1].pos[0] == 50);
+        q.update_ctf(0.1f, {at(3, 2, 52)});  // its own team returns it
+        assert(q.ctf[1].home && q.score[2] == 5 && q.ctf[1].pos[1] == 7.6f);
+        q.update_ctf(0.1f, {at(7, 1, 100)}), q.update_ctf(0.1f, {at(7, 1, 30)}), q.update_ctf(0.1f, {});
+        for (int i = 0; i < 101; ++i) q.update_ctf(0.1f, {});  // nobody: home after TimeToReSpawn
+        assert(q.ctf[1].home);
+        q.update_ctf(0.1f, {at(7, 1, 100)});
+        std::vector<std::string> ev = q.update_ctf(0.1f, {at(7, 1, 2)});
+        assert(q.ctf[1].home && q.captures[1] == 1 && q.score[1] == 20 && q.winner == 1 && ev.back() == "team 1 wins");
+    }
+
     // Damage: materialDamage x damageMod(attGroup, defGroup), material groups default to the material number.
     {
         Vfs vfs;

@@ -1,5 +1,7 @@
 #include "conquest.h"
 
+#include "scene.h"  // parse_vec3
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -64,6 +66,76 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
     return events;
 }
 
+int Conquest::carrying(int id) const {
+    for (size_t i = 0; i < ctf.size(); ++i)
+        if (ctf[i].carrier == id) return static_cast<int>(i);
+    return -1;
+}
+
+// Dedicated server Flag::handleUpdate / FlagBase::handleUpdate: at home, a soldier of the base's team on foot inside
+// the base radius with the enemy flag captures it (+20, the enemy flag goes home); else the nearest enemy on foot
+// there takes it. Dropped (its carrier died), it goes home after TimeToReSpawn, or when a soldier of its team on foot
+// touches it (+5, defence), or the nearest enemy picks it up. shortcut: carriers may ride vehicles here (unread).
+std::vector<std::string> Conquest::update_ctf(float dt, const std::vector<CtfSoldier>& alive) {
+    std::vector<std::string> events;
+    if (winner || ctf.empty()) return events;
+    auto go_home = [](CtfFlag& f) {
+        f.home = true, f.carrier = -1;
+        for (int k = 0; k < 3; ++k) f.pos[k] = f.base[k] + f.offset[k];
+    };
+    auto nearest = [&](const float* at, float r, bool own, int team) -> const CtfSoldier* {
+        const CtfSoldier* best = nullptr;
+        float bd = r * r;
+        for (const CtfSoldier& s : alive) {
+            if (!s.on_foot || (s.team == team) != own) continue;
+            float dx = s.pos[0] - at[0], dy = s.pos[1] - at[1], dz = s.pos[2] - at[2], d = dx * dx + dy * dy + dz * dz;
+            if (d < bd) bd = d, best = &s;
+        }
+        return best;
+    };
+    for (CtfFlag& f : ctf) {
+        if (f.carrier < 0) continue;
+        auto c = std::find_if(alive.begin(), alive.end(), [&](const CtfSoldier& s) { return s.id == f.carrier; });
+        if (c == alive.end()) {
+            f.carrier = -1, f.timer = f.respawn;  // dropped where it was
+            events.push_back("team " + std::to_string(f.team) + " flag dropped");
+        } else {
+            std::copy(c->pos, c->pos + 3, f.pos), f.pos[1] += 1;
+        }
+    }
+    for (CtfFlag& f : ctf) {
+        if (f.home) {
+            for (const CtfSoldier& s : alive) {
+                int g = carrying(s.id);
+                if (s.team != f.team || !s.on_foot || g < 0) continue;
+                float dx = s.pos[0] - f.base[0], dy = s.pos[1] - f.base[1], dz = s.pos[2] - f.base[2];
+                if (dx * dx + dy * dy + dz * dz >= f.base_radius * f.base_radius) continue;
+                go_home(ctf[static_cast<size_t>(g)]);
+                ++captures[static_cast<size_t>(f.team)], score[static_cast<size_t>(f.team)] += 20;
+                events.push_back("team " + std::to_string(f.team) + " captures the enemy flag");
+            }
+            if (const CtfSoldier* s = nearest(f.base, f.base_radius, false, f.team)) {
+                f.home = false, f.carrier = s->id;
+                events.push_back("team " + std::to_string(f.team) + " flag taken");
+            }
+        } else if (f.carrier < 0) {
+            f.timer -= dt;
+            if (f.timer < 0) {
+                go_home(f), events.push_back("team " + std::to_string(f.team) + " flag returned");
+            } else if (nearest(f.pos, f.radius, true, f.team)) {
+                go_home(f), score[static_cast<size_t>(f.team)] += 5;
+                events.push_back("team " + std::to_string(f.team) + " flag returned");
+            } else if (const CtfSoldier* s = nearest(f.pos, f.radius, false, f.team)) {
+                f.carrier = s->id;
+                events.push_back("team " + std::to_string(f.team) + " flag taken");
+            }
+        }
+    }
+    for (int t = 1; t <= 2 && mode == 1 && score_limit > 0 && !winner; ++t)
+        if (captures[static_cast<size_t>(t)] >= score_limit) winner = t, events.push_back("team " + std::to_string(t) + " wins");
+    return events;
+}
+
 Conquest conquest_from(const Con& con) {
     Conquest q;
     q.mode = con.mode == "ctf" ? 1 : con.mode == "tdm" ? 3 : con.mode == "coop" ? 4 : 2;
@@ -71,6 +143,27 @@ Conquest conquest_from(const Con& con) {
     for (auto& inst : con.instances) {
         if (inst.deleted || ot == con.templates.end()) continue;
         auto t = ot->second.find(lower(inst.name));
+        if (t != ot->second.end() && lower(t->second.type) == "flagbase") {
+            CtfFlag f;
+            for (auto& [k, a] : t->second.props) {
+                if (a.empty()) continue;
+                if (k == "team") f.team = std::clamp(std::atoi(a[0].c_str()), 0, 2);
+                else if (k == "flagtemplate") f.tmpl = lower(a[0]);
+                else if (k == "radius") f.base_radius = std::max(1.0f, static_cast<float>(std::atof(a[0].c_str())));
+                else if (k == "setflaglocation") parse_vec3(a[0], f.offset);
+            }
+            for (auto& [k, a] : inst.props)
+                if (k == "absoluteposition" && !a.empty()) parse_vec3(a[0], f.base);
+            if (auto ft = ot->second.find(f.tmpl); ft != ot->second.end())
+                for (auto& [k, a] : ft->second.props) {
+                    if (a.empty()) continue;
+                    if (k == "radius") f.radius = std::max(1.0f, static_cast<float>(std::atof(a[0].c_str())));
+                    else if (k == "timetorespawn") f.respawn = std::max(0.0f, static_cast<float>(std::atof(a[0].c_str())));
+                }
+            for (int k = 0; k < 3; ++k) f.pos[k] = f.base[k] + f.offset[k];
+            if (f.team) q.ctf.push_back(f);
+            continue;
+        }
         if (t == ot->second.end() || lower(t->second.type) != "controlpoint") continue;
         ConquestFlag f;
         f.name = inst.name;
