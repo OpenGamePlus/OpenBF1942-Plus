@@ -784,11 +784,11 @@ int main() {
         all.spawner = "allied", all.kind = 1, all.children = {"o1", "o2"}, all.delay = 3;
         timer.spawner = "axis", timer.kind = 2, timer.time_limit = 100, timer.delay = 3;
         q.objectives = {d1, d2, all, timer}, q.root = {"", "axis", "allied"};
-        q.update_objectives(10, {{"t1", 0.5f}, {"t2", 1}});
+        q.update_objectives(10, {{"t1", 0.5f}, {"t2", 1.0f}});
         assert(q.tickets[1] == 75 && q.tickets[2] == 90 && !q.winner);  // allied half of one target; axis 10 of 100 s
-        q.update_objectives(0.5f, {{"t1", 0}, {"t2", 1}}), q.update_objectives(1, {{"t1", 0}, {"t2", 1}});
+        q.update_objectives(0.5f, {{"t1", 0.0f}, {"t2", 1.0f}}), q.update_objectives(1, {{"t1", 0.0f}, {"t2", 1.0f}});
         assert(q.objectives[0].done && !q.objectives[1].done && q.tickets[1] == 50);
-        for (int i = 0; i < 5; ++i) q.update_objectives(1, {{"t1", 0}});  // t2 gone: destroyed
+        for (int i = 0; i < 5; ++i) q.update_objectives(1, {{"t1", 0.0f}});  // t2 gone: destroyed
         assert(q.objectives[1].done && q.objectives[2].done && q.winner == 2);
     }
 
