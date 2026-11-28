@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Ticket bleed by areaValue
+
+- From the server's `gameStatusPlaying`: a team whose flags sum to `areaValue` ≥ 100 bleeds the other team `setTicketLostPerMin` × sum / 100 a minute, whole tickets (was: fewer flags bleed). All retail control points set it (Wake 20 each: only all five bleed). Tested (unit). Sweep: tickets lost 2,000 → 1,784 over 78 five-minute runs, no errors.
+
 ## 2026-11-28 — World gravity 14.73
 
 - A received spec set (unknown author, from the same decompilation) said gravity is −14.73; confirmed in the Linux server's `BasicPhysicsSystem` constructor, no retail script changes it. Wing and float lift scale by g / 9.82 (Mac client `PhysicsWing` / `PhysicsFloatingBundle`), so the LCVP still floats 1.44 m deep. Bot aim, grenade arcs and particles use it too.

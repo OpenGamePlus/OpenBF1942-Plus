@@ -16,6 +16,7 @@ struct ConquestFlag {
     bool locked = false;                           // unableToChangeTeam (main bases)
     float progress = 0;                            // towards neutral (owned) or towards the attacker (neutral)
     int attacker = 0;
+    int area_value = 0;                            // areaValue: what holding it weighs in the ticket bleed (0 default)
 };
 
 // CTF (FlagBase / Flag templates): each base keeps its team's flag at home (base + setFlagLocation).
@@ -47,6 +48,7 @@ struct CtfSoldier {  // a living soldier
 struct Conquest {
     std::vector<ConquestFlag> flags;
     std::array<float, 3> tickets{0, 100, 100}, bleed{0, 0, 0};  // [team]; bleed: tickets lost per minute
+    std::array<float, 3> bleed_timer{-1, -1, -1};  // [team]: seconds to its next ticket lost (-1: not running)
     int winner = 0;  // 0 playing, -1 a draw
     // GamePlayMode as the dedicated server numbers it: 1 CTF, 2 conquest, 3 TDM, 4 co-op. Tickets count in conquest and
     // co-op only; TDM ends when a team's score reaches score_limit (game.serverScoreLimit, 0: no limit).

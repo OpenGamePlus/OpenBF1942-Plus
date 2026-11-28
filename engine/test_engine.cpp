@@ -659,7 +659,8 @@ int main() {
         assert(weapon_def(con, "Dud").name.empty());
     }
 
-    // Conquest: neutralise then capture when alone; contested freezes; bases stay; fewer flags bleed tickets.
+    // Conquest: neutralise then capture when alone; contested freezes; bases stay; flags worth 100 areaValue bleed the
+    // enemy, a whole ticket at a time.
     {
         Conquest q;
         ConquestFlag base, mid;
@@ -675,9 +676,13 @@ int main() {
         for (int i = 0; i < 20; ++i) q.update(0.1f, both);  // contested: frozen
         for (int i = 0; i < 6; ++i) q.update(0.1f, attack);
         assert(q.flags[1].team == 2 && q.owned(2) == 1 && q.owned(1) == 1);
-        q.flags[0].team = 0, q.bleed = {0, 60, 60};  // team 1 now holds fewer: 60 tickets a minute
+        q.bleed = {0, 60, 60};  // team 2 holds Mid, worth 100: team 1 loses a ticket a second
+        q.flags[1].area_value = 100, q.flags[0].area_value = 50;  // team 1's base alone, 50: no bleed of team 2
+        for (int i = 0; i < 51; ++i) q.update(0.1f, both);  // 5.1 s
+        assert(q.tickets[1] == 5 && q.tickets[2] == 10 && !q.winner);
+        q.flags[1].area_value = 99;  // under 100: none, and the countdown starts over
         for (int i = 0; i < 50; ++i) q.update(0.1f, both);
-        assert(std::fabs(q.tickets[1] - 5) < 0.01f && q.tickets[2] == 10 && !q.winner);
+        assert(q.tickets[1] == 5);
         for (int i = 0; i < 5; ++i) q.death(1);
         ev = q.update(0.1f, both);
         assert(q.winner == 2 && !ev.empty() && ev.back() == "team 2 wins");

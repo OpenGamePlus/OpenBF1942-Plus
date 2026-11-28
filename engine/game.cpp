@@ -1937,7 +1937,12 @@ void Game::think(float t, float step) {
     }
     std::vector<int> owners;
     for (const ConquestFlag& f : game.flags) owners.push_back(f.team);
-    int lead_before = game.owned(team) - game.owned(3 - team);
+    auto enemy_area = [&] {  // what the enemy's flags weigh: at 100 our tickets bleed
+        int sum = 0;
+        for (const ConquestFlag& f : game.flags) sum += f.team == 3 - team ? f.area_value : 0;
+        return sum;
+    };
+    bool bleeding_before = enemy_area() >= 100;
     float tickets_before = game.tickets[static_cast<size_t>(std::clamp(team, 1, 2))];
     for (const std::string& ev : game.update(step, present)) std::printf("[%.0f s] %s\n", t, ev.c_str()), note(ev);
     if (game.mode == 5) {
@@ -1948,7 +1953,7 @@ void Game::think(float t, float step) {
         for (const std::string& ev : game.update_objectives(step, health)) std::printf("[%.0f s] %s\n", t, ev.c_str()), note(ev);
     }
     // Announcements to the player's team, GamePlay.ssc patches: 0 GainControlPoint, 1 LoseControlPoint,
-    // 2 AutoLoseTickets when the team starts losing tickets for holding fewer flags, 3 TicketLow when its tickets drop
+    // 2 AutoLoseTickets when the team's tickets start bleeding (the enemy's flags reach areaValue 100), 3 TicketLow when its tickets drop
     // to a fifth of the start (Mac client: Score::checkTicketLow, re-armed above it; its last-5 % sound left out).
     if (player < 0) return;
     for (size_t i = 0; i < owners.size(); ++i)
@@ -1956,7 +1961,7 @@ void Game::think(float t, float step) {
             if (game.flags[i].team == team) announce(0);
             else if (owners[i] == team) announce(1);
         }
-    if (lead_before >= 0 && game.owned(team) - game.owned(3 - team) < 0) announce(2);
+    if (!bleeding_before && enemy_area() >= 100 && game.tickets_count()) announce(2);
     float tickets = game.tickets[static_cast<size_t>(std::clamp(team, 1, 2))];
     if (tickets_start_ <= 0) tickets_start_ = tickets_before;
     if (tickets_before > tickets_start_ / 5 && tickets <= tickets_start_ / 5 && tickets > tickets_start_ / 20) announce(3);

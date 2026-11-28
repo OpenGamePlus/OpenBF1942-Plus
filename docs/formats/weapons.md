@@ -66,7 +66,7 @@ Soldiers are hit through a body that follows their capsule. Body part by hit hei
 
 `engine/conquest.*`. Flags are the level's `ControlPoint` instances: `radius`, `team` (0 nobody), `timeToGetControl`, `timeToLoseControl`, `unableToChangeTeam` (main bases), `spawnGroupId`, `setControlPointName`. Tickets: `game.setNumberOfTickets <team> <n>`, `game.setTicketLostPerMin <team> <n>` (El Alamein: 100 each, 5 a minute).
 
-Rules as read from those fields (the retail rules are not documented): soldiers of one team alone inside a flag's radius first neutralise an enemy flag (`timeToLoseControl`), then take a neutral one (`timeToGetControl`); the owner alone undoes progress; both teams present freeze it. A team holding fewer flags loses its `setTicketLostPerMin`; every death costs one ticket (the original: `ticketLosePerDeath`, conquest and co-op only); a team at 0 loses. Spawn points belong to the team holding their flag, so captured outposts move the front.
+Rules as read from those fields (the retail rules are not documented): soldiers of one team alone inside a flag's radius first neutralise an enemy flag (`timeToLoseControl`), then take a neutral one (`timeToGetControl`); the owner alone undoes progress; both teams present freeze it. Ticket bleed (the dedicated server's `gameStatusPlaying`): while the flags a team holds sum to an `areaValue` of 100 or more, the other team loses its `setTicketLostPerMin` × sum / 100 tickets a minute, one whole ticket at a time; under 100 its countdown starts over, and both teams can bleed at once (every retail control point sets `areaValue`: El Alamein's outposts 50, so two bleed; Wake's 20, so all five; bases 0). The two scale constants are unread data, taken as 60 s and 100; the faster bleed of a team with no spawn group and nobody alive is not implemented. Every death costs one ticket (the original: `ticketLosePerDeath`, conquest and co-op only); a team at 0 loses. Spawn points belong to the team holding their flag, so captured outposts move the front.
 
 ### Other game modes (TDM, CTF, co-op and objective mode implemented)
 
@@ -99,7 +99,7 @@ Crews:
 
 Over 78 levels in 5 minutes there were 718 boardings and 15 vehicles destroyed. Flag captures rose from 57 to 78 and bot deaths fell from 368 to 173, since bots inside vehicles are nearly immune to rifles. With ship spawns and landing craft: 982 boardings, 101 captures, 285 bot deaths. With pilots (2026-11-27, against the build before them): 1,071 boardings instead of 978, and 384 bot deaths instead of 471, since pilots leave the ground fight and never crash (vehicles take no collision damage). Levels without aircraft give identical results.
 
-El Alamein, simulated with `--sim`: outposts change hands from about 3 minutes in, flags go back and forth, and one team runs out of tickets after about 32 minutes. All 78 levels run a 2-minute game.
+El Alamein, simulated with `--sim` (before the `areaValue` bleed rule): outposts change hands from about 3 minutes in, flags go back and forth, and one team runs out of tickets after about 32 minutes. All 78 levels run a 2-minute game.
 
 ## Open questions
 

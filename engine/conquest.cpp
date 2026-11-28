@@ -23,8 +23,7 @@ void Conquest::death(int team, int killer) {
 
 // shortcut: the retail rules are not documented; these follow the template fields (unverified):
 // one team alone in the radius first neutralises an enemy flag (timeToLoseControl), then takes a neutral one
-// (timeToGetControl); the owner alone undoes progress; both teams present freeze it. A team holding fewer flags than the
-// other loses its setTicketLostPerMin; a team at 0 tickets loses.
+// (timeToGetControl); the owner alone undoes progress; both teams present freeze it. A team at 0 tickets loses.
 std::vector<std::string> Conquest::update(float dt, const std::vector<std::array<int, 3>>& present) {
     std::vector<std::string> events;
     if (winner || !(dt > 0)) return events;
@@ -64,9 +63,23 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
         return events;
     }
     if (!tickets_count()) return events;  // shortcut: CTF's flag rules not implemented
-    int o1 = owned(1), o2 = owned(2);
-    if (o1 < o2) tickets[1] = std::max(0.0f, tickets[1] - bleed[1] * dt / 60);
-    if (o2 < o1) tickets[2] = std::max(0.0f, tickets[2] - bleed[2] * dt / 60);
+    // Dedicated server gameStatusPlaying: while the flags a team holds sum to an areaValue of 100 or more, the other
+    // team loses its setTicketLostPerMin x sum / 100 a minute, a whole ticket at a time (both teams can bleed at once);
+    // below 100 its countdown starts over. shortcut: the two scale constants are unread data, taken as 60 s and 100
+    // (minutes, percent); the faster bleed of a team that has no spawn group and nobody alive is not implemented.
+    for (int t = 1; t <= 2; ++t) {
+        size_t lose = static_cast<size_t>(3 - t);
+        int sum = 0;
+        for (const ConquestFlag& f : flags) sum += f.team == t ? f.area_value : 0;
+        float per = bleed[lose] > 0 ? 60 / bleed[lose] : 0;
+        if (sum < 100 || per <= 0) {
+            bleed_timer[lose] = per;
+            continue;
+        }
+        if (bleed_timer[lose] <= 0) bleed_timer[lose] = per;
+        bleed_timer[lose] -= static_cast<float>(sum) / 100 * dt;
+        while (bleed_timer[lose] < 0 && tickets[lose] > 0) tickets[lose] = std::max(0.0f, tickets[lose] - 1), bleed_timer[lose] += per;
+    }
     if (tickets[1] <= 0 || tickets[2] <= 0) {
         winner = tickets[1] <= 0 ? 2 : 1;
         events.push_back("team " + std::to_string(winner) + " wins");
@@ -258,6 +271,7 @@ Conquest conquest_from(const Con& con) {
             else if (k == "timetogetcontrol") f.to_get = num(a);
             else if (k == "timetolosecontrol") f.to_lose = num(a);
             else if (k == "unabletochangeteam") f.locked = num(a) != 0;
+            else if (k == "areavalue") f.area_value = static_cast<int>(num(a));
         }
         for (auto& [k, a] : inst.props)
             if (k == "absoluteposition" && !a.empty()) {
