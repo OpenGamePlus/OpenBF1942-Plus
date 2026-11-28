@@ -730,6 +730,11 @@ int Game::spawn_team(const SpawnPt& sp, int who) const {
 
 // E: get into the nearest vehicle within reach (shortcut: 5 m + half its length, not the EntryPoint radius);
 // again: out at its setSoldierExitLocation.
+const char* Game::control_map() const {
+    if (cur < 0) return "defaultplayerinputcontrolmap";
+    return vehicles[static_cast<size_t>(cur)].plane ? "airplayerinputcontrolmap" : "landseaplayerinputcontrolmap";
+}
+
 void Game::get_in_out() {
     if (player < 0) return;
     if (cur >= 0) {

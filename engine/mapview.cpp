@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "con.h"
+#include "controls.h"
 #include "game.h"
 #include "mat.h"
 #include "render.h"
@@ -38,6 +39,21 @@ std::string text(const Vfs& vfs, const std::string& path) {
     return std::string(b.begin(), b.end());
 }
 
+// A ControlMap key name (DirectInput's, without IDKey_) as an SDL scancode; letters, digits, F keys and most others
+// share SDL's names.
+SDL_Scancode scancode(const std::string& name) {
+    static std::map<std::string, SDL_Scancode> cache;
+    if (auto it = cache.find(name); it != cache.end()) return it->second;
+    static const std::map<std::string, const char*> rename = {
+        {"enter", "Return"}, {"arrowup", "Up"}, {"arrowdown", "Down"}, {"arrowleft", "Left"}, {"arrowright", "Right"},
+        {"leftshift", "Left Shift"}, {"rightshift", "Right Shift"}, {"leftctrl", "Left Ctrl"}, {"rightctrl", "Right Ctrl"},
+        {"leftalt", "Left Alt"}, {"rightalt", "Right Alt"}, {"grave", "`"}, {"capital", "CapsLock"}, {"numpadenter", "Keypad Enter"}};
+    std::string sdl = name;
+    if (auto r = rename.find(name); r != rename.end()) sdl = r->second;
+    else if (name.rfind("numpad", 0) == 0) sdl = "Keypad " + name.substr(6);
+    return cache[name] = SDL_GetScancodeFromName(sdl.c_str());
+}
+
 int run(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr,
@@ -47,7 +63,7 @@ int run(int argc, char** argv) {
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
                      "  aircraft: 20 s take-off run, pulling up from 12 s to 16 s; the vehicle fires from 2 s (--fire-ahead: gun\n"
                      "  straight ahead, no steering)\n"
-                     "  --play: walk a soldier (WASD, shift walks, space jumps, the mouse looks (F10 frees it), left mouse fires, R reloads, 1-9 weapons, G detonates explosive packs, left ctrl crouches, Z lies down, V first / third person), E gets into / out of the nearest vehicle, 1-8 change seat, F1-F7 radio menu then F1-F7 message\n"
+                     "  --play: walk a soldier (keys from the profile's Settings/Controls.con, else these defaults: WASD, shift walks, space jumps, the mouse looks (F10 frees it), left mouse fires, R reloads, 1-9 weapons, G detonates explosive packs, left ctrl crouches, Z lies down, V first / third person), E gets into / out of the nearest vehicle, 1-8 change seat, F1-F7 radio menu then F1-F7 message\n"
                      "  (parked vehicles are drivable with --play or --drive); with --shot: runs 2 s, gets into the nearest vehicle,\n"
                      "  drives 2 s, gets out, then reports how far the parked vehicles moved while settling, then plays --sim seconds\n"
                      "  (default 10) of conquest and prints flag changes and tickets\n"
@@ -192,6 +208,9 @@ int run(int argc, char** argv) {
 
     // Playing: the mouse always turns the view (captured); F10 or leaving the window frees it, a click takes it back.
     // Free camera: right mouse held looks, as before.
+    Controls controls;  // the profile's ControlMap scripts; the mod's own, else bf1942's, else the defaults
+    if (!controls.load(argv[1], argv[2]) && !controls.load(argv[1], "bf1942")) std::printf("controls: default keys\n");
+    std::map<std::string, bool> was_held;  // inputs that act once per press
     bool running = true, look = false, grab = shot.empty() && !play.empty();
     Uint64 last = SDL_GetPerformanceCounter();
     std::vector<float> projectiles;
@@ -200,18 +219,12 @@ int run(int argc, char** argv) {
     while (running) {
         SDL_Event ev;
         float mouse_x = 0, mouse_y = 0;  // this frame's look motion (turrets when driving)
-        bool toggle_vehicle = false;     // E: get in / out
-        bool toggle_prone = false;       // Z: lie down / get up
         bool toggle_view = false;        // V: first / third person
-        int radio_key = -1;              // F1-F8: radio
         Camera& cam = game.cam;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT || (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE)) running = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_c) show_collision = !show_collision;
-            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_e && !ev.key.repeat) toggle_vehicle = true;
-            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_z && !ev.key.repeat) toggle_prone = true;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_v && !ev.key.repeat) toggle_view = true;
-            if (ev.type == SDL_KEYDOWN && !ev.key.repeat && ev.key.keysym.sym >= SDLK_F1 && ev.key.keysym.sym <= SDLK_F8) radio_key = ev.key.keysym.sym - SDLK_F1;
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_RIGHT) look = true;
             if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_RIGHT) look = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_F10 && !ev.key.repeat && !play.empty()) grab = !grab;
@@ -233,21 +246,32 @@ int run(int argc, char** argv) {
         float dt = static_cast<float>(now - last) / static_cast<float>(SDL_GetPerformanceFrequency());
         last = now;
         const Uint8* k = SDL_GetKeyboardState(nullptr);
-        auto key = [&](SDL_Scancode a, SDL_Scancode b) { return static_cast<float>(k[a] - k[b]); };
         if (shot.empty()) {
-            GameInput in;
-            in.throttle = in.forward = key(SDL_SCANCODE_W, SDL_SCANCODE_S);
-            in.yaw = in.right = key(SDL_SCANCODE_D, SDL_SCANCODE_A);
-            in.pitch = key(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN), in.roll = key(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT);
-            in.look_x = mouse_x / 20.0f, in.look_y = mouse_y / 20.0f;  // mouse right / down = +1 at ~20 px per frame
-            in.jump = k[SDL_SCANCODE_SPACE], in.slow = k[SDL_SCANCODE_LSHIFT], in.use = toggle_vehicle, in.reload = k[SDL_SCANCODE_R], in.detonate = k[SDL_SCANCODE_G];
-            in.crouch = k[SDL_SCANCODE_LCTRL], in.prone = toggle_prone, in.view = toggle_view;
-            for (int n = 0; n < 9; ++n)  // on foot a kit weapon, in a vehicle a seat (as the original's c_PIMenuSelect)
-                if (k[SDL_SCANCODE_1 + n]) in.select = in.seat = n;
-            in.radio = radio_key;
             Uint32 buttons = SDL_GetMouseState(nullptr, nullptr);
-            in.fire = buttons & SDL_BUTTON(SDL_BUTTON_LEFT);
-            in.alt_fire = (buttons & SDL_BUTTON(SDL_BUTTON_RIGHT)) || k[SDL_SCANCODE_KP_0];  // c_PIAltFire in air.con
+            Controls::Down down = [&](const std::string& name) {
+                if (name.rfind("button_", 0) == 0) return (buttons & SDL_BUTTON(std::atoi(name.c_str() + 7) == 1 ? SDL_BUTTON_RIGHT : std::atoi(name.c_str() + 7) == 2 ? SDL_BUTTON_MIDDLE : SDL_BUTTON_LEFT)) != 0;
+                SDL_Scancode c = scancode(name);
+                return c != SDL_SCANCODE_UNKNOWN && k[c] != 0;
+            };
+            const std::string map = game.control_map();
+            auto axis = [&](const char* input) { return controls.axis(map, input, down); };
+            auto held = [&](const std::string& input) { return controls.held(map, input, down); };
+            auto pressed = [&](const std::string& input) {  // once per press (c_CMNonRepetive)
+                bool h = held(input), was = was_held[input];
+                return was_held[input] = h, h && !was;
+            };
+            GameInput in;
+            in.throttle = in.forward = axis("c_pithrottle");
+            in.yaw = in.right = axis("c_piyaw");
+            in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
+            in.look_x = mouse_x / 20.0f, in.look_y = mouse_y / 20.0f;  // mouse right / down = +1 at ~20 px per frame
+            in.jump = held("c_piaction"), in.slow = held("c_piwalk"), in.use = pressed("c_piuse"), in.reload = held("c_pireload");
+            in.detonate = held("c_pidrop"), in.crouch = held("c_picrouch"), in.prone = pressed("c_pilie"), in.view = toggle_view;
+            for (int n = 0; n < 9; ++n)  // on foot a kit weapon, in a vehicle a seat (as the original's c_PIMenuSelect)
+                if (held("c_pimenuselect" + std::to_string(n + 1))) in.select = in.seat = n;
+            for (int n = 0; n < 8; ++n)
+                if (pressed("c_piradio" + std::to_string(n + 1))) in.radio = n;
+            in.fire = held("c_pifire"), in.alt_fire = held("c_pialtfire");
             game.step(static_cast<float>(SDL_GetTicks()) / 1000.0f, dt, in);
         } else {
             game.demo(sim_seconds);

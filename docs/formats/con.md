@@ -80,3 +80,20 @@ No script runs these; `tools/con.py` reproduces them:
 | Game | `bf1942/game/Init.con` | yes |
 | Object templates | every `objects/**/` folder: `Geometries.con`, `Network.con`, `Physics.con`, `Weapons.con`, `Effects.con`, `Objects.con` | folders yes, order assumed |
 | Level | `<Map>/Init.con`, game mode (`GameTypes/<mode>.con`, else `<mode>.con`) with arg `host`, `<Map>/StaticObjects.con` | yes (the dedicated server's `Game::load`: `Init.con`, `Animations/AnimationStates.con`, every `.con` under `objects/`, the mode, `StaticObjects.con`; we load the animation states and objects before the level's `Init.con`) |
+
+## Controls (implemented in the game window)
+
+`Mods/<mod>/Settings/Controls.con` (loose) runs the active profile's `Profiles/<profile>/Controls/Common.con`, `Infantry.con`, `Land.con` and `Air.con`; each script fills named control maps:
+
+| Command | Arguments |
+|---|---|
+| `ControlMap.create <map>` | selects the map the following lines fill: `defaultGameControlMap` (menus, console), `defaultPlayerInputControlMap` (on foot), `LandSeaPlayerInputControlMap`, `AirPlayerInputControlMap` |
+| `ControlMap.addKeysToAxisMapping <c_PI input> IDFKeyboard <key +1> <key −1> [slot]` | two keys as an axis |
+| `ControlMap.addKeyToTriggerMapping <input> IDFKeyboard <key> <mode> [slot]` | a key as a trigger; mode `c_CMPushAndHold` (held) or `c_CMNonRepetive` (once per press) |
+| `ControlMap.addButtonToTriggerMapping <input> IDFMouse IDButton_<n> <mode> [slot]` | a mouse button (0 left, 1 right) |
+| `ControlMap.addAxisToAxisMapping <input> <device> IDAxis_<n> <invert>`, `addAxisToTriggerMapping <input> <input> <device> <axis>` | mouse axes and the wheel |
+
+Keys are DirectInput names (`IDKey_W`, `IDKey_LeftCtrl`, `IDKey_ArrowUp`, `IDKey_Numpad0`, `IDKey_Grave`, `IDKey_Capital`); the trailing slot number fills the second binding of an input (both act). `game.setInfMouseSensitivity` and siblings sit in the same files. A profile that lacks a file falls back here to `Profiles/Default`; XPack1 and XPack2 have no `Controls.con` and use bf1942's. Unverified: whether `ControlMap.create` of an existing map clears it (Common.con and Infantry.con both create `defaultPlayerInputControlMap`; here the second adds to the first).
+
+The game window (`engine/controls.*`) reads the key axes and triggers of the three player maps, picked by where the player is, for movement, fire, alternate fire, use, reload, crouch, lie, drop (explosive packs), walk, jump (`c_PIAction`), menu select 1–9 and radio 1–8. Without the files the retail defaults apply. Not read: the mouse axes (the window's mouse look and turret aiming stay), the trigger mode (use, lie and radio act once per press, the rest while held), the sensitivity and invert settings, camera and chat inputs, and joysticks.
+

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Configurable controls
+
+- The game window takes its keys from the original's `ControlMap` scripts (`Settings/Controls.con` → profile `Controls/*.con`, Default when a file is missing, bf1942's for the XPacks), per map: on foot, land / sea, air. `engine/controls.*`; tested (unit); the 63 key names of the install's profiles all map to SDL. Mouse axes and sensitivities not read.
+
 ## 2026-11-28 — Weapon deviation
 
 - Hand-weapon spread as the server's `HandFireArms::updateDeviation`: shot, base, movement and air accumulators per 30 Hz tick, scaled by pose (`setDevMod`), applied as right / up offsets of total / 100 (`fireBarrel`; the 100 from the Mac client). Player and bots; tested (unit). Turning and vehicle weapons not yet.

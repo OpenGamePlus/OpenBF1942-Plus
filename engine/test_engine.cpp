@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <map>
 #include <memory>
@@ -17,6 +19,7 @@
 #include "conquest.h"
 #include "damage.h"
 #include "effects.h"
+#include "controls.h"
 #include "game.h"
 #include "dds.h"
 #include "mat.h"
@@ -672,6 +675,33 @@ int main() {
         assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230 && !rack.bounce);
         assert(weapon_def(con, "Thrower").bounce);
         assert(weapon_def(con, "Dud").name.empty());
+    }
+
+    // Controls: ControlMap scripts bind keys to axes and triggers per map; Settings/Controls.con runs the profile's
+    // files, taken from Profiles/Default when the named profile lacks one.
+    {
+        Controls c;
+        std::map<std::string, bool> keys;
+        Controls::Down down = [&](const std::string& k) { return keys[k]; };
+        keys["w"] = true;
+        assert(c.axis("defaultplayerinputcontrolmap", "c_pithrottle", down) == 1 && !c.held("airplayerinputcontrolmap", "c_pifire", down));
+        namespace fs = std::filesystem;
+        fs::path root = fs::temp_directory_path() / "obf_controls_test", st = root / "Mods" / "m" / "Settings";
+        fs::remove_all(root);
+        fs::create_directories(st / "Profiles" / "Default" / "Controls");
+        std::ofstream(st / "Controls.con") << "run Profiles/Custom/Controls/Infantry.con\n";
+        std::ofstream(st / "Profiles" / "Default" / "Controls" / "Infantry.con")
+            << "ControlMap.create defaultPlayerInputControlMap\n"
+               "ControlMap.addKeysToAxisMapping c_PIThrottle IDFKeyboard IDKey_ArrowUp IDKey_ArrowDown\n"
+               "ControlMap.addButtonToTriggerMapping c_PIFire IDFMouse IDButton_1 c_CMPushAndHold\n"
+               "ControlMap.addKeyToTriggerMapping c_PIFire IDFKeyboard IDKey_Numpad0 c_CMPushAndHold 1\n";
+        assert(c.load(root.string(), "m") && !c.load(root.string(), "none"));
+        assert(c.axis("defaultplayerinputcontrolmap", "c_pithrottle", down) == 0);
+        keys["arrowdown"] = true;
+        assert(c.axis("defaultplayerinputcontrolmap", "c_pithrottle", down) == -1);
+        keys["numpad0"] = true;
+        assert(c.held("defaultplayerinputcontrolmap", "c_pifire", down) && c.maps.size() == 1);
+        fs::remove_all(root);
     }
 
     // Deviation (HandFireArms::updateDeviation), BAR values: shots build to setFireDev's max and decay per tick;

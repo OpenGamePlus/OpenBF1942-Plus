@@ -115,6 +115,8 @@ public:
     std::vector<Sprite> effect_sprites() const { return effects.sprites(); }
     std::vector<MeshParticle> effect_meshes() const { return effects.meshes(); }
     bool controls_camera() const { return cur >= 0 || player >= 0; }
+    // The ControlMap that applies: on foot, in a land or sea vehicle, in an aircraft
+    const char* control_map() const;
     HudInfo hud_info() const;                            // what the on-screen HUD shows now
     void print_weapon() const;
 

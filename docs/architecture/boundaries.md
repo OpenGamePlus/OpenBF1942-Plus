@@ -24,7 +24,8 @@
 | `engine/effects.*` | effect templates, particle simulation, sprites to draw | `con`, `scene` (`parse_vec3`), `math` |
 | `engine/game.*` | game layer: vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `damage`, `conquest`, `nav`, `effects`, `hud` (types), `con`, `terrain` |
 | `engine/render.*` (library `obf_render`) | OpenGL renderer: terrain, meshes, skinning, sky, tracers, effect sprites, HUD quads | `game` (views), `hud`, `scene`, `sm`, `tm`, `anim`, `dds`, epoxy |
-| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop | `game`, `render`, `sound`, SDL2 |
+| `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
+| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop | `game`, `render`, `sound`, `controls`, SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL | `game` |
 | `tools/*.py` | Python reference implementations | `rfa` ← `con` ← `sm`, `tm`, `anim`, `pathfinding` |
 
