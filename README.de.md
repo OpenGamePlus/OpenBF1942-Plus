@@ -15,26 +15,35 @@
 
 <table>
   <tr>
-    <td><img src="docs/images/first_person.jpg" alt="El Alamein in first person with the BAR"></td>
-    <td><img src="docs/images/third_person.jpg" alt="A British soldier in third person at El Alamein"></td>
+    <td><img src="docs/images/first_person.jpg" alt="El Alamein in der Ego-Ansicht, ein Kamerad voraus"></td>
+    <td><img src="docs/images/landing.jpg" alt="Ein Landungsboot voller Soldaten neben einem Zerstörer am Omaha Beach"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/berlin.jpg" alt="A street in Berlin with tank traps"></td>
+    <td><img src="docs/images/aircraft.jpg" alt="Ein Bot fliegt eine SBD über Midway"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Zwei von Bots besetzte Panzer IV bei El Alamein"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stalingrad.jpg" alt="Ein liegender Soldat an den Gleisen in Stalingrad"></td>
+    <td><img src="docs/images/guadalcanal.jpg" alt="Ein japanisches Landungsboot vor Guadalcanal"></td>
   </tr>
 </table>
-<p align="center"><sub>El Alamein und Berlin, von OpenBF1942-Plus aus den Dateien der Verkaufsversion gezeichnet.</sub></p>
+<p align="center"><sub>El Alamein, Omaha Beach, Midway, Stalingrad und Guadalcanal, von OpenBF1942-Plus aus den Dateien der Verkaufsversion gezeichnet. Fahrzeuge und Kameraden werden von seinen Bots gesteuert.</sub></p>
 
 ## Was heute funktioniert
 
 - **Alle 78 Level von Battlefield 1942, Road to Rome und Secret Weapons of WWII laden und werden gerendert**: Gelände, Gebäude, Bäume, Wasser, Himmel, Nebel und Beleuchtung nach den Einstellungen des jeweiligen Levels.
-- **Conquest gegen Bots** auf jedem Level: Flaggen, Tickets, die fünf Kits mit Magazinen und Nachladen, Pistolen, Granaten, Minen, Sprengladungen und Medipacks, Versorgungsdepots, Hocken und Liegen, Leitern, Schwimmen und Fallschirme, in der Ego- und Third-Person-Ansicht mit den Animationen des Spiels.
-- **Fahrzeuge**: Autos, Panzer, Flugzeuge und Boote zum Steuern, mit Plätzen für Schützen und Passagiere, Fahrwerk, Waffen mit begrenzter Munition, die an Fahrzeugdepots aufgefüllt wird, und Wracks. Bots folgen den Navigationskarten jedes Levels, besetzen Panzer und Landungsboote, fliegen Flugzeuge, werfen Granaten, legen Minen und greifen zur Pistole.
+- **Fünf Spielmodi gegen Bots**: Conquest, Capture the Flag, Team Deathmatch, Koop und Objective, jeweils auf den Leveln, die ihn mitbringen, mit Tickets, Zeitlimit, Runden und Kartenrotation. Die Teams werden gleichmäßig auf bis zu 64 Spieler gefüllt, und Gefallene kehren in Wellen zurück.
+- **Infanterie**: die fünf Kits mit Magazinen und Nachladen, Pistolen, Granaten, Minen, Sprengladungen und Medipacks, Versorgungsdepots, Hocken und Liegen, Leitern, Schwimmen und Fallschirme, in der Ego- und Third-Person-Ansicht mit den Animationen des Spiels.
+- **Fahrzeuge**: Autos, Panzer, Flugzeuge und Boote zum Steuern, mit Plätzen für Schützen und Passagiere, Fahrwerk, Waffen mit begrenzter Munition, die an Fahrzeugdepots aufgefüllt wird, und Wracks. Zerstörte kehren zurück, und der Spieler kann ein Boot voller Bots anlanden, indem er die Rampe senkt.
+- **Bots mit einem Plan**: Jedes Team wählt eine Strategie aus den KI-Skripten des Levels und schickt seine Bots los, um Gebiete anzugreifen oder zu verteidigen, eine vereinfachte Fassung der strategischen KI des Originals (Conquest und Koop). Sie folgen den Navigationskarten jedes Levels, besetzen Panzer und Landungsboote, bedienen Schiffsgeschütze, fliegen und bombardieren, werfen Granaten, legen Minen und greifen zur Pistole.
+- **Aus dem Originalserver gelesene Regeln**: Eroberungs- und Ticketraten, Spawnwellen, Eigenbeschuss, Waffenstreuung zu Fuß und auf Fahrzeugen, Wiederkehr der Fahrzeuge und Schwerkraft; was nicht gelesen werden konnte, ist in der Dokumentation als Vermutung markiert.
+- **Deine eigene Steuerung**: Tasten, Mausachsen, Empfindlichkeit und Umkehrung stammen aus deinem Battlefield-1942-Profil; die Maus fliegt Flugzeuge, wie im Original.
 - **Effekte, Sound und HUD aus den Daten des Spiels**: Mündungsfeuer, Explosionen, Einschläge, Rauch und Feuer an beschädigten Fahrzeugen, brennende Wracks, Staub, Abgase und Kielwasser; Waffen, Motoren, Schritte, Stimmen, Funk und Umgebungsgeräusche; ein HUD, angeordnet wie das Original (Gesundheit und Magazin, Tickets, Minikarte, Abschussmeldungen, Funktasten, Fahrzeuganzeigen).
 - **Verglichen mit dem Originalclient** an denselben Stellen in Berlin und El Alamein: Gebäude, Dunst, Himmel, Fahrzeuge und Sand innerhalb von etwa 15 %; das HUD an Aufnahmen des Originals vermessen.
 - **Netzwerkforschung**: zwei Sitzungen zwischen Originalclient und -server aufgezeichnet; Transport, Serverabfrage, Masterserver, 51 Spielereignisse und 97 % der Objektaktualisierungen entschlüsselt ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Früher Prototyp.** Nur Teile wurden von einem Menschen ausprobiert, viele Regeln sind Vermutungen und nichts ist kalibriert: Fahrverhalten, Schaden und Zeiten sind Schätzungen. Es gibt noch keine Menüs, keinen Mehrspielermodus, und Berlins Straßen sind immer noch dunkler als im Original.
+> **Früher Prototyp.** Nur Teile wurden von einem Menschen ausprobiert, und viele Werte sind noch Vermutungen: Vor allem das Fahrverhalten ist nicht am Original kalibriert. Es gibt noch keine Menüs, keinen Mehrspielermodus, Bots bleiben noch stecken (manche Fahrzeuge fallen von Brücken), und Berlins Straßen sind immer noch dunkler als im Original.
 
 > [!IMPORTANT]
 > **Es sind keine Spielinhalte enthalten — bring deine eigenen Daten mit.** Dieses Repository enthält nur Quellcode: keine ausführbaren Dateien, Archive, Karten, Modelle, Texturen oder Sounds. Die Engine liest sie aus einer Kopie von Battlefield 1942, die **du rechtmäßig besitzt**, hier als `<BF1942_DIR>` bezeichnet.
@@ -45,6 +54,7 @@ Es gibt noch keine fertigen Builds: Kompiliere die Engine (siehe [Kompilieren](#
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # Conquest in Team 2, Sturm-Kit
+build/obf_mapview "<BF1942_DIR>" bf1942 Omaha_Beach --play 2 --mode coop   # Koop mit der strategischen KI
 build/obf_mapview "<BF1942_DIR>" bf1942 Wake                     # freie Kamera
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --drive Willy  # ein Fahrzeug vor der Kamera
 build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # ohne Fenster: 10 Minuten Conquest, ausgegeben
@@ -57,8 +67,11 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # ohne Fenster
 | Haltung, Ansicht | linke Strg-Taste duckt, Z legt hin, V Ego- / Third-Person-Ansicht |
 | Fahrzeuge | E steigt ein / aus, 1–8 wechseln den Platz, WASD fährt, die Maus richtet Geschütztürme aus |
 | Funk | F1–F7 öffnet ein Menü, dann sendet F1–F7 eine Nachricht; F8 blendet die Funktasten ein oder aus |
-| Flugzeuge | W / S Schub, Pfeiltasten Nicken und Rollen, A / D Seitenruder |
+| Flugzeuge | W / S Schub, Maus oder Pfeiltasten Nicken und Rollen, A / D Seitenruder |
+| Landungsboote | Pfeil hoch senkt die Rampe (am Ufer steigen die Bots aus), Pfeil runter hebt sie |
 | Freie Kamera | rechte Maustaste sieht sich um, WASD / QE bewegen, Shift schnell; C zeigt Kollisionsmeshes; Esc beendet |
+
+Das sind die Vorgaben; zu Fuß, in Fahrzeugen und in Flugzeugen gelten die Tasten deines Spielprofils.
 
 ## Roadmap
 
@@ -66,10 +79,10 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 
 1. **Konsolidieren** (erledigt): das Spiel als Bibliothek, ein Renderer und schlanke ausführbare Dateien; CI.
 2. **Erforschung des Netzwerkprotokolls** (zwei Sitzungen aufgezeichnet, der Großteil des Verkehrs entschlüsselt): parallel zu den folgenden Schritten.
-3. **KI-Navigation** (vorhanden, schwach in Städten), **Audio** (fast alle Sounds), **HUD** (wie das Original angeordnet; einige Teile offen).
+3. **KI** (Navigation und strategische KI vorhanden; Bots bleiben stellenweise noch stecken), **Audio** (fast alle Sounds), **HUD** (wie das Original angeordnet; einige Teile offen).
 4. **Vollständige Soldaten und Waffen** (größtenteils erledigt), **Fahrzeugbesatzungen** (Land, See und Piloten erledigt), **Effekte** (Partikel und brennende Wracks erledigt).
 5. **Originaltreue**: das Original messen und kalibrieren.
-6. **Spielmodi**, **Menüs**.
+6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs**.
 7. **Netzwerk**: eigener Server und Client, dann gemeinsam mit dem Original spielen.
 8. **Rendering**, **Verteilung** (Builds für Windows und Linux, Breitbild, Mods).
 

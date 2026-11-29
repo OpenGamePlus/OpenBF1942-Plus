@@ -15,26 +15,35 @@
 
 <table>
   <tr>
-    <td><img src="docs/images/first_person.jpg" alt="El Alamein in first person with the BAR"></td>
-    <td><img src="docs/images/third_person.jpg" alt="A British soldier in third person at El Alamein"></td>
+    <td><img src="docs/images/first_person.jpg" alt="El Alamein in first person, a teammate ahead"></td>
+    <td><img src="docs/images/landing.jpg" alt="A landing craft full of soldiers leaving a destroyer at Omaha Beach"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/berlin.jpg" alt="A street in Berlin with tank traps"></td>
+    <td><img src="docs/images/aircraft.jpg" alt="A bot flying an SBD over Midway"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Two Panzer IV crewed by bots at El Alamein"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stalingrad.jpg" alt="A soldier lying by the railway at Stalingrad"></td>
+    <td><img src="docs/images/guadalcanal.jpg" alt="A Japanese landing craft off Guadalcanal"></td>
   </tr>
 </table>
-<p align="center"><sub>El Alamein and Berlin, drawn by OpenBF1942-Plus from the retail game files.</sub></p>
+<p align="center"><sub>El Alamein, Omaha Beach, Midway, Stalingrad and Guadalcanal, drawn by OpenBF1942-Plus from the retail game files. Vehicles and teammates are driven by its bots.</sub></p>
 
 ## What works today
 
 - **All 78 levels of Battlefield 1942, Road to Rome and Secret Weapons of WWII load and render**: terrain, buildings, trees, water, sky, fog and lighting from each level's own settings.
-- **Conquest against bots** on any level: flags, tickets, the five kits with magazines and reloads, pistols, grenades, mines, explosive packs and medic packs, supply depots, crouch and prone, ladders, swimming and parachutes, in first and third person with the game's animations.
-- **Vehicles**: cars, tanks, aircraft and boats to drive, with seats for gunners and passengers, landing gear, guns with limited ammunition rearmed at vehicle depots, and wrecks. Bots follow each level's path-finding maps, crew tanks and landing craft, fly aircraft, throw grenades, lay mines and fall back to their pistols.
+- **Five game modes against bots**: conquest, capture the flag, team deathmatch, co-op and objective, each on the levels that ship it, with tickets, time limits, rounds and map rotation. Teams are filled evenly up to 64 players, and the dead come back in spawn waves.
+- **Infantry**: the five kits with magazines and reloads, pistols, grenades, mines, explosive packs and medic packs, supply depots, crouch and prone, ladders, swimming and parachutes, in first and third person with the game's animations.
+- **Vehicles**: cars, tanks, aircraft and boats to drive, with seats for gunners and passengers, landing gear, guns with limited ammunition rearmed at vehicle depots, and wrecks. Destroyed ones come back, and the player can land a boatload of bots by lowering the ramp.
+- **Bots with a plan**: each team picks a strategy from the level's own AI scripts and sends its bots to attack or defend areas, a simplified version of the original's strategic AI (conquest and co-op). They follow each level's path-finding maps, crew tanks and landing craft, man ship guns, fly and bomb, throw grenades, lay mines and fall back to their pistols.
+- **Rules read from the original's server**: capture and ticket rates, respawn waves, friendly fire, weapon spread on foot and on vehicles, vehicle respawn times and gravity; what could not be read is marked as a guess in the documentation.
+- **Your own controls**: keys, mouse axes, sensitivity and inversion come from your Battlefield 1942 profile; the mouse flies aircraft, as in the original.
 - **Effects, sound and HUD from the game's own data**: muzzle flashes, explosions, impacts, smoke and fire on damaged vehicles, burning wrecks, dust, exhaust and wakes; weapons, engines, footsteps, voices, radio and ambient sound; a HUD laid out as the original's (health and magazine, tickets, minimap, kill messages, radio buttons, vehicle panels).
 - **Compared with the original client** at the same spots on Berlin and El Alamein: buildings, haze, sky, vehicles and sand within about 15 %; the HUD measured on captures of the original.
 - **Network research**: two sessions between an original client and server recorded; transport, server query, master server, 51 game events and 97 % of object updates decoded ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Early prototype.** Only parts have been tried by a person, many rules are guesses and nothing is calibrated: handling, damage and timings are estimates. There are no menus, no multiplayer yet, and Berlin's streets are still darker than in the original.
+> **Early prototype.** Only parts have been tried by a person and many values are still guesses: vehicle handling in particular is not calibrated against the original. There are no menus, no multiplayer yet, bots still get stuck (some vehicles fall off bridges), and Berlin's streets are still darker than in the original.
 
 > [!IMPORTANT]
 > **No game content is included — bring your own data.** This repository is source code only: no executables, archives, maps, models, textures or sounds. The engine reads them from a copy of Battlefield 1942 that **you legally own**, referred to here as `<BF1942_DIR>`.
@@ -45,6 +54,7 @@ There are no ready-to-run builds yet: build the engine (see [Building](#building
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # conquest on team 2, assault kit
+build/obf_mapview "<BF1942_DIR>" bf1942 Omaha_Beach --play 2 --mode coop   # co-op with the strategic AI
 build/obf_mapview "<BF1942_DIR>" bf1942 Wake                     # free camera
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --drive Willy  # a vehicle in front of the camera
 build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # headless: 10 minutes of conquest, printed
@@ -57,8 +67,11 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # headless: 10
 | Posture, view | left ctrl crouches, Z lies down, V first / third person |
 | Vehicles | E gets in / out, 1–8 change seat, WASD drives, mouse aims turrets |
 | Radio | F1–F7 opens a menu, then F1–F7 sends a message; F8 shows or hides the radio buttons |
-| Aircraft | W / S throttle, arrows pitch and roll, A / D rudder |
+| Aircraft | W / S throttle, mouse or arrows pitch and roll, A / D rudder |
+| Landing craft | arrow up lowers the ramp (ashore, the bots get out), arrow down raises it |
 | Free camera | right mouse looks, WASD / QE move, shift fast; C shows collision meshes; Esc quits |
+
+These are the defaults; on foot, in vehicles and in aircraft the keys of your game profile are used.
 
 ## Roadmap
 
@@ -66,10 +79,10 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 
 1. **Consolidate** (done): the game as a library, a renderer and thin executables; CI.
 2. **Network protocol research** (two sessions recorded, most of the traffic decoded): alongside the steps below.
-3. **AI navigation** (in place, weak in cities), **audio** (most sounds in), **HUD** (laid out as the original; a few pieces open).
+3. **AI** (navigation and strategic AI in place; bots still get stuck in places), **audio** (most sounds in), **HUD** (laid out as the original; a few pieces open).
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate.
-6. **Game modes**, **menus**.
+6. **Game modes** (done: the five modes, time limit, rotation), **menus**.
 7. **Network**: our own server and client, then play together with the original.
 8. **Rendering**, **distribution** (Windows and Linux builds, widescreen, mods).
 

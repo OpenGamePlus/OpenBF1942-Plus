@@ -15,26 +15,35 @@
 
 <table>
   <tr>
-    <td><img src="docs/images/first_person.jpg" alt="El Alamein em primeira pessoa com a BAR"></td>
-    <td><img src="docs/images/third_person.jpg" alt="Um soldado britânico em terceira pessoa em El Alamein"></td>
+    <td><img src="docs/images/first_person.jpg" alt="El Alamein em primeira pessoa, com um companheiro à frente"></td>
+    <td><img src="docs/images/landing.jpg" alt="Uma lancha de desembarque cheia de soldados junto a um contratorpedeiro em Omaha Beach"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/berlin.jpg" alt="Uma rua de Berlim com ouriços antitanque"></td>
+    <td><img src="docs/images/aircraft.jpg" alt="Um bot pilotando um SBD sobre Midway"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Dois Panzer IV tripulados por bots em El Alamein"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stalingrad.jpg" alt="Um soldado deitado junto aos trilhos em Stalingrado"></td>
+    <td><img src="docs/images/guadalcanal.jpg" alt="Uma lancha de desembarque japonesa ao largo de Guadalcanal"></td>
   </tr>
 </table>
-<p align="center"><sub>El Alamein e Berlim, desenhados pelo OpenBF1942-Plus a partir dos arquivos do jogo original.</sub></p>
+<p align="center"><sub>El Alamein, Omaha Beach, Midway, Stalingrado e Guadalcanal, desenhados pelo OpenBF1942-Plus a partir dos arquivos do jogo original. Os veículos e os companheiros são conduzidos pelos bots.</sub></p>
 
 ## O que funciona hoje
 
 - **Os 78 mapas de Battlefield 1942, Road to Rome e Secret Weapons of WWII carregam e são renderizados**: terreno, construções, árvores, água, céu, neblina e iluminação conforme as configurações de cada mapa.
-- **Conquista contra bots** em qualquer mapa: bandeiras, tickets, os cinco kits com carregadores e recargas, pistolas, granadas, minas, cargas explosivas e kits médicos, depósitos de suprimentos, agachar e deitar, escadas, natação e paraquedas, em primeira e terceira pessoa com as animações do jogo.
-- **Veículos**: carros, tanques, aviões e barcos que você pode pilotar, com assentos para artilheiros e passageiros, trem de pouso, armas com munição limitada reabastecidas nos depósitos de veículos, e destroços. Os bots seguem os mapas de navegação de cada nível, tripulam tanques e lanchas de desembarque, pilotam aviões, lançam granadas, colocam minas e recorrem à pistola.
+- **Cinco modos de jogo contra bots**: conquista, captura da bandeira, mata-mata em equipe, cooperativo e objetivos, cada um nos mapas que o incluem, com tickets, limite de tempo, rodadas e rotação de mapas. As equipes são preenchidas de forma equilibrada até 64 jogadores, e os mortos voltam em ondas.
+- **Infantaria**: os cinco kits com carregadores e recargas, pistolas, granadas, minas, cargas explosivas e kits médicos, depósitos de suprimentos, agachar e deitar, escadas, natação e paraquedas, em primeira e terceira pessoa com as animações do jogo.
+- **Veículos**: carros, tanques, aviões e barcos que você pode pilotar, com assentos para artilheiros e passageiros, trem de pouso, armas com munição limitada reabastecidas nos depósitos de veículos, e destroços. Os destruídos voltam a aparecer, e o jogador pode desembarcar uma lancha cheia de bots baixando a rampa.
+- **Bots com um plano**: cada equipe escolhe uma estratégia dos scripts de IA do próprio mapa e manda seus bots atacar ou defender áreas, uma versão simplificada da IA estratégica do original (conquista e cooperativo). Eles seguem os mapas de navegação de cada nível, tripulam tanques e lanchas de desembarque, operam os canhões dos navios, voam e bombardeiam, lançam granadas, colocam minas e recorrem à pistola.
+- **Regras lidas do servidor original**: ritmo de captura e de tickets, ondas de renascimento, fogo amigo, dispersão das armas a pé e em veículos, tempos de retorno dos veículos e gravidade; o que não pôde ser lido está marcado como suposição na documentação.
+- **Seus próprios controles**: teclas, eixos do mouse, sensibilidade e inversão vêm do seu perfil do Battlefield 1942; o mouse pilota os aviões, como no original.
 - **Efeitos, som e HUD a partir dos dados do jogo**: clarões de disparo, explosões, impactos, fumaça e fogo em veículos danificados, destroços em chamas, poeira, escapamento e esteiras; armas, motores, passos, vozes, rádio e som ambiente; um HUD disposto como o original (vida e carregador, tickets, minimapa, mensagens de abates, botões de rádio, painéis de veículo).
 - **Comparado com o cliente original** nos mesmos pontos de Berlim e El Alamein: construções, névoa, céu, veículos e areia dentro de cerca de 15 %; o HUD medido em capturas do original.
 - **Pesquisa de rede**: duas sessões entre cliente e servidor originais gravadas; transporte, consulta do servidor, servidor mestre, 51 eventos de jogo e 97 % das atualizações de objetos decodificados ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Protótipo inicial.** Só partes foram testadas por uma pessoa, muitas regras são suposições e nada está calibrado: dirigibilidade, dano e tempos são estimativas. Ainda não há menus, multijogador, e as ruas de Berlim continuam mais escuras que no original.
+> **Protótipo inicial.** Só partes foram testadas por uma pessoa e muitos valores ainda são suposições: em especial, a dirigibilidade dos veículos não está calibrada com o original. Ainda não há menus nem multijogador, os bots ainda ficam presos (alguns veículos caem das pontes), e as ruas de Berlim continuam mais escuras que no original.
 
 > [!IMPORTANT]
 > **Nenhum conteúdo do jogo está incluído: traga seus próprios dados.** Este repositório é só código-fonte: sem executáveis, arquivos compactados, mapas, modelos, texturas ou sons. O motor os lê de uma cópia do Battlefield 1942 que **você possui legalmente**, chamada aqui de `<BF1942_DIR>`.
@@ -45,6 +54,7 @@ Ainda não há builds prontas para usar: compile o motor (veja [Compilação](#c
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # conquista no time 2, kit de assalto
+build/obf_mapview "<BF1942_DIR>" bf1942 Omaha_Beach --play 2 --mode coop   # cooperativo com a IA estratégica
 build/obf_mapview "<BF1942_DIR>" bf1942 Wake                     # câmera livre
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --drive Willy  # um veículo na frente da câmera
 build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sem janela: 10 minutos de conquista, em texto
@@ -57,8 +67,11 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sem janela: 
 | Postura, visão | ctrl esquerdo agacha, Z deita, V primeira / terceira pessoa |
 | Veículos | E entra / sai, 1–8 troca de assento, WASD dirige, o mouse mira as torres |
 | Rádio | F1–F7 abre um menu, depois F1–F7 envia uma mensagem; F8 mostra ou oculta os botões de rádio |
-| Aviões | W / S acelerador, setas arfagem e rolagem, A / D leme |
+| Aviões | W / S acelerador, mouse ou setas arfagem e rolagem, A / D leme |
+| Lanchas de desembarque | seta para cima baixa a rampa (na praia, os bots descem), seta para baixo a levanta |
 | Câmera livre | botão direito olha, WASD / QE movem, shift rápido; C mostra as malhas de colisão; Esc sai |
+
+Estes são os padrões; a pé, em veículos e em aviões são usadas as teclas do seu perfil do jogo.
 
 ## Roteiro
 
@@ -66,10 +79,10 @@ A ordem, com os motivos e os critérios de saída, está em [docs/roadmap/roadma
 
 1. **Consolidar** (feito): o jogo como biblioteca, um renderizador e executáveis enxutos; CI.
 2. **Pesquisa do protocolo de rede** (duas sessões gravadas, a maior parte do tráfego decodificada): em paralelo com as etapas abaixo.
-3. **Navegação da IA** (funciona, fraca em cidades), **áudio** (quase todos os sons), **HUD** (disposto como o original; faltam algumas peças).
+3. **IA** (navegação e IA estratégica prontas; os bots ainda ficam presos em alguns lugares), **áudio** (quase todos os sons), **HUD** (disposto como o original; faltam algumas peças).
 4. **Soldados e armas completos** (quase feito), **tripulações de veículos** (terra, mar e pilotos feitos), **efeitos** (partículas e destroços em chamas feitos).
 5. **Fidelidade**: medir o original e calibrar.
-6. **Modos de jogo**, **menus**.
+6. **Modos de jogo** (feito: os cinco modos, limite de tempo, rotação), **menus**.
 7. **Rede**: servidor e cliente próprios, depois jogar junto com o original.
 8. **Renderização**, **distribuição** (builds para Windows e Linux, widescreen, mods).
 

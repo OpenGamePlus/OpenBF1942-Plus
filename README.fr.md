@@ -15,26 +15,35 @@
 
 <table>
   <tr>
-    <td><img src="docs/images/first_person.jpg" alt="El Alamein in first person with the BAR"></td>
-    <td><img src="docs/images/third_person.jpg" alt="A British soldier in third person at El Alamein"></td>
+    <td><img src="docs/images/first_person.jpg" alt="El Alamein à la première personne, un coéquipier devant"></td>
+    <td><img src="docs/images/landing.jpg" alt="Une péniche de débarquement pleine de soldats près d'un destroyer à Omaha Beach"></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/berlin.jpg" alt="A street in Berlin with tank traps"></td>
+    <td><img src="docs/images/aircraft.jpg" alt="Un bot aux commandes d'un SBD au-dessus de Midway"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Deux Panzer IV occupés par des bots à El Alamein"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stalingrad.jpg" alt="Un soldat couché près des voies à Stalingrad"></td>
+    <td><img src="docs/images/guadalcanal.jpg" alt="Une péniche de débarquement japonaise au large de Guadalcanal"></td>
   </tr>
 </table>
-<p align="center"><sub>El Alamein et Berlin, rendus par OpenBF1942-Plus à partir des fichiers du jeu commercial.</sub></p>
+<p align="center"><sub>El Alamein, Omaha Beach, Midway, Stalingrad et Guadalcanal, rendus par OpenBF1942-Plus à partir des fichiers du jeu commercial. Les véhicules et les coéquipiers sont menés par ses bots.</sub></p>
 
 ## Ce qui fonctionne aujourd'hui
 
 - **Les 78 niveaux de Battlefield 1942, Road to Rome et Secret Weapons of WWII se chargent et s'affichent** : terrain, bâtiments, arbres, eau, ciel, brouillard et éclairage selon les réglages de chaque niveau.
-- **La conquête contre des bots** sur n'importe quel niveau : drapeaux, tickets, les cinq kits avec chargeurs et rechargements, pistolets, grenades, mines, charges explosives et trousses de soin, dépôts de ravitaillement, accroupi et couché, échelles, nage et parachutes, à la première et à la troisième personne avec les animations du jeu.
-- **Véhicules** : voitures, chars, avions et bateaux à conduire, avec des places pour artilleurs et passagers, train d'atterrissage, armes à munitions limitées réapprovisionnées aux dépôts de véhicules, et épaves. Les bots suivent les cartes de navigation de chaque niveau, équipent chars et péniches de débarquement, pilotent des avions, lancent des grenades, posent des mines et se rabattent sur leur pistolet.
+- **Cinq modes de jeu contre des bots** : conquête, capture du drapeau, match à mort par équipes, coopération et objectifs, chacun sur les niveaux qui le proposent, avec tickets, limite de temps, manches et rotation des cartes. Les équipes sont remplies à égalité jusqu'à 64 joueurs, et les morts reviennent par vagues.
+- **Infanterie** : les cinq kits avec chargeurs et rechargements, pistolets, grenades, mines, charges explosives et trousses de soin, dépôts de ravitaillement, accroupi et couché, échelles, nage et parachutes, à la première et à la troisième personne avec les animations du jeu.
+- **Véhicules** : voitures, chars, avions et bateaux à conduire, avec des places pour artilleurs et passagers, train d'atterrissage, armes à munitions limitées réapprovisionnées aux dépôts de véhicules, et épaves. Les véhicules détruits réapparaissent, et le joueur peut débarquer une péniche pleine de bots en abaissant la rampe.
+- **Des bots qui ont un plan** : chaque équipe choisit une stratégie dans les scripts d'IA du niveau et envoie ses bots attaquer ou défendre des zones, une version simplifiée de l'IA stratégique de l'original (conquête et coopération). Ils suivent les cartes de navigation de chaque niveau, équipent chars et péniches de débarquement, servent les canons des navires, volent et bombardent, lancent des grenades, posent des mines et se rabattent sur leur pistolet.
+- **Des règles lues dans le serveur original** : rythme de capture et des tickets, vagues de réapparition, tir allié, dispersion des armes à pied et sur les véhicules, délais de retour des véhicules et gravité ; ce qui n'a pas pu être lu est signalé comme supposition dans la documentation.
+- **Vos propres commandes** : touches, axes de la souris, sensibilité et inversion viennent de votre profil Battlefield 1942 ; la souris pilote les avions, comme dans l'original.
 - **Effets, son et HUD tirés des données du jeu** : flammes de bouche, explosions, impacts, fumée et feu sur les véhicules endommagés, épaves en flammes, poussière, échappement et sillages ; armes, moteurs, pas, voix, radio et ambiance sonore ; un HUD disposé comme l'original (santé et chargeur, tickets, mini-carte, messages de victimes, boutons radio, panneaux de véhicule).
 - **Comparé au client original** aux mêmes endroits de Berlin et d'El Alamein : bâtiments, brume, ciel, véhicules et sable à environ 15 % près ; le HUD mesuré sur des captures de l'original.
 - **Recherche réseau** : deux sessions entre un client et un serveur originaux enregistrées ; transport, requête serveur, serveur maître, 51 événements de jeu et 97 % des mises à jour d'objets décodés ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Prototype précoce.** Seules des parties ont été essayées par une personne, beaucoup de règles sont des suppositions et rien n'est calibré : maniement, dégâts et durées sont des estimations. Il n'y a encore ni menus, ni multijoueur, et les rues de Berlin restent plus sombres que dans l'original.
+> **Prototype précoce.** Seules des parties ont été essayées par une personne et beaucoup de valeurs restent des suppositions : le maniement des véhicules, surtout, n'est pas calibré sur l'original. Il n'y a encore ni menus, ni multijoueur, les bots se bloquent encore (certains véhicules tombent des ponts), et les rues de Berlin restent plus sombres que dans l'original.
 
 > [!IMPORTANT]
 > **Aucun contenu du jeu n'est inclus — apportez vos propres données.** Ce dépôt ne contient que du code source : pas d'exécutables, d'archives, de cartes, de modèles, de textures ni de sons. Le moteur les lit depuis une copie de Battlefield 1942 que **vous possédez légalement**, désignée ici par `<BF1942_DIR>`.
@@ -45,6 +54,7 @@ Il n'y a pas encore de builds prêts à l'emploi : compilez le moteur (voir [Com
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # conquête dans l'équipe 2, kit d'assaut
+build/obf_mapview "<BF1942_DIR>" bf1942 Omaha_Beach --play 2 --mode coop   # coopération avec l'IA stratégique
 build/obf_mapview "<BF1942_DIR>" bf1942 Wake                     # caméra libre
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --drive Willy  # un véhicule devant la caméra
 build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sans affichage : 10 minutes de conquête, imprimées
@@ -57,8 +67,11 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sans afficha
 | Posture, vue | ctrl gauche pour s'accroupir, Z pour se coucher, V première / troisième personne |
 | Véhicules | E pour monter / descendre, 1–8 changent de place, WASD pour conduire, la souris vise avec les tourelles |
 | Radio | F1–F7 ouvre un menu, puis F1–F7 envoie un message ; F8 affiche ou masque les boutons radio |
-| Avions | W / S gaz, flèches tangage et roulis, A / D gouvernail |
+| Avions | W / S gaz, souris ou flèches tangage et roulis, A / D gouvernail |
+| Péniches de débarquement | flèche haut abaisse la rampe (au rivage, les bots descendent), flèche bas la relève |
 | Caméra libre | clic droit pour regarder, WASD / QE pour se déplacer, shift rapide ; C affiche les maillages de collision ; Esc quitte |
+
+Ce sont les valeurs par défaut ; à pied, en véhicule et en avion, les touches de votre profil du jeu sont utilisées.
 
 ## Feuille de route
 
@@ -66,10 +79,10 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 
 1. **Consolider** (fait) : le jeu sous forme de bibliothèque, un moteur de rendu et des exécutables légers ; CI.
 2. **Recherche sur le protocole réseau** (deux sessions enregistrées, l'essentiel du trafic décodé) : en parallèle des étapes ci-dessous.
-3. **Navigation de l'IA** (en place, faible en ville), **audio** (presque tous les sons), **HUD** (disposé comme l'original ; quelques éléments restent).
+3. **IA** (navigation et IA stratégique en place ; les bots se bloquent encore par endroits), **audio** (presque tous les sons), **HUD** (disposé comme l'original ; quelques éléments restent).
 4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre, mer et pilotes faits), **effets** (particules et épaves en flammes faites).
 5. **Fidélité** : mesurer l'original et calibrer.
-6. **Modes de jeu**, **menus**.
+6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus**.
 7. **Réseau** : notre propre serveur et client, puis jouer ensemble avec l'original.
 8. **Rendu**, **distribution** (builds Windows et Linux, écran large, mods).
 

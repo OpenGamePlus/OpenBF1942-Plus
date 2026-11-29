@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — README: game modes, bots, new screenshots
+
+- Six languages updated (modes, strategic AI, rules from the server, controls); six renders of our own, camera placed by a temporary hook on simulated games (not kept).
+- Seen on the way: Bocage and Omaha Beach flags show the Soviet emblem, a Market Garden ruin is untextured; not looked into.
+
 ## 2026-11-28 — Unreachable goals fail at once
 
 - The coarse path grids carry connected areas; A* between two areas returns at once. Output unchanged on 9 levels; Peenemunde ran slower than real time (102 → 6 s for 60 s), Mimoyecques' worst AI step 2,113 → 39 ms. Tested (unit).
