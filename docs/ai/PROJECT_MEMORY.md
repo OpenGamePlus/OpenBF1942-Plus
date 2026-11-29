@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-11-28 — Unreachable goals fail at once
+
+- The coarse path grids carry connected areas; A* between two areas returns at once. Output unchanged on 9 levels; Peenemunde ran slower than real time (102 → 6 s for 60 s), Mimoyecques' worst AI step 2,113 → 39 ms. Tested (unit).
+- The 1.6 s frame in the maintainer's Omaha run is not explained by it (worst step there 49 ms headless); Tobruk keeps 137 ms steps.
+
 ## 2026-11-28 — The ramp key ashore
 
 - Landing the bots zeroed the boat's controls after the key had moved the ramp, so it never opened on the shore; the order is swapped. Checked headless with `step` and the key held: shut before, open after.

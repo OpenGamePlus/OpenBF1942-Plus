@@ -635,6 +635,12 @@ int main() {
         NavGrid wc = nav_coarse(wall, 2);
         assert(wc.at(0, 0) && !wc.at(1, 0) && !wc.at(0, 1) && !wc.at(1, 1));
         assert(!nav_coarse(wall, 2, false).at(0, 0));  // the majority rule opens it
+        NavGrid split;  // a wall right across: two areas, no path between them, one within each
+        split.n = 8, split.blocked.assign(64, 0);
+        for (int z = 0; z < 8; ++z) split.blocked[static_cast<size_t>(z) * 8 + 4] = 1;
+        NavGrid sc = nav_coarse(split, 1);
+        assert(sc.area[0] == sc.area[59] && sc.area[0] != sc.area[7] && sc.area[4] == -1);
+        assert(nav_path(sc, 0.5f, 0.5f, 7.5f, 7.5f).empty() && !nav_path(sc, 0.5f, 0.5f, 2.5f, 7.5f).empty());
         // A wall across x = 20 from z = 0 to z = 50 on an open 64 x 64 grid: the way round passes its end.
         NavGrid open;
         open.n = 64, open.cell = 1, open.blocked.assign(64 * 64, 0);

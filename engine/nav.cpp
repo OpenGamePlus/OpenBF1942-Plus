@@ -58,6 +58,21 @@ NavGrid nav_coarse(const NavGrid& g, int f, bool half) {
                 for (int k = 0; k < f; ++k) s += g.blocked[static_cast<size_t>(z * f + j) * g.n + x * f + k];
             c.blocked[static_cast<size_t>(z) * c.n + x] = half ? s * 2 >= f * f : s * 2 > f * f;
         }
+    // 4 neighbours are enough: nav_path's diagonals need both side cells free.
+    c.area.assign(c.blocked.size(), -1);
+    std::vector<int> todo;
+    for (size_t i = 0, areas = 0; i < c.blocked.size(); ++i) {
+        if (c.blocked[i] || c.area[i] >= 0) continue;
+        c.area[i] = static_cast<int>(areas), todo.push_back(static_cast<int>(i));
+        while (!todo.empty()) {
+            int k = todo.back(), x = k % c.n, z = k / c.n;
+            todo.pop_back();
+            for (auto [nx, nz] : {std::pair(x + 1, z), {x - 1, z}, {x, z + 1}, {x, z - 1}})
+                if (!c.at(nx, nz) && c.area[static_cast<size_t>(nz) * c.n + nx] < 0)
+                    c.area[static_cast<size_t>(nz) * c.n + nx] = static_cast<int>(areas), todo.push_back(nz * c.n + nx);
+        }
+        ++areas;
+    }
     return c;
 }
 
@@ -94,6 +109,7 @@ std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, floa
     if (!nearest_free(g, sx, sz) || !nearest_free(g, gx, gz)) return {};
     const size_t n = static_cast<size_t>(g.n), start = static_cast<size_t>(sz) * n + static_cast<size_t>(sx),
                  goal = static_cast<size_t>(gz) * n + static_cast<size_t>(gx);
+    if (!g.area.empty() && g.area[start] != g.area[goal]) return {};
     std::vector<float> cost(n * n, 1e30f);
     std::vector<int> from(n * n, -1);
     using Item = std::pair<float, size_t>;

@@ -10,6 +10,7 @@ struct NavGrid {
     int n = 0;                     // cells per side
     float cell = 1;                // metres per cell
     std::vector<uint8_t> blocked;  // n * n, row = z, column = x
+    std::vector<int> area;         // connected free cells share a number (nav_coarse); empty: not known
     bool at(int x, int z) const { return x < 0 || z < 0 || x >= n || z >= n || blocked[static_cast<size_t>(z) * n + x]; }
 };
 
