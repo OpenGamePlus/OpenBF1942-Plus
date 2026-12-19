@@ -60,6 +60,7 @@ How `Object.create` instances become meshes (`engine/scene.cpp`):
 | Spawners | `ObjectSpawner` template: `setObjectTemplate <team> <template>`; the instance's `setTeam` picks one | the viewer shows the instance's team, else the first listed; in game the control point owner decides |
 
 | Animated meshes | `AnimatedMesh` geometry = `standardMesh/<file>.sm` + `setSkin`; skeleton (`createSkeleton`) and states (`setAnimationState`) come from the owning template or a parent | flags wave on control points; soldiers via `--soldier` |
+| Team flags | `ControlPoint` `setTeamGeometry <team> <geometry>`: an `AnimatedMesh` below the control point (the `AnimatedFlag` child, `flagso_m1`) is replaced by one variant per team; the game shows the owner's and none while neutral | owners' flags visually (Bocage: German and US bases); neutral and capture look unverified |
 
 | Skeleton parts | `useSkeletonPartAsMain <bone>` on a template, `bindToSkeletonPart <bone>` after an `addTemplate`: the part follows that bone (hand weapons) | visually, see [anim.md](anim.md#held-weapons-unverified) |
 

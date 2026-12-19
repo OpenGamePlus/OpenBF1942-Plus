@@ -332,6 +332,8 @@ private:
     int spawn_team(const SpawnPt& sp, int who) const;  // who: 1 the player, 2 a bot
     std::map<int, int> group_team_, group_only_;  // group_only_: 1 onlyForHuman, 2 onlyForAI
     std::vector<std::pair<size_t, size_t>> ctf_items_;  // per CTF flag: first scene item, count
+    struct FlagItem { size_t item, flag; Mat4 world; };
+    std::vector<FlagItem> flag_items_;  // conquest flags' team variants (DrawItem::team): shown while that team owns it
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();
     void walk(float forward, float right, bool jump, bool slow);

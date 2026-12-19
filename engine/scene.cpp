@@ -23,6 +23,7 @@ struct Anim {
     bool spawned = false;  // below an ObjectSpawner
     int spawn = -1;
     std::string bone;      // useSkeletonPartAsMain, or the bindToSkeletonPart under which the node was added
+    std::vector<std::pair<int, std::string>> team_geometry;  // an ancestor ControlPoint's setTeamGeometry <team> <geometry>
 };
 
 struct Builder {
@@ -46,7 +47,7 @@ struct Builder {
         return t == s->second.end() ? nullptr : &t->second;
     }
 
-    void geometry(const std::string& name, const Mat4& world, const Anim& anim, const std::string& owner) {
+    void geometry(const std::string& name, const Mat4& world, const Anim& anim, const std::string& owner, int team = 0) {
         const ConObject* g = find("geometrytemplate", name);
         if (!g) return void(++skipped["missing geometry template"]);
         std::string type = lower(g->type);
@@ -65,7 +66,7 @@ struct Builder {
                 if (type == "animatedmesh" && (!vfs.has(skin) || !vfs.has(anim.skeleton))) skin.clear();
                 std::string lm = con.level_dir + "/objectlightmaps/" + file + "_" + anim.root_pos + ".tga";
                 if (type != "standardmesh" || anim.root_pos.empty() || !vfs.has(lm)) lm.clear();
-                return void(out.push_back({p, world, type == "animatedmesh" ? skin : "", anim.skeleton, anim.states, lm, owner, anim.spawned, anim.spawn, anim.bone}));
+                return void(out.push_back({p, world, type == "animatedmesh" ? skin : "", anim.skeleton, anim.states, lm, owner, anim.spawned, anim.spawn, anim.bone, team}));
             }
         ++skipped["missing mesh file"];
     }
@@ -128,7 +129,14 @@ struct Builder {
         for (auto& [k, a] : t->props) {
             if (a.empty()) continue;
             // createInvisible 1: physical only (e.g. the Elco's beaching wheels).
-            if (k == "geometry" && !invisible) geometry(a[0], world, anim, lower(name));
+            if (k == "geometry" && !invisible) {
+                // Below a ControlPoint, its flag (an AnimatedMesh) comes in one variant per setTeamGeometry; the game
+                // shows the owner's. The template's own geometry (flagso_m1, Soviet) is never shown there.
+                const ConObject* g = anim.team_geometry.empty() ? nullptr : find("geometrytemplate", a[0]);
+                if (g && lower(g->type) == "animatedmesh")
+                    for (auto& [tm, gn] : anim.team_geometry) geometry(gn, world, anim, lower(name), tm);
+                else geometry(a[0], world, anim, lower(name));
+            }
             else if (k == "addtemplate") children.push_back({a[0], {}, {}, {}});
             // setPosition/setRotation after addTemplate place that child relative to the parent.
             else if (k == "setposition" && !children.empty()) parse_vec3(a[0], children.back().pos);
@@ -142,6 +150,8 @@ struct Builder {
             bool to_wreck = wreck && children.size() >= 3 && lower(children.back().name).find("wreck") != std::string::npos;
             children.erase(to_wreck ? children.begin() : children.begin() + 1, to_wreck ? children.end() - 1 : children.end());
         }
+        for (auto& [k, a] : t->props)
+            if (k == "setteamgeometry" && a.size() >= 2) anim.team_geometry.push_back({std::atoi(a[0].c_str()), a[1]});
         for (auto& c : children) {
             if (hide && hide(lower(c.name))) continue;
             Anim ca = anim;

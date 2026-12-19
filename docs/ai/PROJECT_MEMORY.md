@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Control point flags by owner
+
+- The Soviet flags on Bocage and Omaha were `AnimatedFlag`'s own geometry (`flagso_m1`); `ControlPoint.setTeamGeometry` was ignored. The scene now emits one flag variant per team and the game shows the owner's (none while neutral, unverified).
+- Checked visually on Bocage (German and US bases); sweep 78/78 clean.
+
 ## 2026-11-28 — README: game modes, bots, new screenshots
 
 - Six languages updated (modes, strategic AI, rules from the server, controls); six renders of our own, camera placed by a temporary hook on simulated games (not kept).

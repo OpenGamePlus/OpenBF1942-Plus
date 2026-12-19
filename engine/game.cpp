@@ -172,6 +172,17 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                         tg.hi[0] - tg.lo[0], tg.hi[1] - tg.lo[1], tg.hi[2] - tg.lo[2]);
         std::printf("\n");
     }
+    for (size_t i = 0; i < scene.size(); ++i) {  // each team-flag variant belongs to the nearest control point
+        if (!scene[i].team) continue;
+        const float* w = scene[i].world.m;
+        size_t best = game.flags.size();
+        float bd = 400;  // within 20 m across
+        for (size_t k = 0; k < game.flags.size(); ++k) {
+            float dx = w[12] - game.flags[k].pos[0], dz = w[14] - game.flags[k].pos[2];
+            if (dx * dx + dz * dz < bd) bd = dx * dx + dz * dz, best = k;
+        }
+        flag_items_.push_back({i, best, scene[i].world});
+    }
     for (const CtfFlag& f : game.ctf) {  // the flags' models, moved by pose()
         size_t first = scene.size();
         for (DrawItem& item : build_object(con, vfs, f.tmpl, Mat4::identity(), skipped)) scene.push_back(std::move(item));
@@ -2474,6 +2485,8 @@ void Game::demo_vehicle() {
 void Game::pose() {
     // Every vehicle's parts (wheels, turrets, control surfaces, propellers); destroyed ones show their wreck.
     const Mat4 hidden = translate(0, -10000, 0);
+    for (const FlagItem& fi : flag_items_)  // shortcut: neutral shows no flag and capture does not lower it (unverified)
+        scene[fi.item].world = fi.flag < game.flags.size() && game.flags[fi.flag].team == scene[fi.item].team ? fi.world : hidden;
     for (size_t k = 0; k < game.ctf.size() && k < ctf_items_.size(); ++k) {
         const CtfFlag& f = game.ctf[k];
         std::vector<DrawItem> parts = build_object(con, vfs, f.tmpl, translate(f.pos[0], f.pos[1], f.pos[2]), skipped);
