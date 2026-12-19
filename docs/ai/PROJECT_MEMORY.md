@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — The white Market Garden ruin is its texture
+
+- `ruin_suburbhouse_4_m1` (1120, 1446) uses `eusubhouse_wall1_H`, white plaster over a stone band (one copy, `texture.rfa`); its object lightmap is bound and as dark as the intact houses' (mean 49). No mesh on the level lacks a texture. Whether the original draws it as bright depends on the unverified ×2 lightmap blend (debt: look against the original).
+
 ## 2026-12-19 — Control point flags by owner
 
 - The Soviet flags on Bocage and Omaha were `AnimatedFlag`'s own geometry (`flagso_m1`); `ControlPoint.setTeamGeometry` was ignored. The scene now emits one flag variant per team and the game shows the owner's (none while neutral, unverified).
