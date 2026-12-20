@@ -37,11 +37,11 @@ Reading of the tree (unverified): driven wheels hang under the `Engine`; front w
 | `LandingGear` | 39 | aircraft gear |
 | `FloatingBundle` | 20 | boats |
 | `SeatObject`, `EntryPoint`, `Camera` | 62 / 69 / 90 | crew positions, entry radius, camera limits |
+| `LodObject` | 176 | detail levels as children, chosen by a `lodSelector`; the viewer draws the first child |
 
 Cockpits: 49 `LodObject`s have two children whose second one's geometry is `1P_…` (tanks' gunner sights, aircraft cockpits: `lodShermanCockpit` = `ShermanCockpitExternal` `Sherman_Canon2_M1` + `ShermanCockpitInternal` `1P_Sherman_Gunner_M1`). Their selectors are `DistCompareSelector` / `DistanceSelector` with 1–20 m: read as "the inside when the eye is in it" (unverified). Each seat's eye is the first `Camera` template below its `PlayerControlObject` (not inside another seat's): the Sherman's `ShermanCamera` sits in `ShermanGunBase` at −0.304 / 0 / 0.06, so it turns with the turret and pitches with the gun.
 
 Our vehicle camera: first person by default, as the original (maintainer captures: the Sherman's sight frame with the barrel through it). The eye is the seat's `Camera` node; the cockpit inside within 3 m is drawn last over the scene (like the 1p arms), and of the vehicle itself only the seat's weapons (the barrel) — we have no back-face culling, so the outside would wall the eye in. Seats with no `Camera` look from just behind their weapon. V switches to the chase view: behind the hull; in a seat with an aimed weapon behind and above that weapon, along its horizontal direction, pitched with its elevation and tilted so the barrel's line crosses the screen centre 60 m out. Aircraft chase their hull.
-| `LodObject` | 176 | detail levels as children, chosen by a `lodSelector`; the viewer draws the first child |
 
 All physical parts carry `hasMobilePhysics`, `hasCollisionPhysics`, `hasResponsePhysics` flags. Collision shapes come from the meshes' collision blocks ([sm.md](sm.md#collision-block)); surface behaviour from `MaterialManager` ids ([terrain.md](terrain.md#material-map-materialmapraw)).
 
@@ -69,27 +69,27 @@ From the Mac client (facts only: `PhysicsEngine::getCurrentRatio` / `getCurrentT
 - Input: the Engine is a `RotationalBundle` whose roll speed, over its `setMaxSpeed`, is the throttle the engine sees. It turns at `setAcceleration`; every bf1942 land engine says 10 / 10 or 55000 / 55000, so the throttle takes 1 s to reach full (unverified: the bundle's speed rule is read, not tested).
 - Tanks steer by side: the wheels on each side chase s × (1 ± 1.5 × steer), clamped to ±1 (not modelled; see the tracked turn above).
 
-Ours (`engine_pull`, `engine_ratio`, `engine_drag` in `engine/physics.cpp`): the same ratio, gear table, shift thresholds, torque curve and 1 s throttle ramp. The state is not integrated but settled each step (integrated, it oscillated through our wheels and stuck some vehicles in a low gear): s = 2 (input − load), load = 0.065 × pull × ratio / (torque × curve(s)), pull = (s × ratio − forward speed) / 0.2 s, capped at ±14.73 m/s². The two constants 0.065 and 0.2 are ours, fitted to the starts below and to the Omaha climb (the client's correction is per tick, at a rate not read). The hull drag (quadratic) balances the full-throttle pull at the top-gear ratio, so top speeds stay at 3.5 × differential / 0.94. Amphibians use the gearbox on land with their template drag; boats and aircraft do not use it.
+Ours (`engine_pull`, `engine_ratio`, `engine_drag` in `engine/physics.cpp`): the same ratio, gear table, shift thresholds (at most one shift a step), torque curve and 1 s throttle ramp; no shift timer. The state is not integrated but settled each step (integrated, it oscillated through our wheels and stuck some vehicles in a low gear): s = 2 (input − load), clamped to −1 … 1.2, load = 0.065 × pull × ratio / (torque × curve(s)), pull = (s × ratio − forward speed) / 0.2 s, capped at ±14.73 m/s² (the client's 1.5 × 9.82); a negative load counts as none. The two constants 0.065 and 0.2 are ours, fitted to the starts below and to the Omaha climb (the client's correction is per tick, at a rate not read). The hull drag (quadratic) balances the full-throttle pull at the top-gear ratio, so top speeds stay at 3.5 × differential / 0.94. Amphibians use the gearbox on land with their template drag; boats and aircraft do not use it.
 
 ### Measured on the original
 
 Method: the 2026-11-13 Berlin recording (three conquest rounds, the player on the Soviet side) read with `bfnet.py track`: the player's control object, its horizontal speed over 0.5 s of server ticks. Ids map to templates by `CreateObject`: 531 is template 2982 placed by the heavy-tank spawner at the Soviet T34's position (T34), 532 template 2949 (T34-85), 519 template 2827 at a light-tank spawner that places a T34-85 or a Panzer IV (same engine values, 4 × 4, 5 gears). Streets are short, so top speeds come from the best few seconds on flat ground (height constant to 0.1 m); 0.5 s averages lag about 0.25 s. Ours: full throttle from a standstill on flat ground, same averaging (scratch probe on `vehicle_def`, `add_vehicle`, `drive`).
 
-| Object | Original | Ours before the calibration | Constant power (2026-12-20) | Gearbox (now) |
-|---|---|---|---|---|
-| Soldier running | 6.13 m/s: a flat plateau over thousands of samples (3 lives; 99th percentile 6.14–6.20) | 5 m/s | 6.13 | 6.13 |
-| T34 (3.5 × 3.5) top | 12.9 m/s (12.6–12.9 for 3 s, still rising 0.2 m/s a second) | 6.8 | 13.0 | 12.9 |
-| T34-85 / Panzer IV (4 × 4) top | ≥ 13.9 m/s: three runs peaked at 13.6–13.9, each still accelerating when braked | 7.7 | 14.9 | 14.7 |
-| T34, 0 → 5 / 0 → 10 m/s | 1.7 / 3.2 s (one clean start; 1.8 / 3.3 s timed from the first tick of motion) | never reached 10 | 1.25 / 4.6 s | 1.65 / 3.97 s |
-| T34-85, 0 → 5 / 0 → 10 m/s | 1.3 / 2.5 s (one clean start; others 1.2–2.0 / 4.9–6.1 s in traffic) | never reached 10 | 0.93 / 3.05 s | 1.57 / 3.40 s |
-| Sherman (4 × 4) up 12 / 15 / 20° in 20 s from a standstill | not measured; the Omaha draw (~80 m at ~16°) to the bunker took 17.2 s | — | 114 / 93 / 69 m (calibrated on the Omaha stopwatch) | 122 / 91 / 69 m |
-| T34 turning, full steer | yaw rate at most 60, 74, 45, 38, 21 °/s at 2–4, 4–6, 6–8, 8–10, 10–12 m/s; 99th percentile of sideways acceleration 5.0–5.2 m/s² at 4–10 m/s | — | 31 °/s at any speed (12.8 m/s: 6.9 m/s² sideways) | 55 °/s at 5 m/s, 32 at 9, 22 at 12.8 (5 m/s² cap) |
+| Object | Original | Ours |
+|---|---|---|
+| Soldier running | 6.13 m/s: a flat plateau over thousands of samples (3 lives; 99th percentile 6.14–6.20) | 6.13 |
+| T34 (3.5 × 3.5) top | 12.9 m/s (12.6–12.9 for 3 s, still rising 0.2 m/s a second) | 12.9 |
+| T34-85 / Panzer IV (4 × 4) top | ≥ 13.9 m/s: three runs peaked at 13.6–13.9, each still accelerating when braked | 14.7 |
+| T34, 0 → 5 / 0 → 10 m/s | 1.7 / 3.2 s (one clean start; 1.8 / 3.3 s timed from the first tick of motion) | 1.65 / 3.97 s |
+| T34-85, 0 → 5 / 0 → 10 m/s | 1.3 / 2.5 s (one clean start; others 1.2–2.0 / 4.9–6.1 s in traffic) | 1.57 / 3.40 s |
+| Sherman (4 × 4) up 12 / 15 / 20° in 20 s from a standstill | not measured; the Omaha draw (~80 m at ~16°) to the bunker took 17.2 s (ours ~18 s, timed by the maintainer before the gearbox) | 122 / 91 / 69 m |
+| T34 turning, full steer | yaw rate at most 60, 74, 45, 38, 21 °/s at 2–4, 4–6, 6–8, 8–10, 10–12 m/s; 99th percentile of sideways acceleration 5.0–5.2 m/s² at 4–10 m/s | 55 °/s at 5 m/s, 32 at 9, 22 at 12.8 (5 m/s² cap) |
 
-Where the speed comes from: [Gearbox](#gearbox-cars-tanks-partly-verified). The T34 settles at state ≈ 1 (12.9 against 13.0), so top speed ∝ the differential only; verified on two tanks; cars and half-tracks follow the same code but are unmeasured (Willys 24.6 m/s, Hanomag 16.5). Soldier speeds are the defaults of `BFSoldierTemplate::setForwardSpeed` / `setStrafeSpeed` / `setWalkSpeedFactor` (per pose); no script sets them and their values are static data the decompilation does not show, so only running is measured.
+Where the speed comes from: [Gearbox](#gearbox-cars-tanks-partly-verified). Full throttle settles at state ≈ 1 in top gear, so top speed is about the top-gear ratio (13.0 m/s for the T34) and ∝ the differential only; verified on two tanks; cars and half-tracks follow the same code but are unmeasured (Willys 24.6 m/s, Hanomag 16.5). Soldier speeds are the defaults of `BFSoldierTemplate::setForwardSpeed` / `setStrafeSpeed` / `setWalkSpeedFactor` (per pose); no script sets them and their values are static data the decompilation does not show, so only running is measured.
 
-The recorded starts climb in steps: the T34 (0.2 s averages) holds about 1.8 m/s, then jumps to 7.1–7.7 m/s, 10.0 and 12.2, about 1 s apart, each plateau at 0.9 × that gear's ratio (8.17, 11.14, 13.03 m/s), the jumps at about 8 m/s². Ours rises smoothly through the same gears. The fit cannot match both the starts and the climb: a speed-only pull strong enough for the recorded 5 → 10 m/s (about 4 m/s²) climbs 15° far faster than the Omaha stopwatch allows, and integrating the client's state law (which gives the original its jumps) was unstable on our wheels. The gearbox keeps the climb (12° 7 % faster, the original was also ~5 % faster than our stopwatch run) and halves the start error: T34 0 → 5 now matches, 0 → 10 is 0.8 s slow (was 1.4); the T34-85 is 0.3 s slow to 5 m/s (was 0.4 fast) and 0.9 s slow to 10 (was 0.55).
+The recorded starts climb in steps: the T34 (0.2 s averages) holds about 1.8 m/s, then jumps to 7.1–7.7 m/s, 10.0 and 12.2, about 1 s apart, each plateau at 0.9 × that gear's ratio (8.17, 11.14, 13.03 m/s), the jumps at about 8 m/s². Ours rises smoothly through the same gears. The fit cannot match both the starts and the climb: a speed-only pull strong enough for the recorded 5 → 10 m/s (about 4 m/s²) climbs 15° far faster than the Omaha stopwatch allows, and integrating the client's state law (which gives the original its jumps) was unstable on our wheels. The gearbox keeps the climb within 7 % of the Omaha calibration: T34 0 → 5 matches, 0 → 10 is 0.8 s slow; the T34-85 is 0.3 s slow to 5 m/s and 0.9 s slow to 10.
 
-Turning: the yaw rate of the T34's velocity over 0.5 s, from its positions at 30 ticks a second, wherever it moved faster than 2 m/s (the steer input is not in the recording, so these are the best turns seen, not a full-steer test). Ours now turns faster at low speed and slower at top speed, as measured; on-the-spot turns (64 °/s) are not measured. Cars at full steer at top speed (our probe, unmeasured in the original): the Kübelwagen and Kettenkrad stay upright; the Willys tips onto two wheels (upright 0.56, 0.82 with constant power) and recovers; the BlackMedal rolls over, as it did with constant power. Not changed (no data).
+Turning: the yaw rate of the T34's velocity over 0.5 s, from its positions at 30 ticks a second, wherever it moved faster than 2 m/s (the steer input is not in the recording, so these are the best turns seen, not a full-steer test). Ours turns faster at low speed and slower at top speed, as measured; on-the-spot turns (64 °/s) are not measured. Cars at full steer at top speed (our probe, unmeasured in the original): the Kübelwagen and Kettenkrad stay upright; the Willys tips onto two wheels and recovers; the BlackMedal rolls over. Not changed (no data).
 
 Open: crouch, prone, strafe and walk speeds are not identifiable in the recording (a second speed cluster near 4.0 m/s is unexplained; the client's action values are not decoded); bots drove the vehicles too little for their own speeds.
 
@@ -221,11 +221,7 @@ Settling sweep, all 78 levels, 1,546 parked vehicles, 5 s: none tipped; 103 only
 
 ## Open questions
 
-
-## Open questions
-
-- How `setTorque` sets the pull (load feedback, throttle curve) and the gear shifts in time; the advanced drag; the 55000 engine speed.
+- The rate of the client's engine update (our two fitted constants stand in for it), the jumps at each gear change (why 5 → 10 m/s is still slow), the per-side track drive; the advanced drag; the 55000 engine speed.
 - `c_PGFRollGrip` vs `c_PGFEngineGrip`, combined with `materialFriction`.
 - Wings: `setPitchOffset`, `setWingToRegulatorRatio`, `rememberExcessInput`, `setNoPropellerEffectAtSpeed`, `inertiaModifier`; jets and rockets; landing gear retraction.
 - Boats: big ships turn very slowly (0.2–1.4 °/s; the original is unmeasured; inertia from the full hull?); submarine diving (`FloatingBundle` with `setInputToPitch`); the unused float settings.
-- Track and wheel animation, turret and gun rotation (`RotationalBundle` on mouse input).

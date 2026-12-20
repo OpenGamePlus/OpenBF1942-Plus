@@ -1,6 +1,6 @@
 # Weapons and damage
 
-Status: **damage formula checked against the retail tables' own comments and known behaviour; projectile flight unverified.** Implementation: `engine/damage.*`, `engine/physics.cpp` (projectiles, armour), `engine/mapview.cpp` (firing, hit points, wrecks).
+Status: **damage formula checked against the retail tables' own comments and known behaviour; projectile flight unverified.** Implementation: `engine/damage.*`, `engine/physics.cpp` (projectiles, armour), `engine/game.cpp` (firing, hit points, wrecks).
 
 ## Weapons
 
@@ -121,14 +121,13 @@ Crews:
 - **Pilots:** a bot with nothing to shoot walks to an empty aircraft within 80 m that no other bot has chosen and that has no vehicle in the 60 m ahead of its nose (it gives up after 30 s) and takes the pilot's seat. It runs up the runway or deck at full throttle, holding its heading with the rudder, and pulls up from 30 m/s. Once 30 m up, a bank-to-turn autopilot of our own (up to 45° of bank, more pull the steeper the bank, wings level while low or sinking) flies to the nearest flag its team does not hold, 100 m over the highest of the ground below and the ground 3 s ahead, and circles it. Pilots see 400 m. A target within 60° of the nose and 500 m away: the pilot points the nose at it (banking up to 70°) and fires the fixed guns within 6°, pulling out under 40 m. The pilot gets out when the aircraft stays within 2 m for 12 s or is not up after 40 s, and bots leave that aircraft alone for 5 minutes. Gunner seats of aircraft are boarded like a land vehicle's. Over 78 levels in 5 minutes the pilots dropped 25 bombs. Pilots with bombs left see 800 m; on a target on the ground they fly over it level, lining up tighter, and drop a bomb when its fall (no drag) lands it within 20 m. All numbers guessed; no landing.
 - **Not done:** taxiing. Deck aircraft parked in a row behind another stay unused (Wake, Coral Sea); Wake's island SBDs face off their runway and the Kursk Stuka ground-loops on bumpy grass; both give up. Sailing ships larger than landing craft, `setAIEnterOnSpawn`.
 
-Over 78 levels in 5 minutes there were 718 boardings and 15 vehicles destroyed. Flag captures rose from 57 to 78 and bot deaths fell from 368 to 173, since bots inside vehicles are nearly immune to rifles. With ship spawns and landing craft: 982 boardings, 101 captures, 285 bot deaths. With pilots (2026-11-27, against the build before them): 1,071 boardings instead of 978, and 384 bot deaths instead of 471, since pilots leave the ground fight and never crash (vehicles take no collision damage). Levels without aircraft give identical results.
+Over 78 levels in 5 minutes there were 718 boardings and 15 vehicles destroyed. Flag captures rose from 57 to 78 and bot deaths fell from 368 to 173, since bots inside vehicles are nearly immune to rifles. With ship spawns and landing craft: 982 boardings, 101 captures, 285 bot deaths. With pilots (2026-11-27, against the build before them): 1,071 boardings instead of 978, and 384 bot deaths instead of 471, since pilots leave the ground fight and never crashed (vehicles took no collision damage then). Levels without aircraft give identical results.
 
 El Alamein, simulated with `--sim` (before the `areaValue` bleed rule): outposts change hands from about 3 minutes in, flags go back and forth, and one team runs out of tickets after about 32 minutes. All 78 levels run a 2-minute game.
 
 ## Open questions
 
-- Explosion radius (`material2` applies to the target hit only), effects (`e_*` templates), sounds.
-- Magazines and reloading; projectile drag; `fireingForce`, `recoil*`.
-- Secondary weapons and switching; held weapon drawing; soldiers spawning on vehicles (carriers); real skeleton hit boxes.
-- AI: the level `ai/` strategies, vehicle use, cities (spawns inside buildings, narrow doorways); spawning on ships; spawn points of a destroyed object.
+- Explosion falloff (`minDamage`, `distToStartLoseDamage`, `distToMinDamage`, `forceOnExplosion`); projectile drag; `fireingForce`, `recoil*`; `autoReload` and overheating.
+- Real skeleton hit boxes; turning deviation (`setTurnDev`).
+- AI: the strategic AI's left-out terms ([ai.md](ai.md)), taxiing and sailing large ships, cities (spawns inside buildings, narrow doorways); spawn points of a destroyed object.
 - Conquest: the real capture and ticket rules; `coopskill` / `coopcpu`; the server's faster bleed for a team left without spawn groups (`canTeamGetAnySpawnGroup`, read but not implemented).

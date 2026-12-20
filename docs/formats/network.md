@@ -54,7 +54,7 @@ How a server registers with the master (heartbeat) is not covered by that resear
 
 | Phase | Packets |
 |---|---|
-| Connect | one 84-byte connection request (first byte 01), one type-2 / type-4 exchange, then pings and the first data packets |
+| Connect | one 84-byte connection request (byte 0 = 1, header type 1), one type-2 / type-4 exchange, then pings and the first data packets |
 | Keep-alive | a ping every 3 s from each side (13 bytes), answered by a pong (17 bytes) |
 | Play | client about 30 data packets/s, mostly 54 bytes; server about 20/s, mostly 72 bytes, up to 587 |
 | 5 minutes in total | client 8,863 packets / 468 KB; server 5,844 / 675 KB |
@@ -91,7 +91,7 @@ Connection request (type 1, 84 bytes): byte 0 is 1 and the header's type bits ar
 - Both: a ping at once, then every 3 s, flag 1 once data has been sent; every ping answered by a pong echoing its clock (the server's pong pads 5, ours otherwise 0); round trip from the echo. Data packets numbered from 1 (**unverified**: the first sequence the original sends), wrapping at 64; other packets repeat the last data sequence in their header (**unverified**). Every packet carries the acknowledgement of the peer's data. A data payload newer than the last is delivered; repeats and late packets are dropped. **No resends at this layer:** the original's reliability lives in the stream managers above (game events carry their own acknowledgements), so a lost packet only shows as a missing acknowledgement bit.
 - Silence for 30 s ends a connection (**ours**, the original's timeout not measured). Disconnect: three copies at once (spacing not measured), reason 13 when the client quits; the side that receives one answers with three of its own, echoing the reason.
 - Byte 0 is both the connection id and the request marker (1): a packet with byte 0 = 1 is read as a request only when its header type is 1, as in the recording's request; a client given id 1 sends no type-1 packet, so it still works. That the original decides by the type too is **unverified**.
-- `obf_server` sends no game data yet: an original client that connects waits for the server's first game events (the Challenge), so it is expected to time out or show a message.
+- `obf_server` (`[--port 14567] [--password p] [--seconds n]`) accepts connections, keeps them alive and logs every connection event; it sends no game data yet, so an original client that connects waits for the server's first game event (the Challenge) and is expected to time out or show a message. `obf_server --connect <ip>:<port>` is our test client: it connects and sends an empty payload (stream-manager mask 0) every second.
 
 Every data packet in the recording had the next sequence number (no loss on one machine); 89 of 14,163 acknowledgements lagged the latest packet sent, the ones in flight. Pings and pongs do not advance the sequence.
 
