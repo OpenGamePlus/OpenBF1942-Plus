@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Full documentation review
+
+- Four parallel reviews against the code: the AI layer and architecture (SYSTEM_SUMMARY tree, contracts, commands; boundaries matched to the real includes; roadmap and debt brought up to date from the `shortcut:` comments), the format docs (meme.md reordered, hud.md `.dif` decoded, coverage.md), vehicles / weapons / network / guides (one gearbox model description, current "ours" values), and the six READMEs, README.txt and the bug template (menu, obf_server, controls).
+- Code-side findings fixed: right-mouse zoom without a profile, usage lines, `bfnet.py -h` and its connection-request check, stale comments; ADR 0003 amended (DXT1/3/5 to RGBA). Open: sm.md's two mesh counts (2,527 status, 2,458 footer) come from different counting; a recount gives 2,361 unique paths over the three mods, method of the old counts unknown.
+
 ## 2026-12-20 — Release v0.2.0: the menu as the way in
 
 - `play.bat` with no arguments opens the original main menu (`--menu`); README.txt, the release notes and the six READMEs' prototype notes say what works (menu to a skirmish, calibrated tanks and soldiers) and what does not (campaign, multiplayer, options, return to the menu, cars). Checked on Windows: play.bat opens the menu.
