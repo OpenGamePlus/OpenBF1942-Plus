@@ -12,7 +12,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 ## 2026-12-20 — Run over
 
-- Maintainer noticed tanks did not crush soldiers. The damage table has no vehicle-vs-soldier pairs (the original uses its collision rule, thresholds unread), so ours: inside the hull box, ahead of the relative motion, (relative speed − 3) × 15 once a second, crew's team credited. Relative speed keeps landing-craft riders safe (first try killed them).
+- Maintainer noticed tanks did not crush soldiers. The damage table has no vehicle-vs-soldier pairs (the original uses its collision rule, thresholds unread), so ours: inside the hull box, ahead of the relative motion, (relative speed − 3) × 15 once a second, crew's team credited. Relative speed keeps landing-craft riders safe (first try killed them). Exits get 2 s of grace: the maintainer's own rolling Sherman killed him as he jumped out (play.log showed it).
 
 ## 2026-12-20 — Tank power measured
 

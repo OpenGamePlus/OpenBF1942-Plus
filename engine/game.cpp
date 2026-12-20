@@ -806,6 +806,7 @@ void Game::get_in_out() {
         if (empty) v.team = 0;
         phys.place_character(player, e[0], e[1] + 0.5f, e[2]);
         phys.set_character_active(player, true);
+        run_over_at_[player] = now + 1;  // 2 s before a vehicle can run him over: the one he left may still be rolling
         std::printf("out of %s at %.1f %.1f %.1f\n", v.name.c_str(), e[0], e[1], e[2]);
         cur = -1;
         return;
@@ -1610,6 +1611,7 @@ void Game::leave(Bot& b) {
     for (int i = 0; i < 3; ++i) e[i] = m.m[i] * st.exit[0] + m.m[4 + i] * st.exit[1] + m.m[8 + i] * st.exit[2] + m.m[12 + i];
     phys.place_character(b.ch, e[0], e[1] + 0.5f, e[2]);
     phys.set_character_active(b.ch, true);
+    run_over_at_[b.ch] = now + 1;  // as the player's exit: not run over by the vehicle it just left
     bool empty = true;
     for (const Seat& s : v.seats) empty = empty && s.who == -2;
     if (empty) v.team = 0;

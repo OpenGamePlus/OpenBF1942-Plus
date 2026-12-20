@@ -337,7 +337,7 @@ private:
     std::vector<std::pair<size_t, size_t>> ctf_items_;  // per CTF flag: first scene item, count
     std::map<std::string, int> tracer_rounds_;  // rounds fired, per weapon with a tracer template
     std::set<int> tracers_;                     // projectile ids drawn as tracers
-    std::map<int, float> run_over_at_;          // character id -> last time a vehicle hit it
+    std::map<int, float> run_over_at_;          // character id -> last time a vehicle hit it (exits: 1 s ahead)
     struct FlagItem { size_t item, flag; Mat4 world; };
     std::vector<FlagItem> flag_items_;  // conquest flags' team variants (DrawItem::team): shown while that team owns it
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
