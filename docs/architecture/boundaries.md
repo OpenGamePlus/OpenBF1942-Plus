@@ -31,7 +31,8 @@
 | `engine/render.*` (library `obf_render`) | OpenGL renderer: terrain, meshes, skinning, sky, tracers, effect sprites, HUD and menu quads (a level-less renderer for the menus) | `game` (views), `hud`, `scene`, `sm`, `tm`, `anim`, `dds`, epoxy |
 | `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `conscript` |
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
-| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end | `game`, `render`, `sound`, `controls`, `menu`, SDL2 |
+| `engine/profile.*` | player profiles in the install's `Settings` (read, created, used, deleted through temporary files) and the menu's `Profile/…` calls | `controls` (`con_arg`), `meme`, `menu` (types), `std::filesystem` |
+| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end | `game`, `render`, `sound`, `controls`, `menu`, `profile`, SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL | `game` |
 | `engine/server.cpp` | executable `obf_server`: transport-level server and test client, headless | `netconn` |
 | `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding` |

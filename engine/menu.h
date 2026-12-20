@@ -53,7 +53,14 @@ struct MenuInput {
         std::vector<std::string> rows;
         int selected = -1, first = 0, visible = 0;
     };
-    std::map<std::string, List> lists;
+    std::map<std::string, List> lists;  // rows: a tab starts the second column
+    // Typing, set by the caller each frame: the text typed (Latin-1) and the edit keys pressed as ButtonEvent button
+    // indices (Cancel 2 for Esc, Leftwards 5, Rightwards 7, Home 9, End 10, Delete 14, Backspace 15, Enter 18).
+    std::string typed;
+    std::vector<int> keys;
+    // Kept by menu_layout: the edit box (BfEditNode) a click focused, while it is drawn, and its caret (bytes in).
+    const MemeObject* focus = nullptr;
+    size_t caret = 0;
 };
 
 struct MenuFrame {

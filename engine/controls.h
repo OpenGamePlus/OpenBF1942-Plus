@@ -9,6 +9,10 @@
 
 namespace obf {
 
+// The argument of the first line starting with cmd (case ignored), to the end of the line, quotes and blanks trimmed;
+// "" when no line has it. ("game.setProfile \"Mine\"" -> Mine)
+std::string con_arg(const std::string& body, const std::string& cmd);
+
 class Controls {
 public:
     // One binding: a key or mouse button name, lower case without its ID prefix ("w", "arrowup", "button_0"); axes

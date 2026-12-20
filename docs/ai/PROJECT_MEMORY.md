@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Menu profiles and typing in edit boxes (C4)
+
+- Profiles read from `Mods/<mod>/Settings/` (profiles.md): the current profile, the list, the player name; USE / NEW / DELETE bound. Writes go to the install through a temp file and rename; DELETE only removes a listed folder under `Profiles/` (never Custom, Default or the current one, no links). The profile panel opening first is the original's behaviour (Mac client: `ShowMainProfile` starts at 1, only USE clears it); USE now closes it. `--profiles <dir>` points at a copy.
+- `BfEditNode` typing (SDL text input, Latin-1, `max_characters`, caret blinking 0.4 s, Enter / Esc end editing). Maintainer checked on Windows: menu sounds play. Open: the list's first row drawn over its header, numeric edit boxes, the other profile options.
+
 ## 2026-12-20 — A gearbox for cars and tanks; tank turning capped as recorded (phase D)
 
 - From the Mac client: wheels chase engine state × differential × 3.5 / gear (3.5, 2.2, 1.5, 1.1, 0.94), gears shift up and down, the wheels' pull loads the engine against torque × a curve (0.7 / 1.0 / 0.7). Ours (`engine_ratio`, `engine_pull`, `engine_drag`) solves the engine state each step; two fitted constants; replaces constant power, `low_gear` and the 1.64 × tank factor. T34 0→5 / 0→10: 1.65 / 3.97 s (original 1.7 / 3.2; was 1.25 / 4.6); top speeds kept; Sherman climb within 7 %.

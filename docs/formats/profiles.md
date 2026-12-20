@@ -1,0 +1,58 @@
+# Player profiles (Settings)
+
+Status: **the files: read from a retail install (bf1942); the menu's handling: read from the Mac client decompilation** (`dice::bf::menu::Profile::initProfile`, `useProfile`, `saveProfile`, `deleteProfile`, `newProfile`, `selectProfile`, `getPlayerName`, `getValidSaveProfileName`, `getValidLoadProfileName`, `registerMenuData`, the `Profile` constructor; read for facts, not copied). What is marked unverified was not checked against the Windows game. Example values below are made up.
+
+Profiles live outside the archives, in the install: `<BF1942_DIR>/Mods/<mod>/Settings/`. In retail only bf1942's `Settings` holds them; the xpack mods' hold only `Profiles/*/Controls` (which `Settings` a mod uses is **unverified**; the engine takes the mod's when it has `Profile.con`, else bf1942's).
+
+## Files
+
+All are console scripts ([conscript.md](conscript.md)) in plain text with `\n` line ends.
+
+| File | Contents |
+|---|---|
+| `Profile.con` | the current profile: `rem ** Ann_Example **`, then `game.setProfile "Ann_Example"` (no line end after it) |
+| `Controls.con` | the `rem` line, then `run Profiles/<p>/Controls/Common.con`, `…/Infantry.con`, `…/Land.con`, `…/Air.con` |
+| `Sound.con`, `Video.con`, `GeneralOptions.con` | the `rem` line, then `run Profiles/<p>/<the same file name>` |
+| `Profiles/<p>/` | one folder per profile: `GeneralOptions.con` (player name and options, headed `rem *** Generated ***`), `Sound.con`, `Video.con`, `VideoCustom.con`, `SinglePlayerSettings.con`, `Controls/` (the four control scripts), and the server browser's files (`Filter.con`, `ServerList.dat`, `ServerListFavorites.dat`) |
+| `Profiles/Default/` | the template; never listed in the menu. Its `GeneralOptions.con` has an empty `PlayerName=` line |
+| `Profiles/Custom/` | the profile the game ships with; shown under the lexicon's text for `Custom` (the engine shows `Custom`); cannot be deleted |
+| `Default/` | default copies of the files above (its `Profile.con` names `Custom`); probably restored by `Setup::checkDefaultProfile` (**unverified**) |
+
+The player name is the `game.setPlayerName "<name>"` line of the profile's `GeneralOptions.con` (or a `PlayerName=<name>` line, as in `Default`). A folder name has `_` where the menu shows a space (`Ann_Example` is shown `Ann Example`).
+
+## The menu's profile panel
+
+`menu/MainMenu` is the profile panel, culled by `Profile/ShowMainProfile` ([meme.md](meme.md)); `menu/ConfirmationMenu` holds a second panel (`Profile/ShowProfile`), the delete confirmation (`Profile/ShowDeleteProfile`, set by DELETE) and the name error (`Profile/ShowProfileError`). The game registers:
+
+| Data | Meaning |
+|---|---|
+| `Profile/ProfileName` | the profile name edit box (16 characters) |
+| `Options/General/PlayerName` | the player name edit box (23 characters) |
+| `Profile/ProfileList` | the list: two columns, player name and profile name (`addColumn` 250 and 400; the engine starts the second column 250 units in, **unverified** as an offset) |
+| `Profile/ShowMainProfile` | 1 from the start (the `Profile` constructor), 0 once a profile is used |
+| `Profile/ShowProfile`, `Profile/ShowProfileError` | the second panel; the error dialog |
+
+| Function | What it does |
+|---|---|
+| `Profile/InitProfile` | fills the list from the folders under `Profiles/` but `Default`, selects the current profile's row and puts its names in the edit boxes. The game also runs it at the start (`MenuManager::initProfile` → `loadProfile`, which reads `Profile.con` and quits with "Failed to load profile" without it) |
+| `Profile/SelectProfile` | a click on a row: its names go to the edit boxes; the original also makes it the current profile at once (writes as below) |
+| `Profile/NewProfile` | empties both edit boxes |
+| `Profile/UseProfile` | a name that is empty or has any of `/ \ . * ? " : < > \| ' ; !` sets `ShowProfileError`. Else the folder (spaces as `_`; `Custom` and `Default` matched with case ignored) is created, when missing, as a copy of the current profile's folder; the player name is saved in it; `Profile.con`, `Controls.con`, `Sound.con`, `Video.con` and `GeneralOptions.con` are rewritten to point at it; `ShowMainProfile` and `ShowProfile` go to 0 and the list is filled again. The original then also saves the sound and video options and reloads the campaign list |
+| `Profile/DeleteProfile` | deletes the selected row's folder; `Custom` is refused with the `ERROR_DELETE_CUSTOM_PROFILE` dialog |
+| `Profile/ScrollUpProfileList`, `ScrollDownProfileList` | scroll the list |
+
+## The start screen
+
+The original opens on the profile panel whether a profile exists or not: the `Profile` constructor sets `ShowMainProfile` to 1 and only `UseProfile` sets it to 0 (**verified** in the decompiled code, not on the Windows game). The panel goes when USE is clicked.
+
+`PostShowEvent` (called with the navigation's `PostShow`): when `IsMainMenu` is false it starts a 2 s timer, which `BfMenu::updateMainMenu` counts down by the frame time to below 1 and then sets `IsMainMenu`.
+
+## In the engine
+
+`engine/profile.*`: `Profiles::load`, `use`, `remove` and `profile_call` (the functions above). `obf_mapview <BF1942_DIR> <mod> --menu` reads the profiles at the start and writes to the install as the original does; `--profiles <Settings dir>` points it at another folder (a copy, for tests). How the writes are kept safe:
+
+- every file is written to `<file>.obf-tmp` and renamed over the old one, so a failed write leaves the old file whole;
+- a new profile is only created under `Profiles/`, from a name without path characters;
+- a delete takes only a folder from the list, never `Custom`, `Default` or the current profile (the last two are ours), not through a link, and only when its real parent is `Profiles/`.
+
+Differences: selecting a row only fills the edit boxes (USE makes it current); the player name loses `"` and control characters (the original's `GeneralOptions::makeValidPlayerName` is unread); the profile's other options are not rewritten; `Custom` is not looked up in the lexicon.

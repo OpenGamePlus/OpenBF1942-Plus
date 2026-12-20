@@ -87,7 +87,8 @@ struct Painter {
     MenuFrame out;
     std::vector<MemeObject*> due;  // actions to run after the walk
     int visits = 0;
-    float dt = 0;  // seconds since the last frame
+    float dt = 0;             // seconds since the last frame
+    bool focus_seen = false;  // the focused edit box was drawn
 
     struct State {
         float x = 0, y = 0, w = kMenuW, h = kMenuH;  // the rectangle of the enclosing transform, menu units
@@ -101,14 +102,24 @@ struct Painter {
         out.quads.push_back(q);
     }
 
-    // str in a .dif font at the top of the rectangle; align: the style's class (left for others)
-    void label(const std::string& str, std::string font, const std::string& align, const State& s) {
-        for (char& c : font) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        auto it = in.fonts.find(font);
-        if (str.empty() || it == in.fonts.end()) return;
-        const DifFont& f = it->second;
+    const DifFont* font(std::string name) const {
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        auto it = in.fonts.find(name);
+        return it == in.fonts.end() ? nullptr : &it->second;
+    }
+
+    static float width(const std::string& str, const DifFont& f) {
         float w = 0;
         for (unsigned char c : str) w += static_cast<float>(f.glyphs[c].left + f.glyphs[c].width + f.glyphs[c].right);
+        return w;
+    }
+
+    // str in a .dif font at the top of the rectangle; align: the style's class (left for others)
+    void label(const std::string& str, const std::string& name, const std::string& align, const State& s) {
+        const DifFont* fp = font(name);
+        if (str.empty() || !fp) return;
+        const DifFont& f = *fp;
+        const float w = width(str, f);
         float x = s.x;
         if (align == "CenterAlignedStyle" || align == "BfCenterStyle") x += (s.w - w) / 2;
         else if (align == "RightAlignedStyle") x += s.w - w;
@@ -172,7 +183,13 @@ struct Painter {
             }
             State t = r;
             t.x += pad;
-            label(l.rows[static_cast<size_t>(l.first + i)], n->str("font"), "", t);
+            const std::string& row = l.rows[static_cast<size_t>(l.first + i)];
+            size_t tab = row.find('\t');
+            label(row.substr(0, tab), n->str("font"), "", t);
+            if (tab != std::string::npos) {  // the second column 250 units in: the profile list's (Mac client
+                t.x += 250;                   // Profile::registerMenuData, addColumn(250); unverified as an offset)
+                label(row.substr(tab + 1), n->str("font"), "", t);
+            }
         }
     }
 
@@ -210,8 +227,8 @@ struct Painter {
                 picture(text(n->obj("background_picture"), in), s);
             } else if (c == "TextNode" || c == "BfTextNode") {
                 if (const MemeObject* style = n->obj("style")) label(text(n->obj("string"), in), style->str("font_handle"), style->cls, s);
-            } else if (c == "BfEditNode" || c == "BfEditNodeInt") {  // the field's text (typing in it is not handled)
-                label(text(n->obj("string"), in), n->str("font"), "", s);
+            } else if (c == "BfEditNode" || c == "BfEditNodeInt") {
+                edit_box(n, s);
             } else if (c == "BfButtonNode" || c == "BfNavigationButtonNode") {
                 bool over = hover(s, static_cast<float>(n->num("width")), static_cast<float>(n->num("height")));
                 std::string pic = n->str("picture");
@@ -238,6 +255,48 @@ struct Painter {
             } else if (c == "BfNewListBoxNode") {
                 list_box(n, s);
             }  // other nodes (event actions, edit boxes, sliders, ...) draw nothing here and go on
+        }
+    }
+
+    // An edit box shows its string. A click in the enclosing rectangle focuses a BfEditNode, one outside ends it; while
+    // focused it takes the typed text (up to max_characters, 0: no limit) and the edit keys at its caret, Enter runs
+    // select_action and ends, Esc ends, and a caret blinks (0.4 s on, 0.4 off). Mac client BfEditNode::onButtonPress,
+    // onUnicodePress, onUpdate. shortcut: the caret goes to the end on a click, not under the pointer; BfEditNodeInt
+    // (numbers) is not typed in.
+    void edit_box(const MemeObject* n, const State& s) {
+        MemeObject* data = n->obj("string");
+        if (n->cls == "BfEditNode" && is_string(data)) {
+            std::string& v = data->fields["value"].str;
+            if (in.click && hover(s, s.w, s.h)) {
+                if (in.focus != n) in.focus = n, in.caret = v.size();
+            } else if (in.click && in.focus == n) in.focus = nullptr;
+            if (in.focus == n) {
+                focus_seen = true;
+                in.caret = std::min(in.caret, v.size());
+                const double max = n->num("max_characters");
+                for (unsigned char ch : in.typed)
+                    if (ch >= ' ' && ch != 127 && (max <= 0 || static_cast<double>(v.size()) < max)) v.insert(in.caret++, 1, static_cast<char>(ch));
+                for (int k : in.keys) {
+                    if (k == 15 && in.caret > 0) v.erase(--in.caret, 1);
+                    else if (k == 14 && in.caret < v.size()) v.erase(in.caret, 1);
+                    else if (k == 5 && in.caret > 0) --in.caret;
+                    else if (k == 7 && in.caret < v.size()) ++in.caret;
+                    else if (k == 9) in.caret = 0;
+                    else if (k == 10) in.caret = v.size();
+                    else if (k == 18 || k == 2) {
+                        if (k == 18 && n->obj("select_action")) due.push_back(n->obj("select_action"));
+                        in.focus = nullptr;
+                        break;
+                    }
+                }
+            }
+        }
+        label(text(data, in), n->str("font"), "", s);
+        const DifFont* f = font(n->str("font"));
+        if (in.focus == n && f && std::fmod(in.now, 0.8f) < 0.4f) {
+            State c = s;
+            c.x += width(data->str("value").substr(0, in.caret), *f), c.w = 1, c.h = static_cast<float>(f->line > 0 ? f->line : f->ascent);
+            picture("", c);
         }
     }
 
@@ -398,6 +457,7 @@ MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
     in.prev_now = in.now;
     Painter p{in, static_cast<float>(w) / kMenuW, static_cast<float>(h) / kMenuH, {}, {}, 0, dt};
     p.paint(root, {});
+    if (!p.focus_seen) in.focus = nullptr;  // hidden or gone: typing ends
     for (MemeObject* a : p.due) run(a, p.out.calls);
     return std::move(p.out);
 }

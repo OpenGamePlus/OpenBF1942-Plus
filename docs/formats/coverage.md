@@ -26,3 +26,4 @@ Every file type in the retail archives (bf1942 + XPack1 + XPack2) and how far it
 | `ai/*.con` (strategic AI) | 4 per AI level | — | areas, strategies, conditions read; first SAI | [ai.md](ai.md) |
 | no extension | 94 | 1 MB | container and all class layouts in the files decoded (63,730 objects) | menus: `MemeFile 2.0` (DICE serialisation, `dice::meme::*` classes), [meme.md](meme.md) |
 | `.bik` | movies | — | not planned | Bink video, outside the archives |
+| `Settings/` scripts (install) | — | — | profiles read and written | player profiles outside the archives, [profiles.md](profiles.md) |

@@ -30,6 +30,7 @@
 #include "meme.h"
 #include "nav.h"
 #include "physics.h"
+#include "profile.h"
 #include "scene.h"
 #include "sm.h"
 #include "rfa.h"
@@ -1859,6 +1860,112 @@ int main() {
         li.mouse_x = 10, li.mouse_y = 10;
         f = menu_layout(frame, li, 800, 600);
         assert(l.first == 2 && l.selected == 1 && f.calls == std::vector<std::string>{"L/Start"});
+
+        // an edit box (TransformNode(10, 10, 100, 20) [BfEditNode on 'E/Name', at most 5 characters]): typing reaches it
+        // only after a click in it; Left, Backspace and Enter (which runs select_action and ends the typing), Esc ends
+        // it, a click outside too
+        MemeObject* name = obj("StringData", "E/Name", {});
+        name->fields["value"].str = "ab";
+        MemeObject* edit = obj("BfEditNode", "", {{"max_characters", 5}});
+        edit->fields["string"].obj = name;
+        edit->fields["select_action"].obj = call("E/Done");
+        MemeObject* field = obj("TransformNode", "", {{"x", 10}, {"y", 10}, {"width", 100}, {"height", 20}});
+        field->fields["transformed_node"].obj = edit;
+        MenuInput ei;
+        ei.typed = "xy";
+        menu_layout(field, ei, 800, 600);
+        assert(name->str("value") == "ab" && !ei.focus);
+        ei.typed.clear(), ei.mouse_x = 20, ei.mouse_y = 15, ei.click = true;
+        menu_layout(field, ei, 800, 600);
+        assert(ei.focus == edit && ei.caret == 2);
+        ei.click = false, ei.typed = "cdefg";
+        menu_layout(field, ei, 800, 600);
+        assert(name->str("value") == "abcde" && ei.caret == 5);  // max_characters
+        ei.typed.clear(), ei.keys = {5, 15};
+        menu_layout(field, ei, 800, 600);
+        assert(name->str("value") == "abce" && ei.caret == 3);
+        ei.keys = {18};
+        f = menu_layout(field, ei, 800, 600);
+        assert(f.calls == std::vector<std::string>{"E/Done"} && !ei.focus);
+        ei.keys = {15};  // no longer focused
+        menu_layout(field, ei, 800, 600);
+        assert(name->str("value") == "abce");
+        ei.keys.clear(), ei.click = true;
+        menu_layout(field, ei, 800, 600);
+        ei.click = false, ei.keys = {2};
+        f = menu_layout(field, ei, 800, 600);
+        assert(!ei.focus && f.calls.empty());
+        ei.keys.clear(), ei.click = true;
+        menu_layout(field, ei, 800, 600);
+        ei.mouse_x = 500;
+        menu_layout(field, ei, 800, 600);
+        assert(!ei.focus);
+    }
+    {  // profiles (profiles.md): Settings/Profile.con names the current one; the menu's Profile/... calls list, use,
+       // create and delete them; the profile panel (Profile/ShowMainProfile) is shown until one is used
+        namespace fs = std::filesystem;
+        const fs::path st = fs::temp_directory_path() / "obf_profiles_test" / "Settings", pr = st / "Profiles";
+        fs::remove_all(st.parent_path());
+        fs::create_directories(pr / "Default" / "Controls");
+        fs::create_directories(pr / "Some_Body" / "Controls");
+        fs::create_directories(pr / "Custom");
+        std::ofstream(st / "Profile.con") << "rem ** Some_Body **\ngame.setProfile \"Some_Body\"";
+        std::ofstream(pr / "Default" / "GeneralOptions.con") << "PlayerName=\ngame.setConnection 2\n";
+        std::ofstream(pr / "Some_Body" / "GeneralOptions.con") << "rem *** Generated ***\r\n\r\ngame.setPlayerName \"Ann Example\"\r\ngame.setConnection 4\r\n";
+        std::ofstream(pr / "Some_Body" / "Controls" / "Air.con") << "rem air\n";
+        std::ofstream(pr / "Custom" / "GeneralOptions.con") << "game.setPlayerNameColor 1\ngame.setPlayerName Bob\n";
+        assert(con_arg("  GAME.setprofile  \"X Y\"\r\n", "game.setProfile") == "X Y" && con_arg("game.setProfileZ 1", "game.setProfile").empty());
+
+        // the menu's data: Profile/ProfileName, Options/General/PlayerName, Profile/ShowMainProfile, ShowProfileError
+        // table: 1 DataListData, 2 StringData, 3 BoolData, 4 IntData, 5-8 their names
+        const std::string head = meme_str("MemeFile 2.0") + meme_str("dice::meme::DataListData") + meme_str("dice::meme::StringData") +
+                                 meme_str("dice::meme::BoolData") + meme_str("dice::meme::IntData") + meme_str("Profile/ProfileName") +
+                                 meme_str("Options/General/PlayerName") + meme_str("Profile/ShowMainProfile") + meme_str("Profile/ShowProfileError") + meme_str("");
+        const std::string data = head + std::string{char(0x01), 0} + meme_rec(5, 2, meme_u32(4) + "ABCD") + meme_rec(6, 2, meme_u32(1) + "P") +
+                                 meme_rec(7, 3, "\x01") + meme_rec(8, 4, meme_u32(0)) + meme_rec(0, 0, "");
+        Meme m([data](const std::string&) { return meme_bytes(data); });
+        m.file("Data");
+        auto str = [&](const char* v) { return m.named(v)->str("value"); };
+        Profiles p;
+        p.settings = st;
+        MenuInput::List list;
+        assert(profile_call("Profile/InitProfile", p, m, list) && !profile_call("Profile/Other", p, m, list));
+        assert(p.current == "Some_Body" && p.list.size() == 2 && p.list[0].folder == "Custom" && p.list[0].player == "Bob");  // Default not listed
+        assert(list.rows == (std::vector<std::string>{"Bob\tCustom", "Ann Example\tSome Body"}) && list.selected == 1);
+        assert(str("Profile/ProfileName") == "Some Body" && str("Options/General/PlayerName") == "Ann Example");
+        assert(m.named("Profile/ShowMainProfile")->num("value") == 1);  // the start: the profile panel
+        list.selected = 0;
+        profile_call("Profile/SelectProfile", p, m, list);
+        assert(str("Profile/ProfileName") == "Custom" && str("Options/General/PlayerName") == "Bob");
+
+        // a new profile: invalid names refused; a valid one copies the current profile and points Settings at it
+        profile_call("Profile/NewProfile", p, m, list);
+        assert(str("Profile/ProfileName").empty() && str("Options/General/PlayerName").empty());
+        m.named("Profile/ProfileName")->fields["value"].str = "../x";
+        profile_call("Profile/UseProfile", p, m, list);
+        assert(m.named("Profile/ShowProfileError")->num("value") == 1 && m.named("Profile/ShowMainProfile")->num("value") == 1);
+        assert(!fs::exists(st.parent_path() / "x") && p.current == "Some_Body");
+        m.named("Profile/ProfileName")->fields["value"].str = "New One";
+        m.named("Options/General/PlayerName")->fields["value"].str = "Carl \"Q\"";
+        profile_call("Profile/UseProfile", p, m, list);
+        assert(m.named("Profile/ShowMainProfile")->num("value") == 0 && p.current == "New_One" && list.rows.size() == 3 && list.selected == 1);
+        auto slurp = [&](const fs::path& f) {
+            std::ifstream in(f, std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        };
+        assert(slurp(pr / "New_One" / "Controls" / "Air.con") == "rem air\n");  // copied from Some_Body
+        assert(slurp(pr / "New_One" / "GeneralOptions.con") == "rem *** Generated ***\n\ngame.setPlayerName \"Carl Q\"\ngame.setConnection 4\n");
+        assert(slurp(st / "Profile.con") == "rem ** New_One **\ngame.setProfile \"New_One\"");
+        assert(slurp(st / "Sound.con") == "rem ** New_One **\nrun Profiles/New_One/Sound.con\n" && !fs::exists(st / "Sound.con.obf-tmp"));
+
+        // delete: Custom, Default and the current profile are kept; another listed one goes
+        list.selected = 0;  // Custom
+        profile_call("Profile/DeleteProfile", p, m, list);
+        assert(fs::exists(pr / "Custom") && !p.remove("Default") && !p.remove("New_One") && !p.remove("../Settings"));
+        list.selected = 2;  // Some Body
+        profile_call("Profile/DeleteProfile", p, m, list);
+        assert(!fs::exists(pr / "Some_Body") && fs::exists(pr / "New_One") && p.list.size() == 2 && list.rows.size() == 2);
+        fs::remove_all(st.parent_path());
     }
     std::puts("engine tests ok");
     return 0;

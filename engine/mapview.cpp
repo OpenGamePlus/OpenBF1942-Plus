@@ -25,6 +25,7 @@
 #include "game.h"
 #include "mat.h"
 #include "menu.h"
+#include "profile.h"
 #include "render.h"
 #include "scene.h"
 #include "sound.h"
@@ -110,12 +111,16 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
     std::vector<std::array<float, 2>> clicks;  // --click x y (repeatable): with --shot, clicks there (menu units) at 4 s, 5 s, ...
     std::vector<std::array<std::string, 2>> paths;  // --path layer screen (repeatable): show a screen at the start
     float advance = -1;  // --menu-time s: with --shot, the shot s seconds after the last click, else after 4 s (default: 1 with clicks, else 0)
+    std::map<int, std::string> typing;  // --type text: with --shot, typed one frame after the click before it
+    Profiles profiles;   // --profiles dir: the Settings folder of the profiles, else the mod's (bf1942's without Profile.con)
     bool gles = false;
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!std::strcmp(argv[i], "--path") && i + 2 < argc) paths.push_back({argv[i + 1], argv[i + 2]}), i += 2;
         else if (!std::strcmp(argv[i], "--click") && i + 2 < argc) clicks.push_back({std::stof(argv[i + 1]), std::stof(argv[i + 2])}), i += 2;
         else if (!std::strcmp(argv[i], "--menu-time") && i + 1 < argc) advance = std::stof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--type") && i + 1 < argc) typing[40 + 10 * (static_cast<int>(clicks.size()) - 1) + 1] = argv[++i];
+        else if (!std::strcmp(argv[i], "--profiles") && i + 1 < argc) profiles.settings = argv[++i];
         else if (!std::strcmp(argv[i], "--gles")) {
 #ifdef _WIN32
             throw std::runtime_error("--gles is not available on Windows (libepoxy needs ANGLE's libGLESv2.dll there)");
@@ -147,6 +152,16 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
     in.words = &words;
     MenuInput::List& levels = in.lists["Skirmish/SkirmishLevelsList"];
     skirmish_levels(vfs, sk, levels);
+    // the profiles, read at the start as the original's MenuManager::initProfile does; unverified: which mod's
+    // Settings a mod without Profile.con uses (bf1942's here)
+    if (profiles.settings.empty()) {
+        profiles.settings = std::filesystem::path(argv[1]) / "Mods" / argv[2] / "Settings";
+        if (!std::filesystem::exists(profiles.settings / "Profile.con")) profiles.settings = std::filesystem::path(argv[1]) / "Mods" / "bf1942" / "Settings";
+    }
+    MenuInput::List& profile_list = in.lists["Profile/ProfileList"];
+    profile_call("Profile/InitProfile", profiles, meme, profile_list);
+    std::printf("menu: %zu profiles in %s, current '%s'\n", profiles.list.size(), profiles.settings.string().c_str(), profiles.current.c_str());
+    float post_show = 0;  // BfMenu::postShowEvent: IsMainMenu set when it runs out
     for (const std::string& p : vfs.paths("font/"))  // the menus' .dif fonts (the English ones, at the top)
         if (p.size() > 4 && p.compare(p.size() - 4, 4, ".dif") == 0 && p.find('/', 5) == std::string::npos)
             if (std::string tga = p.substr(0, p.size() - 4); vfs.has(tga + ".tga")) {
@@ -201,26 +216,50 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
     };
     // --shot: the menu at 10 frames a second, 4 s in (once the opening has run) plus --menu-time
     if (advance < 0) advance = clicks.empty() ? 0.0f : 1.0f;
+    // keys of an edit box, as the menus' button indices (menu.h)
+    const std::map<SDL_Keycode, int> edit_keys = {{SDLK_ESCAPE, 2}, {SDLK_LEFT, 5}, {SDLK_RIGHT, 7}, {SDLK_HOME, 9}, {SDLK_END, 10},
+                                                  {SDLK_DELETE, 14}, {SDLK_BACKSPACE, 15}, {SDLK_RETURN, 18}, {SDLK_KP_ENTER, 18}};
     for (int frame = 0, running = 1; running; ++frame) {
         SDL_Event ev;
-        in.click = false;
+        in.click = false, in.typed.clear(), in.keys.clear();
+        const float before = in.now;
         in.now = shot.empty() ? static_cast<float>(SDL_GetTicks()) / 1000.0f : static_cast<float>(frame) / 10;
+        if (post_show > 0) {  // counted down by the frame time from 2 to below 1, then IsMainMenu (Mac client updateMainMenu)
+            if (post_show >= 1) post_show -= in.now - before;
+            else if (MemeObject* v = meme.named("IsMainMenu")) post_show = 0, v->fields["value"].num = 1;
+        }
+        if (in.focus && !SDL_IsTextInputActive()) SDL_StartTextInput();
+        else if (!in.focus && SDL_IsTextInputActive()) SDL_StopTextInput();
         int ww = 1, wh = 1;
         SDL_GetWindowSize(win, &ww, &wh);
         while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT || (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE)) running = 0;
+            if (ev.type == SDL_QUIT) running = 0;
+            if (ev.type == SDL_KEYDOWN && in.focus) {  // an edit box has the keys; Esc ends the typing, not the menu
+                if (auto k = edit_keys.find(ev.key.keysym.sym); k != edit_keys.end()) in.keys.push_back(k->second);
+            } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = 0;
+            if (ev.type == SDL_TEXTINPUT)  // UTF-8 to the fonts' Latin-1; other characters dropped
+                for (const char* t = ev.text.text; *t; ++t) {
+                    unsigned char a = static_cast<unsigned char>(t[0]), b = static_cast<unsigned char>(t[1]);
+                    if (a < 0x80) in.typed += static_cast<char>(a);
+                    else if ((a == 0xC2 || a == 0xC3) && (b & 0xC0) == 0x80) in.typed += static_cast<char>(((a & 3) << 6) | (b & 0x3F)), ++t;
+                }
             if (ev.type == SDL_MOUSEMOTION)
                 in.mouse_x = static_cast<float>(ev.motion.x) * kMenuW / static_cast<float>(ww), in.mouse_y = static_cast<float>(ev.motion.y) * kMenuH / static_cast<float>(wh);
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) in.click = true;
         }
         if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
             in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = true;
+        if (!shot.empty() && typing.count(frame)) in.typed = typing[frame];
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
         MenuFrame f = menu_layout(root, in, W, H);
         for (auto& c : f.calls)
             if (c == "Exit/Exit") running = 0;
             else if (skirmish_call(c, sk, levels, meme)) running = running && sk.start.empty();
+            else if (profile_call(c, profiles, meme, profile_list)) {
+            } else if (c == "PostShowEvent") {
+                if (const MemeObject* v = meme.named("IsMainMenu"); post_show == 0 && v && v->num("value") == 0) post_show = 2;
+            }
             else if (int sp = menu_sound_patch(c); sp >= 0) play_sound(c, sp);
             else std::printf("menu: %s (not implemented)\n", c.c_str());
         renderer.hud(f.quads, W, H, "");
@@ -251,7 +290,7 @@ int run(int argc, char** argv) {
     }
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--shot out.ppm [--click x y]... [--menu-time s]] [--gles]   the original front end (esc: quit);\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; profiles from <mod>/Settings, written there);\n"
                      "  a skirmish started there plays as <level> --play <team> (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
