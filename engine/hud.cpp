@@ -275,6 +275,14 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         }
     }
 
+    // teammates' names over their heads, as on maintainer captures: "[Name]" in the font at its own size (9 px at
+    // 1920 x 1080, not stretched), centred; allies blue (34, 56, 214), axis red (unverified: no capture as the axis)
+    for (const HudInfo::Tag& t : in.tags) {
+        const float blue[4] = {34 / 255.0f, 56 / 255.0f, 214 / 255.0f, 1}, red[4] = {214 / 255.0f, 34 / 255.0f, 34 / 255.0f, 1};
+        std::string m = "[" + t.name + "]";
+        hud_text(f, m, W / 2 + t.x * H / 2 - text_width(f, m, 1) / 2, H / 2 - t.y * H / 2, 1, in.team == 1 ? red : blue, q);
+    }
+
     // a tank's turret dial, bottom centre (maintainer capture, 1920 x 1080: the disc 50 units across centred at
     // 425, 565): icon_tank_turn_back, the hull (body) fixed, the gun (pipe) turned about the turret by the gun's angle
     // to the hull (unverified: the capture has the gun ahead)

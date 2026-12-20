@@ -4,7 +4,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 ## 2026-12-20 — Respawn panel and tank turret dial
 
-- Dead: "TIME TO SPAWN: n" and "SPAWN POINT SELECTED" boxes top centre, the radio bar hidden (the old "back in n s" note dropped). In a tank: the original's turret dial textures, the gun turned to the turret's angle on the hull (unverified which part turns).
+- Dead: "TIME TO SPAWN: n" and "SPAWN POINT SELECTED" boxes top centre, the radio bar hidden (the old "back in n s" note dropped). In a tank: the original's turret dial textures, the gun turned to the turret's angle on the hull (unverified which part turns). Teammates' names in blue over their heads (range 100 m guessed).
 
 ## 2026-12-20 — Kill messages as the original's
 

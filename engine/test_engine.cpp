@@ -1219,6 +1219,13 @@ int main() {
             auto pipe = std::find_if(tq.begin(), tq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/ingame/icon_tank_turn_pipe_16x32"; });
             assert(pipe != tq.end() && pipe->angle == 0.5f && tq.size() == hud_layout(f, info, 800, 600).size() + 3);
         }
+        {  // a teammate's name tag: centred on its projected point, blue for the allies, at the font's own size
+            HudInfo t = info;
+            t.team = 2, t.tags = {{0, 0, "A"}};
+            std::vector<HudQuad> tq = hud_layout(f, t, 800, 600);
+            assert(tq.size() > hud_layout(f, info, 800, 600).size());  // the test font's glyphs of "[A]"
+            assert(std::any_of(tq.begin(), tq.end(), [](const HudQuad& q) { return q.y == 300 && q.rgba[2] > 0.8f && q.rgba[0] < 0.2f; }));
+        }
         {  // a kill line: the killer's flag at (10, 104) and the text in its team colour (allies blue)
             HudInfo k = info;
             k.feed = {{"A", "menu/texture/flag_us", 2}};

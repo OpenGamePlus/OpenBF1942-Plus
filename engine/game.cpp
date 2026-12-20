@@ -2822,6 +2822,24 @@ HudInfo Game::hud_info() const {
     float full = std::max(1.0f, hitpoints(soldier_tmpl));
     h.on = true, h.team = team, h.hp = static_cast<int>(std::ceil(std::max(0.0f, player_hp) * 100 / full));  // percent
     h.winner = game.winner;
+    // teammates in sight within 100 m (range guessed), named above the head (2 m)
+    if (!player_dead || cur >= 0) {
+        Mat4 vp = perspective(1.0f, 1.0f, 0.5f, 4000.0f) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+        const float eye[3] = {cam.x, cam.y, cam.z};
+        for (const Bot& b : bots) {
+            if (b.dead || b.team != team || b.ch < 0) continue;
+            float p[3];
+            phys.character_position(b.ch, p);
+            p[1] += 2.0f;
+            float dx = p[0] - cam.x, dy = p[1] - cam.y, dz = p[2] - cam.z;
+            if (dx * dx + dy * dy + dz * dz > 100 * 100) continue;
+            float cx = vp.m[0] * p[0] + vp.m[4] * p[1] + vp.m[8] * p[2] + vp.m[12], cy = vp.m[1] * p[0] + vp.m[5] * p[1] + vp.m[9] * p[2] + vp.m[13];
+            float cw = vp.m[3] * p[0] + vp.m[7] * p[1] + vp.m[11] * p[2] + vp.m[15];
+            if (cw < 0.5f || std::fabs(cx / cw) > 3 || std::fabs(cy / cw) > 1) continue;
+            if (!phys.line_of_sight(eye, p, player, b.ch, b.veh >= 0 ? vehicles[static_cast<size_t>(b.veh)].id : -1, cur >= 0 ? vehicles[static_cast<size_t>(cur)].id : -1)) continue;
+            h.tags.push_back({cx / cw, cy / cw, b.name});
+        }
+    }
     if (player_dead) h.spawn_in = std::max(0, static_cast<int>(std::ceil(respawn_at - now)));
     for (int t = 0; t < 2; ++t)  // shortcut: TDM and CTF show the team score there (the original's HUD in them unmeasured)
         h.tickets[t] = game.tickets_count() || game.mode == 5 ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
