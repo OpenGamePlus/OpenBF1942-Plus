@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Path searches reuse their state
+
+- `nav_path` allocated and filled two whole-grid arrays per call (32 MB on Tobruk); now kept between calls and reset where touched. Tobruk, 300 s: 5,286 → 482 ms of searching, slowest call 12 → 1.7 ms; game output identical.
+
 ## 2026-12-19 — Vehicles no longer fall through the terrain
 
 - Most "vehicles fall off" cases were not bridges: a vehicle shoved under the one-sided terrain height field fell forever (Gazala, Salerno, Guadalcanal, Iwo Jima). Physics now lifts a vehicle whose centre of mass is 1 m under the terrain. Tested (unit); 36 levels: under-ground samples 139 → 0.

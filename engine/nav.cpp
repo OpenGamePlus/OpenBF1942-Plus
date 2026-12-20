@@ -116,15 +116,31 @@ std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, floa
     const size_t n = static_cast<size_t>(g.n), start = static_cast<size_t>(sz) * n + static_cast<size_t>(sx),
                  goal = static_cast<size_t>(gz) * n + static_cast<size_t>(gx);
     if (!g.area.empty() && g.area[start] != g.area[goal]) return {};
-    std::vector<float> cost(n * n, 1e30f);
-    std::vector<int> from(n * n, -1);
+    // Search state kept between calls and reset only where touched: allocating and filling n x n arrays per call
+    // (32 MB on a 2048-cell grid) cost more than most searches.
+    struct State {
+        std::vector<float> cost;
+        std::vector<int> from;
+        std::vector<size_t> touched;
+    };
+    thread_local State st;
+    if (st.cost.size() < n * n) st.cost.assign(n * n, 1e30f), st.from.assign(n * n, -1), st.touched.clear();
+    struct Reset {
+        State& s;
+        ~Reset() {
+            for (size_t i : s.touched) s.cost[i] = 1e30f, s.from[i] = -1;
+            s.touched.clear();
+        }
+    } reset{st};
+    std::vector<float>& cost = st.cost;
+    std::vector<int>& from = st.from;
     using Item = std::pair<float, size_t>;
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
     auto h = [&](size_t i) {
         float dx = std::fabs(static_cast<float>(static_cast<int>(i % n) - gx)), dz = std::fabs(static_cast<float>(static_cast<int>(i / n) - gz));
         return std::max(dx, dz) + 0.41421356f * std::min(dx, dz);  // octile distance
     };
-    cost[start] = 0, open.push({h(start), start});
+    cost[start] = 0, st.touched.push_back(start), open.push({h(start), start});
     int expanded = 0;
     while (!open.empty() && expanded < max_expand) {
         auto [f, i] = open.top();
@@ -138,7 +154,10 @@ std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, floa
                 if ((!dx && !dz) || g.at(x + dx, z + dz) || (dx && dz && (g.at(x + dx, z) || g.at(x, z + dz)))) continue;
                 size_t j = static_cast<size_t>(z + dz) * n + static_cast<size_t>(x + dx);
                 float c = cost[i] + (dx && dz ? 1.41421356f : 1.0f);
-                if (c < cost[j]) cost[j] = c, from[j] = static_cast<int>(i), open.push({c + h(j), j});
+                if (c < cost[j]) {
+                    if (cost[j] >= 1e30f) st.touched.push_back(j);
+                    cost[j] = c, from[j] = static_cast<int>(i), open.push({c + h(j), j});
+                }
             }
     }
     if (from[goal] < 0 && goal != start) return {};
