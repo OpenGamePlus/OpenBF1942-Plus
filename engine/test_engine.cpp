@@ -1746,6 +1746,52 @@ int main() {
         f = menu_layout(menu, in, 800, 600);
         assert(f.quads.size() == 1 && f.quads[0].tex == "menu/texture/bo");  // culled picture; the mouse-over one
         assert(ml.file("Layer")->obj("next_node") == ml.file("Sub"));        // SetPathAction ran
+    }
+    {  // menu events and animations: a layer switched to Screen sends it PostShow (TypeEvent 14), whose action sets
+       // 'Go'; that starts an animation of 'V' from 0 to 10 over 2 s; then the screen fades out over 2 s
+        // table: 1 PathNode, 2 NameNode, 3 CullEventActionNode, 4 TypeEvent, 5 SetVariableAction, 6 FloatData, 7 "V",
+        // 8 BfAddSubEffectNode, 9 BoolData, 10 "Go", 11 PictureNode
+        const std::string head = meme_str("MemeFile 2.0") + meme_str("dice::meme::PathNode") + meme_str("dice::meme::NameNode") + meme_str("dice::meme::CullEventActionNode") +
+               meme_str("dice::meme::TypeEvent") + meme_str("dice::meme::SetVariableAction") + meme_str("dice::meme::FloatData") + meme_str("V") +
+               meme_str("dice::meme::BfAddSubEffectNode") + meme_str("dice::meme::BoolData") + meme_str("Go") + meme_str("dice::meme::PictureNode") +
+               meme_str("");
+        const std::string null = meme_rec(0, 0, "");
+        auto fl = [](float v) { return meme_rec(0, 6, meme_f(v)); };
+        const std::string pic = meme_rec(0, 11, null + meme_str("Menu/x_64.tga"));
+        const std::string anim = meme_rec(0, 8, pic + meme_rec(7, 6, meme_f(0)) + fl(10) + fl(0) + fl(0) + fl(2) + fl(0) + meme_rec(0, 9, "\x01") +
+                                                    meme_rec(10, 9, std::string(1, '\0')));
+        const std::string set = meme_rec(0, 5, meme_rec(10, 0, "") + meme_rec(0, 9, "\x01"));
+        const std::string on_show = meme_rec(0, 3, anim + set + meme_rec(0, 4, std::string(1, '\0') + meme_u32(14)));
+        std::map<std::string, std::string> f = {{"Main", head + std::string{char(0x01), 0} + null}, {"Screen", head + std::string{char(0x02), 0} + on_show}};
+        Meme m([f](const std::string& n) -> std::vector<uint8_t> {
+            if (!f.count(n)) throw std::runtime_error("no " + n);
+            return meme_bytes(f.at(n));
+        });
+        MemeObject *main = m.file("Main"), *screen = m.file("Screen");
+        assert(m.unresolved == 0 && m.named("V") && m.named("Go")->num("value") == 0);
+        MenuInput in;
+        assert(menu_layout(main, in, 800, 600).quads.empty());  // nothing shown yet
+        main->fields["next_node"].obj = screen;  // as a SetPathAction without times does
+        in.now = 1;
+        MenuFrame fr = menu_layout(main, in, 800, 600);  // the switch: PreWaitShow, PreShow, PostShow at once
+        assert(fr.quads.size() == 1 && fr.quads[0].rgba[3] == 1 && m.named("Go")->num("value") == 1 && m.named("V")->num("value") == 0);
+        in.now = 2;
+        menu_layout(main, in, 800, 600);  // half its 2 s
+        assert(m.named("V")->num("value") == 5 && m.named("Go")->num("value") == 1);
+        in.now = 3;
+        menu_layout(main, in, 800, 600);  // done: the end value, go false
+        assert(m.named("V")->num("value") == 10 && m.named("Go")->num("value") == 0);
+        MemeObject act;  // a SetPathAction to nothing with a 2 s out time
+        act.cls = "SetPathAction", act.fields["out_time"].num = 2;
+        main->fields["next_node"].obj = nullptr, main->fields["set_by"].obj = &act;
+        in.now = 4;
+        fr = menu_layout(main, in, 800, 600);
+        assert(fr.quads.size() == 1 && fr.quads[0].rgba[3] == 0.5f);  // half faded out
+        in.now = 6;
+        assert(menu_layout(main, in, 800, 600).quads.empty() && in.paths[main].old == nullptr);
+        assert(menu_sound_patch("Sound/PlayMenuOk") == 5 && menu_sound_patch("Sound/PlayMenuHighLight") == 8 && menu_sound_patch("Exit/Exit") == -1);
+    }
+    {
 
         // .dif: header lines padded with tabs, then code, left, width, right, top, x0 y0 x1 y1
         DifFont d = dif_parse("header\t\t\n2\nface name\n256\n64\n8\nglyphs\n2\n32\t0\t1\t2\t0\t0\t0\t1\t1\n65\t0\t5\t1\t7\t10\t0\t15\t7\r\n",
@@ -1780,7 +1826,7 @@ int main() {
         MenuInput li;
         li.lists["L"].rows = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"};
         li.mouse_x = 150, li.mouse_y = 125, li.click = true;  // the second row: a row's height is left free above
-        f = menu_layout(frame, li, 800, 600);
+        auto f = menu_layout(frame, li, 800, 600);
         const MenuInput::List& l = li.lists["L"];
         assert(l.visible == 8 && l.selected == 1 && f.calls == std::vector<std::string>{"L/Select"});
         assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.y == 120 && q.w == 190 && q.rgba[1] == 0.5f; }));

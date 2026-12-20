@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -14,6 +15,11 @@ namespace {
 constexpr int kMaxEval = 64;        // nesting of data expressions
 constexpr int kMaxVisits = 200000;  // nodes painted per frame: named objects can make cycles
 constexpr int kMaxNest = 1000;      // nested transforms and splits
+
+// Event and button indices of TypeEvent / ButtonEvent: the names are the Mac client's (Event::name, Button::buttonName)
+enum MenuEvent { kButtonPress = 1, kPointerIn = 9, kPointerOut = 10, kPreShow = 13, kPostShow = 14, kPreHide = 15, kPostHide = 16,
+                 kPreWaitShow = 17, kPreWaitHide = 18 };
+constexpr int kSelect = 1;  // the button a left click is (our reading)
 
 double num(const MemeObject* o, int depth = 0);
 
@@ -81,6 +87,7 @@ struct Painter {
     MenuFrame out;
     std::vector<MemeObject*> due;  // actions to run after the walk
     int visits = 0;
+    float dt = 0;  // seconds since the last frame
 
     struct State {
         float x = 0, y = 0, w = kMenuW, h = kMenuH;  // the rectangle of the enclosing transform, menu units
@@ -184,6 +191,11 @@ struct Painter {
                 t.w = fw ? static_cast<float>(n->num("width")) : numf(n->obj("width"));
                 t.h = fw ? static_cast<float>(n->num("height")) : numf(n->obj("height"));
                 paint(n->obj("transformed_node"), t, depth + 1);
+            } else if (c == "PathNode") {  // its next node is its screen
+                path(n, s, depth);
+                return;
+            } else if (c == "CullEventActionNode" || c == "CullVariableAndEventActionNode") {
+                pointer(n, s);
             } else if (c == "SplitNode") {
                 paint(n->obj("split_node"), s, depth + 1);
             } else if (c == "TranslateNode") {
@@ -222,16 +234,136 @@ struct Painter {
                 if (!fresh && it->second >= 0 && in.now - it->second >= static_cast<float>(n->num("timeout_time")))
                     due.push_back(n->obj("action")), it->second = -1;
             } else if (c == "BfAddSubEffectNode" || c == "BfAddSubNextEffectNode") {
-                // shortcut: the animation jumps to its end value (then runs next_action); its timing is not played
-                MemeObject* v = n->obj("value");
-                if (v && v->fields.count("value") && (!n->obj("go") || num(n->obj("go")) != 0) && v->num("value") != num(n->obj("end_value"))) {
-                    v->fields["value"].num = num(n->obj("end_value"));
-                    if (n->obj("next_action")) due.push_back(n->obj("next_action"));
-                }
+                animate(n);
             } else if (c == "BfNewListBoxNode") {
                 list_box(n, s);
             }  // other nodes (event actions, edit boxes, sliders, ...) draw nothing here and go on
         }
+    }
+
+    static bool matches(const MemeObject* e, int type, int button) {
+        if (!e) return false;
+        if (e->cls == "TypeEvent") return e->num("event_type") == type;  // any button
+        if (e->cls == "ButtonEvent" || e->cls == "ExtendedButtonEvent") return e->num("event_type") == type && e->num("button_type") == button;
+        return false;  // shortcut: AnyKeyEvent and keys (arrows, Enter, Back, ...) are not handled; with keyboard input
+    }
+
+    // An event action node runs its action on a matching event (and, with a variable, while it is true).
+    void fire(const MemeObject* n, int type, int button) {
+        if (!matches(n->obj("event"), type, button)) return;
+        if (n->cls == "CullVariableAndEventActionNode" && n->obj("variable") && num(n->obj("variable")) == 0) return;
+        if (MemeObject* a = n->obj("action")) due.push_back(a);
+    }
+
+    // Pointer events in the rectangle of the enclosing transform (our reading): in, out, and a left click as a press
+    // of Select.
+    void pointer(const MemeObject* n, const State& s) {
+        bool inside = hover(s, s.w, s.h);
+        float& was = in.started.emplace(n, 0.0f).first->second;
+        if (inside != (was != 0)) fire(n, inside ? kPointerIn : kPointerOut, 0);
+        was = inside ? 1.0f : 0.0f;
+        if (inside && in.click) fire(n, kButtonPress, kSelect);
+    }
+
+    // An event to a screen: every event action node of its tree that the event matches (culled parts left out).
+    void send(const MemeObject* n, int type, int depth = 0) {
+        if (depth > kMaxNest) return;
+        for (; n && !n->cls.empty(); n = n->obj("next_node")) {
+            if (++visits > kMaxVisits) return;
+            if (n->cls == "CullNode" && n->obj("data") && num(n->obj("data")) == 0) return;
+            if (n->cls == "CullEventActionNode" || n->cls == "CullVariableAndEventActionNode") fire(n, type, 0);
+            send(n->obj("transformed_node"), type, depth + 1);
+            send(n->obj("split_node"), type, depth + 1);
+        }
+    }
+
+    // A screen's way in (show events) or out (hide events). Phase -2: not begun; -1 .. 0: waiting; 0 .. 1: fading;
+    // 1: done. Returns true when it ends this frame. (The Mac client's PathNode::iterateUpdate.)
+    bool advance(float& ph, float wait, float rate, const MemeObject* screen, int e_wait, int e_pre, int e_post) {
+        if (ph >= 1) return false;
+        if (ph < 0) {
+            if (ph < -1) ph = -1, send(screen, e_wait);
+            ph = wait > 0 ? ph + dt * wait : 0;
+            if (ph >= 0) send(screen, e_pre);
+            if (wait > 0) return false;  // a timed wait: the fade begins on the next frame
+        }
+        ph = rate > 0 ? ph + dt * rate : 1;
+        if (ph < 1) return false;
+        send(screen, e_post);
+        return true;
+    }
+
+    // The events a screen has not had yet, when a new switch cuts its way in or out short.
+    void flush(const MemeObject* screen, float& ph, int e_wait, int e_pre, int e_post) {
+        if (!screen) return;
+        if (ph < -1) send(screen, e_wait);
+        if (ph < 0) send(screen, e_pre);
+        if (ph < 1) send(screen, e_post);
+        ph = 1;
+    }
+
+    // A layer (PathNode) draws its screen. After a SetPathAction switched it, the old screen fades out and the new one
+    // in over the action's times, each after its wait, with their hide and show events.
+    void path(const MemeObject* n, const State& s, int depth) {
+        const MemeObject* cur = n->obj("next_node");
+        auto [it, fresh] = in.paths.try_emplace(n);
+        MenuInput::PathState& p = it->second;
+        if (fresh) p.shown = cur;  // the screen it was loaded with: no events
+        if (p.shown != cur) {
+            flush(p.old, p.out, kPreWaitHide, kPreHide, kPostHide);
+            flush(p.shown, p.in, kPreWaitShow, kPreShow, kPostShow);
+            p.old = p.shown, p.out = -2, p.in = cur ? -2.0f : 1.0f, p.shown = cur;
+            const MemeObject* a = n->obj("set_by");  // the SetPathAction (run() records it)
+            auto rate = [&](const char* f) {
+                float t = a ? std::fabs(static_cast<float>(a->num(f))) : 0.0f;
+                return t > 0 ? 1 / t : 0.0f;
+            };
+            p.in_wait = rate("in_wait_time"), p.in_rate = rate("in_time"), p.out_wait = rate("out_wait_time"), p.out_rate = rate("out_time");
+            p.old_over = a && a->num("paint_outnode_over_innode") != 0;
+        }
+        if (p.old && advance(p.out, p.out_wait, p.out_rate, p.old, kPreWaitHide, kPreHide, kPostHide)) p.old = nullptr;
+        if (p.shown) advance(p.in, p.in_wait, p.in_rate, p.shown, kPreWaitShow, kPreShow, kPostShow);
+        State o = s, i = s;  // the fades multiply the alpha (unverified: the Mac client scales an effect value by the phase)
+        o.rgba[3] *= 1 - std::clamp(p.out, 0.0f, 1.0f);
+        i.rgba[3] *= std::clamp(p.in, 0.0f, 1.0f);
+        if (p.old && !p.old_over) paint(p.old, o, depth + 1);
+        if (p.in > 0) paint(cur, i, depth + 1);
+        if (p.old && p.old_over) paint(p.old, o, depth + 1);
+    }
+
+    // BfAddSubEffectNode / BfAddSubNextEffectNode, while go is true: after delay seconds, moves value to end_value,
+    // start_percentage of the way at an even speed over start_time and the rest over end_time; then sets go false and
+    // runs next_action. (The Mac client's onUpdate.)
+    void animate(const MemeObject* n) {
+        MemeObject *v = n->obj("value"), *go = n->obj("go");
+        const MemeObject *end = n->obj("end_value"), *t0 = n->obj("start_time"), *t1 = n->obj("end_time");
+        if (!v || !go || !end || !t0 || !t1 || !v->fields.count("value")) return;
+        MenuInput::Anim& a = in.anims[n];
+        if (num(go) == 0) {
+            a = {};
+            return;
+        }
+        if (a.fresh) {
+            float d = numf(end) - numf(v), d0 = d * numf(n->obj("start_percentage"));
+            a.rate0 = numf(t0) > 0 ? d0 / numf(t0) : 0, a.rate1 = numf(t1) > 0 ? (d - d0) / numf(t1) : 0;
+            a.delay = numf(n->obj("delay")), a.elapsed = 0, a.fresh = false;
+        }
+        if (a.delay > 0.01f) {
+            a.delay -= dt;
+            return;
+        }
+        a.elapsed += dt;
+        float rate = a.rate0;
+        if (a.elapsed >= numf(t0)) {
+            if (a.elapsed >= numf(t0) + numf(t1)) {
+                v->fields["value"].num = num(end);
+                if (go->fields.count("value")) go->fields["value"].num = 0;
+                if (MemeObject* next = n->obj("next_action")) due.push_back(next);
+                return;
+            }
+            rate = a.rate1;
+        }
+        v->fields["value"].num += static_cast<double>(dt * rate);
     }
 };
 
@@ -243,7 +375,8 @@ void run(MemeObject* a, std::vector<std::string>& calls, int depth = 0) {
     } else if (c == "SplitAction") {
         run(a->obj("action_1"), calls, depth + 1), run(a->obj("action_2"), calls, depth + 1);
     } else if (c == "SetPathAction") {  // the layer (a PathNode) shows the destination screen
-        if (MemeObject* path = a->obj("path_node"); path && !path->cls.empty()) path->fields["next_node"].obj = a->obj("destination_node");
+        if (MemeObject* path = a->obj("path_node"); path && !path->cls.empty())
+            path->fields["next_node"].obj = a->obj("destination_node"), path->fields["set_by"].obj = a;  // set_by: its times
     } else if (c == "SetVariableAction" || c == "SetStringAction") {
         MemeObject *var = a->obj("variable"), *data = a->obj("data");
         if (var && data && var->fields.count("value")) {
@@ -261,10 +394,22 @@ void run(MemeObject* a, std::vector<std::string>& calls, int depth = 0) {
 }  // namespace
 
 MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
-    Painter p{in, static_cast<float>(w) / kMenuW, static_cast<float>(h) / kMenuH, {}, {}, 0};
+    float dt = in.prev_now < 0 ? 0.0f : std::max(0.0f, in.now - in.prev_now);
+    in.prev_now = in.now;
+    Painter p{in, static_cast<float>(w) / kMenuW, static_cast<float>(h) / kMenuH, {}, {}, 0, dt};
     p.paint(root, {});
     for (MemeObject* a : p.due) run(a, p.out.calls);
     return std::move(p.out);
+}
+
+int menu_sound_patch(const std::string& call) {
+    static const std::map<std::string, int> patch = {
+        {"Sound/PlayMenuOk", 5},        {"Sound/PlayMenuCancel", 6},     {"Sound/PlayMenuCheck", 7},
+        {"Sound/PlayMenuHighLight", 8}, {"Sound/PlayMenuInvalid", 9},    {"Sound/PlayMenuUnCheck", 10},
+        {"Sound/PlayMenuStartGame", 11}, {"Sound/PlayLoadMenuOk", 5},    {"Sound/PlayLoadMenuCancel", 6},
+        {"Sound/PlayLoadMenuHighLight", 8}, {"Sound/PlayLoadMenuStartGame", 11}};
+    auto it = patch.find(call);
+    return it == patch.end() ? -1 : it->second;
 }
 
 DifFont dif_parse(const std::string& text, const std::string& texture) {

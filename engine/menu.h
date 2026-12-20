@@ -32,7 +32,21 @@ struct MenuInput {
     float mouse_x = -1, mouse_y = -1;                        // menu units
     bool click = false;                                      // left button pressed this frame
     float now = 0;                                           // seconds
-    std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state
+    std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state,
+                                                             // pointer in / out of event action nodes
+    // Kept by menu_layout too: the last frame's time, the layers' screen transitions and the animations.
+    float prev_now = -1;
+    struct PathState {  // a PathNode: the screen shown and the one going out; phases -2 .. 1 (see menu.cpp)
+        const MemeObject *shown = nullptr, *old = nullptr;
+        float in = 1, out = 1, in_wait = 0, in_rate = 0, out_wait = 0, out_rate = 0;  // rates: 1 / seconds, 0 at once
+        bool old_over = false;
+    };
+    std::map<const MemeObject*, PathState> paths;
+    struct Anim {  // a BfAddSubEffectNode or BfAddSubNextEffectNode running
+        bool fresh = true;
+        float delay = 0, elapsed = 0, rate0 = 0, rate1 = 0;
+    };
+    std::map<const MemeObject*, Anim> anims;
     // The game's list boxes (BfNewListBoxNode) by their BfListBoxData's name: the game fills rows and scrolls (first);
     // a click on a row selects it and runs the box's focus_action. visible: rows that fit, set by menu_layout.
     struct List {
@@ -51,5 +65,9 @@ struct MenuFrame {
 // on a click, timeouts that ran out, finished animations. They switch screens (SetPathAction) and set variables for
 // the next frame.
 MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h);
+
+// The patch of menu/menusound.ssc a game call such as "Sound/PlayMenuOk" plays (from the Mac client's BfMenu), -1 for
+// other calls.
+int menu_sound_patch(const std::string& call);
 
 }  // namespace obf

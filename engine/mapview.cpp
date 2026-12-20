@@ -107,13 +107,15 @@ bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list,
 // calls are run, the other game calls printed). A started skirmish leaves its level and team in sk.
 int run_menu(int argc, char** argv, Skirmish& sk) {
     std::string shot;
-    std::vector<std::array<float, 2>> clicks;  // --click x y (repeatable): with --shot, clicks there (menu units) at 3 s, 4 s, ...; the shot 1 s after the last
+    std::vector<std::array<float, 2>> clicks;  // --click x y (repeatable): with --shot, clicks there (menu units) at 4 s, 5 s, ...
     std::vector<std::array<std::string, 2>> paths;  // --path layer screen (repeatable): show a screen at the start
+    float advance = -1;  // --menu-time s: with --shot, the shot s seconds after the last click, else after 4 s (default: 1 with clicks, else 0)
     bool gles = false;
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!std::strcmp(argv[i], "--path") && i + 2 < argc) paths.push_back({argv[i + 1], argv[i + 2]}), i += 2;
         else if (!std::strcmp(argv[i], "--click") && i + 2 < argc) clicks.push_back({std::stof(argv[i + 1]), std::stof(argv[i + 2])}), i += 2;
+        else if (!std::strcmp(argv[i], "--menu-time") && i + 1 < argc) advance = std::stof(argv[++i]);
         else if (!std::strcmp(argv[i], "--gles")) {
 #ifdef _WIN32
             throw std::runtime_error("--gles is not available on Windows (libepoxy needs ANGLE's libGLESv2.dll there)");
@@ -159,7 +161,46 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
     SDL_GLContext ctx = nullptr;
     SDL_Window* win = open_window(gles, W, H, &ctx);
     Renderer renderer(vfs);
-    // --shot: the menu after 3 s at 10 frames a second, once the opening timeouts have run
+    // Menu sounds: the Sound/... game calls play patches of menu/menusound.ssc (no device, or --shot: printed)
+    const std::vector<SoundPatch> menu_sounds =
+        vfs.has("menu/menusound.ssc") ? ssc_patches("menu/menusound.ssc", [&](const std::string& p) { return vfs.has(p) ? text(vfs, p) : std::string(); })
+                                      : std::vector<SoundPatch>{};
+    std::map<std::string, std::shared_ptr<const Wav>> menu_wavs;
+    Mixer mixer(44100);
+    SDL_AudioSpec want{}, have{};
+    want.freq = 44100, want.format = AUDIO_F32SYS, want.channels = 2, want.samples = 1024, want.userdata = &mixer;
+    want.callback = [](void* u, Uint8* buf, int len) {
+        auto* out = reinterpret_cast<float*>(buf);
+        int frames = len / static_cast<int>(2 * sizeof(float));
+        std::fill(out, out + 2 * frames, 0.0f);
+        static_cast<Mixer*>(u)->mix(out, frames);
+    };
+    SDL_AudioDeviceID audio = 0;
+    if (shot.empty() && SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) audio = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+    struct CloseAudio {  // before the mixer goes away
+        SDL_AudioDeviceID id;
+        ~CloseAudio() {
+            if (id) SDL_CloseAudioDevice(id);
+        }
+    } close_audio{audio};
+    if (audio) SDL_PauseAudioDevice(audio, 0);
+    auto play_sound = [&](const std::string& call, int i) {
+        if (i >= static_cast<int>(menu_sounds.size())) return;
+        std::vector<std::shared_ptr<const Wav>> wavs;
+        std::string names;
+        for (const SoundLayer& l : menu_sounds[static_cast<size_t>(i)].layers) {
+            auto [it, fresh] = menu_wavs.try_emplace(l.wav);
+            if (fresh && vfs.has(l.wav)) try {
+                    it->second = std::make_shared<const Wav>(wav_parse(vfs.read(l.wav)));
+                } catch (const std::exception&) {}  // a bad file: that layer is silent
+            wavs.push_back(it->second), names += " " + l.wav;
+        }
+        const float at[3] = {0, 0, 0};
+        if (audio) mixer.play(menu_sounds[static_cast<size_t>(i)], wavs, at);
+        else std::printf("menu: %s: patch %d of menu/menusound.ssc,%s\n", call.c_str(), i, names.c_str());
+    };
+    // --shot: the menu at 10 frames a second, 4 s in (once the opening has run) plus --menu-time
+    if (advance < 0) advance = clicks.empty() ? 0.0f : 1.0f;
     for (int frame = 0, running = 1; running; ++frame) {
         SDL_Event ev;
         in.click = false;
@@ -172,17 +213,19 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
                 in.mouse_x = static_cast<float>(ev.motion.x) * kMenuW / static_cast<float>(ww), in.mouse_y = static_cast<float>(ev.motion.y) * kMenuH / static_cast<float>(wh);
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) in.click = true;
         }
-        if (!shot.empty() && frame >= 30 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 3) < clicks.size())
-            in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 3)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 3)][1], in.click = true;
+        if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
+            in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = true;
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
         MenuFrame f = menu_layout(root, in, W, H);
         for (auto& c : f.calls)
             if (c == "Exit/Exit") running = 0;
             else if (skirmish_call(c, sk, levels, meme)) running = running && sk.start.empty();
+            else if (int sp = menu_sound_patch(c); sp >= 0) play_sound(c, sp);
             else std::printf("menu: %s (not implemented)\n", c.c_str());
         renderer.hud(f.quads, W, H, "");
-        if (!shot.empty() && in.now >= 3 + static_cast<float>(clicks.size())) renderer.save_ppm(shot, W, H), running = 0;
+        if (!shot.empty() && in.now >= 4 + static_cast<float>(clicks.empty() ? 0 : clicks.size() - 1) + advance - 0.01f)
+            renderer.save_ppm(shot, W, H), running = 0;
         SDL_GL_SwapWindow(win);
     }
     SDL_GL_DeleteContext(ctx);
@@ -208,7 +251,7 @@ int run(int argc, char** argv) {
     }
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--shot out.ppm [--click x y]...] [--gles]   the original front end (esc: quit);\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--shot out.ppm [--click x y]... [--menu-time s]] [--gles]   the original front end (esc: quit);\n"
                      "  a skirmish started there plays as <level> --play <team> (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"

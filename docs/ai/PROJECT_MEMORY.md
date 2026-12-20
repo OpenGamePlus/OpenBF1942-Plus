@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Menu events, fades, animations and sounds; a game started by clicks (C4)
+
+- Event and button numbers named from the executable's name tables (1 ButtonPress, 9/10 PointerIn/Out, 13–17 PreShow, PostShow, PreHide, PostHide, PreWaitShow; buttons 1 Select … 20); screen switches fade with their wait / show / hide events (Mac client `PathNode`), `BfAddSub…EffectNode` animations run over their times, `Sound/Play…` calls play patches of `menu/menusound.ssc`. `--menu-time s`; clicks now from 4 s (the opening animates).
+- The C4 exit check for skirmish is met: SINGLEPLAY → INSTANT BATTLE → El Alamein → START, all by clicks, starts the game. Open: keys, rotation / blend effects, sliders, edit boxes, returning to the menu, the other game calls; sound playback untested on a live device.
+
 ## 2026-12-20 — A skirmish started from the original menu (C4)
 
 - The "Instant battle" screen works: `Skirmish/SkirmishLevelsList` is filled with the mod's levels (list boxes drawn, row click selects), and `Skirmish/StartSkirmish` leaves the menu and starts the chosen level as `--play <Campaign/Team>` does; the game started from the menu matches `--play 1` byte for byte. `--click` repeats; `--path <layer> <screen>` places a screen until events (the SINGLEPLAY slide) work.
