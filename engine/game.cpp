@@ -206,7 +206,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             try {
                 NavGrid g = nav_parse(vfs.read(p), info.world_size);
                 nav = nav_coarse(g, std::max(1, static_cast<int>(2.0f / g.cell + 0.5f)));
-                nav_open = nav_coarse(g, std::max(1, static_cast<int>(2.0f / g.cell + 0.5f)), false);
+                nav_fine = nav_coarse(g, 1);  // factor 1: the same cells, areas numbered
             } catch (const std::exception& e) {
                 std::printf("navigation %s: %s\n", p.c_str(), e.what());
             }
@@ -442,7 +442,7 @@ std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) c
     int ix = static_cast<int>(pos[0] / nav.cell), iz = static_cast<int>(pos[2] / nav.cell);
     auto plan = [&](float x, float z) {
         std::vector<float> p = nav_path(nav, x, z, gx, gz);
-        return p.empty() ? nav_path(nav_open, x, z, gx, gz) : p;
+        return p.empty() ? nav_path(nav_fine, x, z, gx, gz) : p;
     };
     if (!nav.at(ix, iz)) return plan(pos[0], pos[2]);
     const float eye[3] = {pos[0], pos[1] + 1.2f, pos[2]};

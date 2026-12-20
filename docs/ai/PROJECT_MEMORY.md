@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Bots: fallback routes on the 1 m map
+
+- Stuck sidesteps sorted on all 78 levels: ~67 % on foot against a static mesh (Tobruk bunker: the 2 m grid sealed a 1 m door and the majority-rule fallback erased a 2 m wall, so bots planned through the wall), 16 % swimming against a ship's hull after leaving a deck with no route (Wake, Omaha, Midway), 4 % on levels without an infantry map.
+- When the 2 m grid finds no route, bots now plan on the level's own 1 m map. Sweep: stuck sidesteps 6,310 → 4,224, kills 634 → 661, captures 79 → 86; Tobruk 230 → 30. Cost: peak memory on 2 km maps 128 → 283 MB. Next: bots on ship decks with no route.
+
 ## 2026-12-20 — Guides for the maintainer: network recording and measurements
 
 - `docs/guides/record-network.md`: a 20-minute E2 session through the WSL relay (Wake conquest with carrier aircraft and boats, then El Alamein co-op, whose bots fill the server; map change, ammunition notes, server XML event log; optional second player with their own key). `docs/guides/measure-original.md`: 10 phase-D measurements (Thompson, running, Sherman turn and speed, Willys, Spitfire take-off, capture time, ticket bleed) read from a relay recording plus 60 fps video, with a results table.
