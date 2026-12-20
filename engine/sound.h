@@ -6,7 +6,7 @@
 #include <string>
 
 #include "audio.h"
-#include "con.h"
+#include "conscript.h"
 #include "vfs.h"
 
 namespace obf {

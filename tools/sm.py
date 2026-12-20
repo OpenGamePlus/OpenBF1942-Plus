@@ -11,7 +11,7 @@ import re
 import struct
 import sys
 
-from con import load_mod
+from conscript import load_mod
 
 TRIANGLE_LIST, TRIANGLE_STRIP = 4, 5  # Direct3D primitive types
 

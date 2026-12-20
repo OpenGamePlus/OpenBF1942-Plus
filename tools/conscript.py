@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""CON script interpreter (BF1942). Stdlib only. Spec: docs/formats/con.md
+"""CON script interpreter (BF1942). Stdlib only. Spec: docs/formats/conscript.md
 
-Usage: con.py <BF1942_DIR> <mod> [level] [gamemode]
+Usage: conscript.py <BF1942_DIR> <mod> [level] [gamemode]
   Loads the mod (init.con, game init, all object folders) and optionally a level,
-  then prints a summary. Example: con.py <BF1942_DIR> bf1942 Wake conquest
+  then prints a summary. Example: conscript.py <BF1942_DIR> bf1942 Wake conquest
 """
 import collections
 import glob

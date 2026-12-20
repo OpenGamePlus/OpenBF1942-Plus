@@ -4,7 +4,7 @@ Status: **scripts read on every level that has them (17 of 21 bf1942 levels, 23 
 
 ## Files
 
-A level's `ai.con` runs, with the host argument, `ai/StrategicAreas.con`, `ai/conditions.con`, `ai/prerequisites.con` and `ai/Strategies.con`, then `ai.addSAIStrategy <team> <strategy>` for each strategy a team may use (the first added is the starting one; nothing adds a default). Only co-op's mode script runs `ai.con` (the original's bots are single player and co-op); the engine runs it in conquest too (ours). The interpreter keeps the `aiStrategicArea`, `aiStrategy` and `ai` commands in order as settings ([con.md](con.md)), because these scripts name and select their own objects.
+A level's `ai.con` runs, with the host argument, `ai/StrategicAreas.con`, `ai/conditions.con`, `ai/prerequisites.con` and `ai/Strategies.con`, then `ai.addSAIStrategy <team> <strategy>` for each strategy a team may use (the first added is the starting one; nothing adds a default). Only co-op's mode script runs `ai.con` (the original's bots are single player and co-op); the engine runs it in conquest too (ours). The interpreter keeps the `aiStrategicArea`, `aiStrategy` and `ai` commands in order as settings ([conscript.md](conscript.md)), because these scripts name and select their own objects.
 
 ### Areas
 

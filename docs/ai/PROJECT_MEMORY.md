@@ -5,6 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-20 — First release prepared (Windows zip)
 
 - `.github/workflows/release.yml` builds a Windows zip on GitHub (exe, SDL2 / epoxy DLLs, MSVC runtime, licences, `dist/windows/play.bat` and `README.txt`) and attaches it to a draft release on a `v*` tag; bug report issue form; READMEs point to Releases. `play.bat` asks for the install folder once (or finds `..\Mods`), keeps it in `bf1942_dir.txt`; tried on Windows with a wrong path, the right one and a second run.
+- Git for Windows could not check the repository out: `con.md`, `con.cpp`, `con.h`, `con.py` are Windows device names (any extension). Renamed to `conscript.*`; `check_docs.py` now rejects reserved names.
 
 ## 2026-12-20 — Static collision faces the right way
 
@@ -136,7 +137,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 ## 2026-11-28 — Mouse from the control maps
 
-- Mouse axes, sensitivity and y inversion come from the profile's control maps (scale 5 s + 0.1, larger of two bindings, 30 Hz); the mouse flies aircraft, their gunners use the land map. con.md; tested (unit), not in the window.
+- Mouse axes, sensitivity and y inversion come from the profile's control maps (scale 5 s + 0.1, larger of two bindings, 30 Hz); the mouse flies aircraft, their gunners use the land map. conscript.md; tested (unit), not in the window.
 - Open: the original's degrees per count on foot (ours kept at the default sensitivity), `c_PIMouseLook`, keyboard sensitivity, turn deviation.
 
 ## 2026-11-28 — Vehicle weapon deviation
@@ -212,7 +213,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 ## 2026-11-28 — Level load order
 
-- The server's `Game::load` runs the game mode before `StaticObjects.con` (we ran it after); fixed in the engine and `tools/con.py`. Sweep: same objects, bots and spawns; only parked-vehicle settling changes. Retail scripts use only `run`, `if`/`else`/`endIf`, `beginrem`, `include`, `var`: the spec's `while` / `elseIf` / `const` are not needed for them.
+- The server's `Game::load` runs the game mode before `StaticObjects.con` (we ran it after); fixed in the engine and `tools/conscript.py`. Sweep: same objects, bots and spawns; only parked-vehicle settling changes. Retail scripts use only `run`, `if`/`else`/`endIf`, `beginrem`, `include`, `var`: the spec's `while` / `elseIf` / `const` are not needed for them.
 
 ## 2026-11-28 — Bombers attack objectives
 
@@ -797,7 +798,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 ## 2026-11-09 — CON interpreter
 
-- `tools/con.py`: VFS over the mod stack + interpreter with an active-object model; all 78 levels load and every placed object resolves to a template.
+- `tools/conscript.py`: VFS over the mod stack + interpreter with an active-object model; all 78 levels load and every placed object resolves to a template.
 - Path rule settled from data: script folder, then level folder, then mod root; a test caught `->` targets being substituted.
 - Open: the level load sequence and object file order are assumed; no game logic, the props are only recorded.
 

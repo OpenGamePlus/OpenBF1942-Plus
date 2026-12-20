@@ -8,7 +8,7 @@ Usage: tm.py <BF1942_DIR> <mod> <treeMesh/name>   print groups and counts
 import struct
 import sys
 
-from con import load_mod
+from conscript import load_mod
 
 VERTEX = struct.Struct("<3f3fI2f2f")  # pos, normal, colour, uv, sprite corner offset
 INDICES_PER = (24, 3, 24)  # per count unit: group 1 blocks, group 2 triangles, group 3 sprite blocks

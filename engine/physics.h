@@ -7,7 +7,7 @@
 #include <set>
 #include <string>
 #include <vector>
-#include "con.h"
+#include "conscript.h"
 #include "mat.h"
 #include "scene.h"
 #include "sm.h"

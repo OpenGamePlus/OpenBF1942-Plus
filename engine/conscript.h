@@ -1,4 +1,4 @@
-// CON script interpreter. Spec: docs/formats/con.md; reference: tools/con.py (same model and rules).
+// CON script interpreter. Spec: docs/formats/conscript.md; reference: tools/conscript.py (same model and rules).
 #pragma once
 #include <deque>
 #include <map>
@@ -23,7 +23,7 @@ public:
     using Scope = std::unordered_map<std::string, std::string>;
     explicit Con(const Vfs& vfs) : vfs_(vfs) {}
 
-    // Engine-side loading (docs/formats/con.md "What the engine loads by itself").
+    // Engine-side loading (docs/formats/conscript.md "What the engine loads by itself").
     void load_game();  // bf1942/game/init.con + every objects/** folder
     void load_level(const std::string& level, const std::string& mode = "conquest");
 

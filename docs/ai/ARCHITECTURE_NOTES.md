@@ -6,7 +6,7 @@
 - Keep each format's reference implementation in `tools/` and its spec in `docs/formats/`.
 - Use synthetic data in tests (Python `unittest`, C++ `test_engine`).
 - Port a format to C++ only after its Python reference and spec exist; keep both in sync.
-- Tools build on each other one way: `rfa` ← `con` (VFS) ← `sm`.
+- Tools build on each other one way: `rfa` ← `conscript` (VFS) ← `sm`.
 
 ## Must not
 

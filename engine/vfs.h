@@ -1,4 +1,4 @@
-// Virtual file system over a mod stack. Same rules as tools/con.py Vfs.
+// Virtual file system over a mod stack. Same rules as tools/conscript.py Vfs.
 #pragma once
 #include <string>
 #include <unordered_map>

@@ -1,6 +1,6 @@
 import unittest
 
-from con import Con, Vfs
+from conscript import Con, Vfs
 
 
 def vm_with(files):

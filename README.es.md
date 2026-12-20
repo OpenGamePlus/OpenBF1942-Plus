@@ -113,7 +113,7 @@ Lectores de los formatos del juego, solo con la librería estándar de Python 3.
 ```sh
 python3 tools/rfa.py list    "<BF1942_DIR>/Mods/bf1942/Archives/ai.rfa"
 python3 tools/rfa.py extract "<BF1942_DIR>/Mods/bf1942/Archives/ai.rfa" out/
-python3 tools/con.py "<BF1942_DIR>" bf1942 Wake    # cargar un mapa, imprimir un resumen
+python3 tools/conscript.py "<BF1942_DIR>" bf1942 Wake    # cargar un mapa, imprimir un resumen
 python3 tools/sm.py "<BF1942_DIR>" bf1942 standardMesh/willy_hul_m1 out/jeep   # OBJ + texturas
 python3 -m unittest discover tools     # tests
 python3 tools/check_docs.py            # chequeos de documentación

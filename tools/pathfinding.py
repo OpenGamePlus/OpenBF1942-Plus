@@ -9,7 +9,7 @@ Usage: pathfinding.py <BF1942_DIR> <mod> <level> <file>   print size and blocked
 import struct
 import sys
 
-from con import load_mod
+from conscript import load_mod
 
 FULL = 0xFFFFFFFF
 

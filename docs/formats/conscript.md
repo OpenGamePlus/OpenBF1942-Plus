@@ -1,6 +1,6 @@
 # CON script language
 
-Status: **interpreter working** — `tools/con.py` loads all 78 levels of bf1942, XPack1 and XPack2; every placed object resolves to a defined template.
+Status: **interpreter working** — `tools/conscript.py` loads all 78 levels of bf1942, XPack1 and XPack2; every placed object resolves to a defined template.
 
 `.con` scripts drive the engine: object templates, map object placement, game rules, renderer settings. One command per line.
 
@@ -66,7 +66,7 @@ How `Object.create` instances become meshes (`engine/scene.cpp`):
 
 Not drawn yet: effects.
 
-Parity: `engine/con.cpp` and `tools/con.py` produce the same instance count on all 78 levels.
+Parity: `engine/conscript.cpp` and `tools/conscript.py` produce the same instance count on all 78 levels.
 
 ## Mods
 
@@ -74,7 +74,7 @@ Parity: `engine/con.cpp` and `tools/con.py` produce the same instance count on a
 
 ## What the engine loads by itself
 
-No script runs these; `tools/con.py` reproduces them:
+No script runs these; `tools/conscript.py` reproduces them:
 
 | Step | Scripts | Verified |
 |---|---|---|

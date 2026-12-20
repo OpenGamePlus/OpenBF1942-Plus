@@ -1,8 +1,8 @@
 # Vehicle templates (research for roadmap step 6)
 
-Status: **structure surveyed; physical meaning of the parameters unverified.** Counts are `ObjectTemplate` types after loading the bf1942 mod (`tools/con.py`).
+Status: **structure surveyed; physical meaning of the parameters unverified.** Counts are `ObjectTemplate` types after loading the bf1942 mod (`tools/conscript.py`).
 
-A vehicle is a tree of templates joined by `addTemplate` + `setPosition`/`setRotation` (see [con.md](con.md#object-placement)). Spawners place the root.
+A vehicle is a tree of templates joined by `addTemplate` + `setPosition`/`setRotation` (see [conscript.md](conscript.md#object-placement)). Spawners place the root.
 
 ## Example: Willys jeep
 

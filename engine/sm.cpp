@@ -4,7 +4,7 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "con.h"
+#include "conscript.h"
 
 namespace obf {
 

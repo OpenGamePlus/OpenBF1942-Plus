@@ -3,7 +3,8 @@
 
 Flags: broken relative links in .md, repo paths in backticks that do not exist,
 personal data (drive paths, user home dirs, WSL mounts, IPv4, private keys) in .md/.py/.cpp/.h/.txt,
-PROJECT_MEMORY stages with more than 3 bullets.
+PROJECT_MEMORY stages with more than 3 bullets, file names Windows reserves (con.md: Git for Windows cannot check the
+repository out).
 """
 import os
 import re
@@ -21,6 +22,9 @@ PERSONAL = [
 ]
 
 
+RESERVED = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.I)  # Windows device names, any extension
+
+
 def _files(root):
     for dirpath, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith("build")]  # build*/: local CMake trees
@@ -32,6 +36,10 @@ def _files(root):
 def check(root):
     problems = []
     top = set(os.listdir(root))
+    for dirpath, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith("build")]
+        problems += [f"{os.path.relpath(os.path.join(dirpath, n), root)}: name reserved on Windows"
+                     for n in dirs + names if RESERVED.match(n)]
     for path in _files(root):
         rel = os.path.relpath(path, root)
         with open(path, encoding="utf-8") as f:

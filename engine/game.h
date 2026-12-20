@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "con.h"
+#include "conscript.h"
 #include "conquest.h"
 #include "effects.h"
 #include "damage.h"

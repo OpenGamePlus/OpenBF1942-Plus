@@ -2,7 +2,7 @@
 
 Status: **partly decoded, unverified.** Field meanings below are read from the data and fitted by eye; none is measured against the original client.
 
-Effects are object templates in `objects/effects/<name>/effects.con` (202 folders in bf1942). They are loaded with the other object scripts ([con.md](con.md)).
+Effects are object templates in `objects/effects/<name>/effects.con` (202 folders in bf1942). They are loaded with the other object scripts ([conscript.md](conscript.md)).
 
 ## Templates
 

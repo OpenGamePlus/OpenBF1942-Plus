@@ -1,11 +1,11 @@
-// Placed objects -> meshes with world transforms. Rules: docs/formats/con.md "Object placement".
+// Placed objects -> meshes with world transforms. Rules: docs/formats/conscript.md "Object placement".
 #pragma once
 #include <functional>
 #include <map>
 #include <string>
 #include <vector>
 
-#include "con.h"
+#include "conscript.h"
 #include "mat.h"
 
 namespace obf {

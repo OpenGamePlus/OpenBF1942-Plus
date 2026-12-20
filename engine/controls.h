@@ -1,5 +1,5 @@
 // Key bindings from the original's ControlMap scripts (Settings/Controls.con and the profile files it runs).
-// Spec: docs/formats/con.md (Controls)
+// Spec: docs/formats/conscript.md (Controls)
 #pragma once
 
 #include <functional>

@@ -15,7 +15,7 @@
 #include "anim.h"
 #include "audio.h"
 #include "hud.h"
-#include "con.h"
+#include "conscript.h"
 #include "conquest.h"
 #include "damage.h"
 #include "effects.h"

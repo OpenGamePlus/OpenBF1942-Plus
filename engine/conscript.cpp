@@ -1,4 +1,4 @@
-#include "con.h"
+#include "conscript.h"
 
 #include <algorithm>
 #include <cctype>
@@ -180,7 +180,7 @@ void Con::command(const std::string& name, const std::vector<std::string>& args)
     }
 }
 
-// shortcut: order is a guess (geometry before templates), same as tools/con.py.
+// shortcut: order is a guess (geometry before templates), same as tools/conscript.py.
 static const char* kObjectFiles[] = {"geometries.con", "network.con", "physics.con", "weapons.con",
                                      "effects.con",    "objects.con", "object.con"};
 

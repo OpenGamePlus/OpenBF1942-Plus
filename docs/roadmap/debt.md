@@ -6,8 +6,8 @@
 | Patch archive override order | unverified | assumed `_NNN` archives override base files |
 | `rfa.py extract` to disk on large archives | untested | full-install check was in-memory only |
 | Pure-Python LZO speed | accepted debt | ~2 min for non-sound archives; fine for tools |
-| CON level load sequence and object file order | partly verified | level order from the server's `Game::load` (mode before StaticObjects); objects/ and animation states still run before the level's Init.con; file order inside objects/ assumed, see [con.md](../formats/con.md#what-the-engine-loads-by-itself) |
-| Loose files vs archives priority | unverified | `con.py` assumes loose files win |
+| CON level load sequence and object file order | partly verified | level order from the server's `Game::load` (mode before StaticObjects); objects/ and animation states still run before the level's Init.con; file order inside objects/ assumed, see [conscript.md](../formats/conscript.md#what-the-engine-loads-by-itself) |
+| Loose files vs archives priority | unverified | `conscript.py` assumes loose files win |
 | CON method case-insensitivity | unverified | subsystems verified, methods assumed |
 | SM collision tree, portal block contents, `alpha` field | open question | triangles, materials, footer layout (shadow LODs, portal block) and the v10 byte decoded; the tree after the collision faces and the portal data are opaque, see [sm.md](../formats/sm.md#collision-block) |
 | C++ reads `Terrain.con` by line scan | shortcut | replace with a C++ CON interpreter when objects are placed |

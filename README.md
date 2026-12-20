@@ -113,7 +113,7 @@ Readers for the game's formats, Python 3 standard library only.
 ```sh
 python3 tools/rfa.py list    "<BF1942_DIR>/Mods/bf1942/Archives/ai.rfa"
 python3 tools/rfa.py extract "<BF1942_DIR>/Mods/bf1942/Archives/ai.rfa" out/
-python3 tools/con.py "<BF1942_DIR>" bf1942 Wake    # load a level, print a summary
+python3 tools/conscript.py "<BF1942_DIR>" bf1942 Wake    # load a level, print a summary
 python3 tools/sm.py "<BF1942_DIR>" bf1942 standardMesh/willy_hul_m1 out/jeep   # OBJ + textures
 python3 -m unittest discover tools     # tests
 python3 tools/check_docs.py            # documentation checks

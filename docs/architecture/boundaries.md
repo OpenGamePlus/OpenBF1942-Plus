@@ -8,28 +8,28 @@
 | `engine/vfs.*` | mod stack, path lookup | `rfa` |
 | `engine/dds.*` | texture decoding | std only |
 | `engine/terrain.*` | terrain settings, heightmap | `vfs` (key normalisation) |
-| `engine/con.*` | CON interpreter (port of `tools/con.py`) | `vfs` |
-| `engine/sm.*` | static meshes, `.rs` shaders | `con` (`lower`) |
+| `engine/conscript.*` | CON interpreter (port of `tools/conscript.py`) | `vfs` |
+| `engine/sm.*` | static meshes, `.rs` shaders | `conscript` (`lower`) |
 | `engine/tm.*` | tree meshes | std only |
 | `engine/anim.*` | skeletons, skins, animations, pose, skinning | `math` |
 | `engine/mat.h` | 4x4 matrices, game rotation convention | std only |
-| `engine/scene.*` | instances → mesh paths + world matrices | `con`, `vfs`, `math` |
+| `engine/scene.*` | instances → mesh paths + world matrices | `conscript`, `vfs`, `math` |
 | `engine/damage.*` | MaterialManager damage table | std only |
-| `engine/conquest.*` | flags and tickets | `con` |
-| `engine/physics.*` | Jolt world, vehicle parts as forces ([ADR 0004](adr/0004-jolt-physics.md)) | `scene`, `sm`, `terrain`, `con`, `math`, Jolt |
+| `engine/conquest.*` | flags and tickets | `conscript` |
+| `engine/physics.*` | Jolt world, vehicle parts as forces ([ADR 0004](adr/0004-jolt-physics.md)) | `scene`, `sm`, `terrain`, `conscript`, `math`, Jolt |
 | `engine/nav.*` | path-finding maps, A* | std only |
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |
 | `engine/hud.*` | `.font`, HUD layout as quads | std only |
 | `engine/net.*` | the original's UDP transport packets and payload bit stream, in and out; no sockets ([network.md](../formats/network.md)) | std only |
-| `engine/sound.*` | template → sound script, file cache, plays on the mixer | `audio`, `con`, `vfs` |
-| `engine/effects.*` | effect templates, particle simulation, sprites to draw | `con`, `scene` (`parse_vec3`), `math` |
-| `engine/game.*` | game layer: vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `damage`, `conquest`, `sai`, `nav`, `effects`, `hud` (types), `con`, `terrain` |
+| `engine/sound.*` | template → sound script, file cache, plays on the mixer | `audio`, `conscript`, `vfs` |
+| `engine/effects.*` | effect templates, particle simulation, sprites to draw | `conscript`, `scene` (`parse_vec3`), `math` |
+| `engine/game.*` | game layer: vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `damage`, `conquest`, `sai`, `nav`, `effects`, `hud` (types), `conscript`, `terrain` |
 | `engine/render.*` (library `obf_render`) | OpenGL renderer: terrain, meshes, skinning, sky, tracers, effect sprites, HUD quads | `game` (views), `hud`, `scene`, `sm`, `tm`, `anim`, `dds`, epoxy |
-| `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `con` |
+| `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `conscript` |
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
 | `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop | `game`, `render`, `sound`, `controls`, SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL | `game` |
-| `tools/*.py` | Python reference implementations | `rfa` ← `con` ← `sm`, `tm`, `anim`, `pathfinding` |
+| `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding` |
 
 ## Rules
 
@@ -43,4 +43,4 @@
 
 ## Accepted exceptions
 
-- `terrain` scans `Terrain.con` lines directly although `con` now exists (marked `shortcut:` in code); move it onto `con` when terrain needs more settings.
+- `terrain` scans `Terrain.con` lines directly although `conscript` now exists (marked `shortcut:` in code); move it onto `conscript` when terrain needs more settings.

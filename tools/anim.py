@@ -8,7 +8,7 @@ Usage: anim.py <BF1942_DIR> <mod> <file.ske|.skn|.baf>   print a summary
 import struct
 import sys
 
-from con import load_mod
+from conscript import load_mod
 
 
 def _names(d, o, count):

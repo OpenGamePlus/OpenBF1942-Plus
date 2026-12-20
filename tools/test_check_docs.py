@@ -32,6 +32,10 @@ class CheckDocsTest(unittest.TestCase):
         d = make_repo({"README.md": "`tools/gone.py`", "tools/x.py": ""})
         self.assertIn("missing path", check(d)[0])
 
+    def test_windows_reserved_name(self):
+        d = make_repo({"docs/con.md": "", "tools/aux.py": "", "tools/conscript.py": ""})
+        self.assertEqual(sorted(p.split(":")[0] for p in check(d)), [os.path.join("docs", "con.md"), os.path.join("tools", "aux.py")])
+
     def test_personal_data(self):
         for text in ["C:\\Games\\X", "/home/someone/x", "/mnt/c/x", "host 192.0.2.1", "-----BEGIN PRIVATE KEY"]:
             d = make_repo({"README.md": text})

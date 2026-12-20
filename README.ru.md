@@ -113,7 +113,7 @@ ctest --test-dir build
 ```sh
 python3 tools/rfa.py list    "<BF1942_DIR>/Mods/bf1942/Archives/ai.rfa"
 python3 tools/rfa.py extract "<BF1942_DIR>/Mods/bf1942/Archives/ai.rfa" out/
-python3 tools/con.py "<BF1942_DIR>" bf1942 Wake    # загрузить уровень, вывести сводку
+python3 tools/conscript.py "<BF1942_DIR>" bf1942 Wake    # загрузить уровень, вывести сводку
 python3 tools/sm.py "<BF1942_DIR>" bf1942 standardMesh/willy_hul_m1 out/jeep   # OBJ + текстуры
 python3 -m unittest discover tools     # тесты
 python3 tools/check_docs.py            # проверки документации

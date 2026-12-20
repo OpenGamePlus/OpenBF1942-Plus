@@ -8,7 +8,7 @@ Usage: meme.py <BF1942_DIR> <mod> <file> [name filter]   print the object tree (
 import struct
 import sys
 
-from con import load_mod
+from conscript import load_mod
 
 VERSION = "MemeFile 2.0"
 CLASS_PREFIX = "dice::meme::"

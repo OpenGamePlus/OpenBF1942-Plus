@@ -12,9 +12,9 @@ CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_s
 dist/                release packaging: windows/play.bat + README.txt (in the zip), release-notes.md
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, architecture/adr/, roadmap/, ai/
-engine/              C++ engine: rfa, vfs, dds, terrain, con, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, net, game, render, mat.h, mapview.cpp, sim.cpp, test_engine.cpp
+engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, net, game, render, mat.h, mapview.cpp, sim.cpp, test_engine.cpp
 tools/rfa.py         RFA archive reader (list, extract)
-tools/con.py         CON interpreter + virtual file system (mod/level loader)
+tools/conscript.py   CON interpreter + virtual file system (mod/level loader)
 tools/sm.py          static mesh reader, .rs shader parser, OBJ export
 tools/tm.py          tree mesh reader
 tools/anim.py        skeleton, skin and animation readers, pose and skinning reference
@@ -30,19 +30,19 @@ tools/test_*.py      unit tests (synthetic data only)
 | Subsystem | State | Reference |
 |---|---|---|
 | RFA archives | done, verified on the full retail install | [rfa.md](../formats/rfa.md) |
-| CON scripts | interpreter done; all 78 levels load with every placed object resolved | [con.md](../formats/con.md) |
+| CON scripts | interpreter done; all 78 levels load with every placed object resolved | [conscript.md](../formats/conscript.md) |
 | Static meshes (`.sm`, `.rs`) | done; all 2,527 meshes parse, OBJ export with textures; collision triangles + materials decoded, drawn with `--collision` | [sm.md](../formats/sm.md) |
 | Tree meshes (`.tm`) | done; all 130 parse (Python + C++), drawn with sprite billboards | [tm.md](../formats/tm.md) |
 | Textures (`.dds`/`.tga`) | C++: DDS DXT1/3/5, uncompressed TGA (24/32-bit, colour-mapped, gray); anisotropic filtering; cut-outs tested at full resolution | — |
 | Terrain | heightmap, colour tiles, detail texture (`detailTexName`), water plane, sky box, per-level fog (`renderer.fogStart/End`), sky fogged as at 250 m, sun light (`sunLightDirectionVec`, x and z negated); all 78 levels open. Matched against the original client on Berlin and El Alamein except Berlin's street brightness | [terrain.md](../formats/terrain.md) |
-| Map objects in the viewer | static and tree meshes, child templates, spawned vehicles, animated meshes, object lightmaps; first LOD only, no effects | [con.md](../formats/con.md#object-placement) |
+| Map objects in the viewer | static and tree meshes, child templates, spawned vehicles, animated meshes, object lightmaps; first LOD only, no effects | [conscript.md](../formats/conscript.md#object-placement) |
 | Skeletons, skins, animations | Python + C++. `.baf` quaternions conjugated, biped roots turned from Max space. CPU skinning with smooth posed normals; state animations, per-weapon arm states (`copyState`, `copyState2`), fire / reload (fitted to `reloadTime`), held weapons on their skeleton, first-person arms, seated soldiers | [anim.md](../formats/anim.md) |
 | Physics + vehicles | Jolt world: terrain height field, static `.sm` collision; drivable cars, tanks, aircraft and boats (`--drive`), handling uncalibrated; collision damage from ground, static and water impacts | [vehicles.md](../formats/vehicles.md), [ADR 0004](../architecture/adr/0004-jolt-physics.md) |
 | Weapons and damage | vehicle guns from their posed barrel, the soldier kit (keys 1–9) with magazines and reload; ballistic projectiles; damage from MaterialManager tables and the armour face hit; explosions with radius; supply depots for soldiers and vehicles (vehicle guns have rounds); wrecks | [weapons.md](../formats/weapons.md) |
 | Soldier on foot | `--play 1` or `2`: team soldier with the whole kit, first / third person, crouch / prone, parachute and fall damage; bots of both teams (see, shoot, crouch, throw grenades, fall back on pistols, lay mines and packs, run for flags on path-finding routes, board and crew vehicles); conquest flags and tickets, TDM team scores, CTF flags (`engine/conquest.*`, `--mode`, `--score-limit`), ship spawn points, deaths and respawns | [vehicles.md](../formats/vehicles.md#soldiers-on-foot-implemented-unverified) |
 | Vehicle crews | seats from nested `PlayerControlObject`s (weapon, mouse-look parts, `SeatObject`, exit); player number keys 1–8 (as the original's `c_PIMenuSelect`; F1–F8 are the radio); bot drivers on the tank / landing-craft maps, gunners aiming through the seat's look inputs, troop boats that land their passengers, gunners on larger ships (never sailed), pilots that take off, fly to the flags on an autopilot and strafe what is ahead | [vehicles.md](../formats/vehicles.md), [weapons.md](../formats/weapons.md#ai-implemented-placeholder) |
 | Strategic AI | the level's `ai/` areas and strategies: per team a strategy chosen by its prerequisites, bots sent to attack and defend areas (co-op and conquest; `engine/sai.*`) | [ai.md](../formats/ai.md) |
-| Controls | the window's keys, mouse axes, sensitivity and inversion from the original's `ControlMap` profile scripts, per map (foot, land / sea, air); defaults without them (`engine/controls.*`) | [con.md](../formats/con.md#controls-implemented-in-the-game-window) |
+| Controls | the window's keys, mouse axes, sensitivity and inversion from the original's `ControlMap` profile scripts, per map (foot, land / sea, air); defaults without them (`engine/controls.*`) | [conscript.md](../formats/conscript.md#controls-implemented-in-the-game-window) |
 | Audio | SDL2 device, own mixer; `.ssc` patches by role (shot, reload, distant, automatic loop), driven engines | [sound.md](../formats/sound.md), [ADR 0006](../architecture/adr/0006-audio.md) |
 | Effects | C++. `EffectBundle` / `Emitter` / `SpriteParticle` simulated on the CPU, drawn as sorted sprites: muzzle flashes, shot end effects, impacts, vehicle damage smoke and fire, destruction | [effects.md](../formats/effects.md) |
 | HUD | `.font` text and the original health bar and magazine textures: crosshair, tickets and flags, health, weapon and rounds, vehicle and seat, kill / capture feed, radio menu; minimap from the colour tiles with `setMinimapIcon` markers | [hud.md](../formats/hud.md) |
@@ -63,7 +63,7 @@ tools/test_*.py      unit tests (synthetic data only)
 | Docs site | GitHub Pages from `docs/Doxyfile`, built by `.github/workflows/pages.yml` on every push to main |
 | List archive | `python3 tools/rfa.py list <archive.rfa>` |
 | Extract archive | `python3 tools/rfa.py extract <archive.rfa> <out_dir>` |
-| Load mod + level | `python3 tools/con.py <BF1942_DIR> <mod> [level] [mode]` |
+| Load mod + level | `python3 tools/conscript.py <BF1942_DIR> <mod> [level] [mode]` |
 | Export mesh | `python3 tools/sm.py <BF1942_DIR> <mod> standardMesh/<name> <out_dir>` |
 | Record game traffic | `python3 tools/bfnet.py record <port> <server_ip> <server_port> <out.jsonl> <seconds>` (holds personal data: never commit) |
 | Summarise a recording | `python3 tools/bfnet.py summary <in.jsonl>` |

@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "con.h"
+#include "conscript.h"
 #include "controls.h"
 #include "game.h"
 #include "mat.h"

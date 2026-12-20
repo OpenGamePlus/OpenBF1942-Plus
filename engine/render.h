@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "con.h"
+#include "conscript.h"
 #include "game.h"
 #include "hud.h"
 #include "scene.h"
