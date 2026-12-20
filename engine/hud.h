@@ -49,7 +49,12 @@ struct HudInfo {
     float spread = 0;               // weapon deviation as a fraction of the half screen height (opens the crosshair)
     int rounds = -1, spare = 0;     // rounds -1: unlimited (not shown)
     bool reloading = false;
-    std::vector<std::string> feed;  // newest last
+    struct FeedLine {
+        std::string text;
+        std::string flag;  // the killer's national flag texture (kill messages); empty: none
+        int team = 0;      // the killer's team: its colour; 0 white
+    };
+    std::vector<FeedLine> feed;  // newest last
     // radio bar: closed, the category row (F8 shows / hides it); open, its category on top and a row of messages
     struct RadioButton {
         std::string icon, label;  // menu/texture/radio/icon_<x>; empty icon: nothing on that key

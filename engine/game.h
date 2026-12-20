@@ -39,6 +39,7 @@ struct GameOptions {
     // (retail ServerSettings.con: 100 each); the server scales damage to the shooter's own team by it, clamped to 0-200 %
     float friendly_fire = 1;
     int max_players = 32;    // --max-players: game.serverMaxPlayers (retail 32); bots fill the places the player leaves
+    std::string player_name = "Player";  // the profile's game.setPlayerName
 };
 
 // One frame of player input (keys and mouse, already mapped).
@@ -284,6 +285,7 @@ private:
     struct Bot {
         int ch = -1, team = 0;
         std::string tmpl;
+        std::string name;  // first + second name from the level's singleplayer/bots.con name lists
         size_t first = 0, parts = 0;
         size_t held_first = 0, held_parts = 0;  // its primary weapon's draw items
         float hp = 30, yaw = 0, pos[3] = {};
@@ -467,7 +469,16 @@ private:
     float hand_next = 0, player_hp = 30, respawn_at = -1, now = 0;
     bool player_dead = false;
     float player_died_at = 0, player_died[3] = {};  // when and where, for the camera and the body
-    std::vector<std::pair<float, std::string>> feed;  // (game time, message): kills, captures, destroyed vehicles
+    std::vector<std::pair<float, HudInfo::FeedLine>> feed;  // (game time, line): kills, captures, destroyed vehicles
+    struct Killer {
+        std::string name, weapon;  // the shooter's name, its weapon's (or vehicle's) template name
+        int team = 0;
+    };
+    std::map<int, Killer> killers_;  // shot id -> who fired it
+    std::map<int, std::pair<std::vector<std::string>, std::vector<std::string>>> names_;  // team -> first, second names
+    std::string bot_name(int tm);
+    std::string display(const std::string& tmpl) const;  // a template's name as written (Sherman, Panzerschreck)
+    void kill_line(const Killer* k, const std::string& victim);  // "Killer [weapon] Victim" in the killer's colour
     void announce(int patch);  // a GamePlay.ssc announcement to the player, in its language
     void heal(float t);        // the player's medic pack in use
     float healed_sound_ = -10;
@@ -482,9 +493,9 @@ private:
     int radio_menu_ = -1;  // open radio category, -1 closed
     bool radio_bar_ = true;  // the radio category row shown (F8)
     float radio_until_ = 0, tickets_start_ = 0;
-    void note(std::string m) {
+    void note(std::string m, std::string flag = "", int tm = 0) {
         while (!feed.empty() && now - feed.front().first > 6) feed.erase(feed.begin());
-        feed.emplace_back(now, std::move(m));
+        feed.emplace_back(now, HudInfo::FeedLine{std::move(m), std::move(flag), tm});
     }
     std::mt19937 rng{1942};  // AI aim error; fixed seed: --shot runs repeat
 };

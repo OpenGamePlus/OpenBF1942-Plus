@@ -829,6 +829,11 @@ int main() {
         assert(c.axis("defaultplayerinputcontrolmap", "c_pithrottle", down) == -1);
         keys["numpad0"] = true;
         assert(c.held("defaultplayerinputcontrolmap", "c_pifire", down) && c.maps.size() == 1);
+        assert(Controls::player_name(root.string(), "m").empty());  // no Profile.con
+        fs::create_directories(st / "Profiles" / "Mine");
+        std::ofstream(st / "Profile.con") << "rem ** Mine **\r\ngame.setProfile \"Mine\"\r\n";
+        std::ofstream(st / "Profiles" / "Mine" / "GeneralOptions.con") << "game.setPlayerName \"Some One\"\r\n";
+        assert(Controls::player_name(root.string(), "m") == "Some One");
         fs::remove_all(root);
     }
 
@@ -1199,8 +1204,16 @@ int main() {
         assert(threw);
         HudInfo info;
         assert(hud_layout(f, info, 640, 480).empty());  // no player, no HUD
-        info.on = true, info.hp = 50, info.feed = {"A"};
-        assert(hud_layout(f, info, 640, 480).size() == 11);  // crosshair 4 + dot, ticket boxes 3, health panel and bar, feed "A" (no digit glyphs)
+        info.on = true, info.hp = 50, info.feed = {{"A", "", 0}};
+        assert(hud_layout(f, info, 640, 480).size() == 12);  // crosshair 4 + dot, ticket boxes 3, health panel and bar, feed bar and "A" (no digit glyphs)
+        {  // a kill line: the killer's flag at (10, 104) and the text in its team colour (allies blue)
+            HudInfo k = info;
+            k.feed = {{"A", "menu/texture/flag_us", 2}};
+            std::vector<HudQuad> kq = hud_layout(f, k, 800, 600);
+            auto flag = std::find_if(kq.begin(), kq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/flag_us"; });
+            auto glyph = std::find_if(kq.begin(), kq.end(), [](const HudQuad& q) { return q.tex.empty() && q.u0 >= 0 && q.x == 40; });
+            assert(flag != kq.end() && flag->x == 10 && flag->y == 104 && glyph != kq.end() && glyph->rgba[2] == 1 && glyph->rgba[0] < 0.5f);
+        }
         {  // crosshair at 1920 x 1080 as the original's: yellow, left tick 24 px long ending 10 px left of the centre; opens with spread
             std::vector<HudQuad> c = hud_layout(f, info, 1920, 1080);
             assert(c[0].rgba[2] == 0 && c[0].rgba[0] > 0.99f && c[0].w == 24 && c[0].x + c[0].w == 950 && c[0].h == 2);
@@ -1254,7 +1267,7 @@ int main() {
         near.x = 625, near.z = 400, near.tex = "menu/texture/minimap/map_dot", far.x = 900, far.z = 400;
         info.icons = {near, far};
         std::vector<HudQuad> mq = hud_layout(f, info, 640, 480);
-        assert(mq.size() == 20);  // 11 + frame + map + 3 + 3 grid lines + the near marker
+        assert(mq.size() == 21);  // 12 + frame + map + 3 + 3 grid lines + the near marker
         auto map = std::find_if(mq.begin(), mq.end(), [](const HudQuad& q) { return q.tex == "@minimap"; });
         assert(map != mq.end() && std::fabs(map->u0 - 0.3f) < 1e-6f && std::fabs(map->u1 - 0.7f) < 1e-6f && map->v0 > map->v1);
         const HudQuad& dot = *std::find_if(mq.begin(), mq.end(), [&](const HudQuad& q) { return q.tex == near.tex; });  // 125 m east of 200

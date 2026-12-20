@@ -145,6 +145,9 @@ int run(int argc, char** argv) {
     }
 
     GameOptions opt;
+    opt.player_name = Controls::player_name(argv[1], argv[2]);
+    if (opt.player_name.empty()) opt.player_name = Controls::player_name(argv[1], "bf1942");
+    if (opt.player_name.empty()) opt.player_name = "Player";
     opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty(), opt.score_limit = score_limit, opt.time_limit = time_limit, opt.friendly_fire = friendly_fire, opt.max_players = max_players;
     Game game(vfs, con, hm, info, scene, spawns, opt, Camera{cx, cy, cz, yaw, pitch}, objects);
     {  // the game's texts (radio menu and messages), a loose file of the mod folder; without it keys are shown

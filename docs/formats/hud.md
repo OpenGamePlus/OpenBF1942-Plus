@@ -58,7 +58,7 @@ A screen-space overlay drawn after the 3D scene:
 - tickets per team with their flags, above the minimap (top right);
 - health bar and weapon, bottom left;
 - the vehicle's hit points, bottom right;
-- a 6-second feed of kills, captures and destroyed vehicles, top left;
+- a 6-second feed of kills, captures and destroyed vehicles, top left, as measured on maintainer captures (1920 × 1080): a line every 13.3 units from y 105, text 9 units high at x 40, a white bar 1.25 units wide at x 5 along the lines. A kill reads `Killer [weapon] Victim` in the killer's team colour (axis 255 89 89, allies 102 153 255) after its national flag (16 × 10.5 units at x 10); the weapon is the hand weapon's template name or, fired from a vehicle (or a run-over), the vehicle's. The original writes display names that are not in the game data (`Panzerschreck` for the `Panzershreck` template): ours shows the template's own spelling. Bots are named from the lists the level's `singleplayer/bots.con` runs (`game/common/<nation>names.con`: `game.addFirstNameOnTeam` / `addSecondNameOnTeam <team> <name>`, a random first and second name); the player from the profile (`Settings/Profile.con` `game.setProfile`, then `Profiles/<p>/GeneralOptions.con` `game.setPlayerName`). Deaths without a shooter read `Victim died` (the original's text unread); captures and our notes are white without a flag;
 - VICTORY / DEFEAT.
 
 The pixel scale is height / 480, rounded. The weapon line shows rounds / spare magazines and RELOADING.

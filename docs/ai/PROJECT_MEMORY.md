@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Kill messages as the original's
+
+- `Killer [weapon] Victim` in the killer's team colour with its flag and a white bar, measured on the captures. Each shot records its shooter (a vehicle's by the seat holding the weapon); bots take names from the level's name lists, the player from the profile's `game.setPlayerName`.
+- Weapon display names (`Panzerschreck`) are not in the game data: template names shown.
+
 ## 2026-12-20 — Minimap as the original's
 
 - From the captures: the player is the ring icon (dark disc and arrow) turned to the view, teammates are soldier arrows turned to their heading, the grid cell (`D4`) is written bottom left, and a strip under the map shows each control point's owner. Markers drawn square (turned non-square quads squashed the ring). Still north-up, as the original; out-of-bounds hatching not drawn.

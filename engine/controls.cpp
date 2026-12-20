@@ -106,6 +106,28 @@ void Controls::parse(const std::string& text) {
     }
 }
 
+std::string Controls::player_name(const std::string& game_dir, const std::string& mod) {
+    std::string settings = game_dir + "/Mods/" + mod + "/Settings/", text;
+    // the argument after a command, to the end of the line, quotes and spaces trimmed
+    auto value = [](const std::string& body, const std::string& cmd) {
+        std::istringstream lines(body);
+        for (std::string l; std::getline(lines, l);) {
+            std::string lo = low(l);
+            size_t at = lo.find(cmd);
+            if (at == std::string::npos || lo.find_first_not_of(" \t") != at) continue;
+            std::string v = l.substr(at + cmd.size());
+            while (!v.empty() && (v.back() == '\r' || v.back() == ' ' || v.back() == '\t' || v.back() == '"')) v.pop_back();
+            size_t b = v.find_first_not_of(" \t\"");
+            return b == std::string::npos ? std::string() : v.substr(b);
+        }
+        return std::string();
+    };
+    if (!read_file(settings + "Profile.con", text)) return "";
+    std::string profile = value(text, "game.setprofile");
+    if (profile.empty() || !read_file(settings + "Profiles/" + profile + "/GeneralOptions.con", text)) return "";
+    return value(text, "game.setplayername");
+}
+
 bool Controls::load(const std::string& game_dir, const std::string& mod) {
     std::string settings = game_dir + "/Mods/" + mod + "/Settings/", root;
     if (!read_file(settings + "Controls.con", root)) return false;

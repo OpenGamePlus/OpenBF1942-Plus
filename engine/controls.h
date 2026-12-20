@@ -32,6 +32,9 @@ public:
     // <game_dir>/Mods/<mod>/Settings/Controls.con, following its run lines (a missing profile file is taken from
     // Profiles/Default). Replaces the defaults; false (defaults kept) when the file is missing or binds nothing.
     bool load(const std::string& game_dir, const std::string& mod);
+    // The profile's player name: Settings/Profile.con game.setProfile "<p>", then Profiles/<p>/GeneralOptions.con
+    // game.setPlayerName <name> (quotes dropped); empty when either is missing.
+    static std::string player_name(const std::string& game_dir, const std::string& mod);
 
     using Down = std::function<bool(const std::string& key)>;
     // Of the input's bindings the one furthest from 0: keys -1..1, the mouse as given (motion[0] x, [1] y, see scale()).

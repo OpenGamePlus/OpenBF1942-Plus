@@ -237,9 +237,20 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
             vsolid(634 + 22.5f * static_cast<float>(k), 211, 12, 4.4f, in.flag_teams[k] == 2 ? blue : in.flag_teams[k] == 1 ? red : none);
     }
 
-    // kill / capture feed, top left below where the original's radio bar sits, newest at the bottom
-    float fy = 40 * sy;
-    for (const std::string& m : in.feed) text(m, 6 * sx, fy, white), fy += lh;
+    // kill / capture feed, top left under the radio bar, newest at the bottom. Measured on the maintainer's captures
+    // (1920 x 1080): a line every 13.3 units from y 105, text at x 40, ~9 units high, in the killer's team colour (axis
+    // 255 89 89, allies 102 153 255); the killer's flag (16 x 10.5) at x 10; a white bar (1.25 wide) at x 5 along all
+    // the lines. Captures, wrecks and our own notes are white, without a flag.
+    if (!in.feed.empty()) {
+        const float red[4] = {1, 89 / 255.0f, 89 / 255.0f, 1}, blue[4] = {102 / 255.0f, 153 / 255.0f, 1, 1};
+        vsolid(5, 103.3f, 1.25f, 13.3f * static_cast<float>(in.feed.size()) - 1.7f, white);
+        float fy = 105;
+        for (const HudInfo::FeedLine& m : in.feed) {
+            if (!m.flag.empty()) V(10, fy - 1, 16, 10.5f, m.flag, 0, 0, 1, 1);
+            vtext(m.text, 40, fy, 9, m.team == 1 ? red : m.team == 2 ? blue : white);
+            fy += 13.3f;
+        }
+    }
 
     // radio bar, top left: 64 x 32-texel buttons (frame and icon) with the key written on them, labels below; key
     // slots measured on the captures. Closed: the categories. Open: its category above its slot, its messages below,

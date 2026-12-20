@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <stdexcept>
 #include <tuple>
 
@@ -284,6 +285,29 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         std::vector<const SpawnPt*> places[3];
         for (const SpawnPt& sp : spawn_points)
             if (int tm = spawn_team(sp, 2)) places[tm].push_back(&sp);
+        // Bot names: the name lists the level's singleplayer/bots.con runs (game/common/<nation>names.con:
+        // game.addFirstNameOnTeam / addSecondNameOnTeam <team> <name>, 64 each).
+        if (vfs.has(con.level_dir + "/singleplayer/bots.con")) {
+            std::vector<uint8_t> bc = vfs.read(con.level_dir + "/singleplayer/bots.con");
+            std::istringstream lines(std::string(bc.begin(), bc.end()));
+            for (std::string l; std::getline(lines, l);) {
+                std::istringstream w(l);
+                std::string cmd, path;
+                if (!(w >> cmd >> path) || lower(cmd) != "run" || lower(path).find("names") == std::string::npos) continue;
+                std::string file = Vfs::key(path) + ".con";
+                if (!vfs.has(file)) continue;
+                std::vector<uint8_t> nb = vfs.read(file);
+                std::istringstream nl(std::string(nb.begin(), nb.end()));
+                for (std::string n; std::getline(nl, n);) {
+                    std::istringstream nw(n);
+                    std::string c, name;
+                    int t = 0;
+                    if (!(nw >> c >> t >> name)) continue;
+                    if (lower(c) == "game.addfirstnameonteam") names_[t].first.push_back(name);
+                    else if (lower(c) == "game.addsecondnameonteam") names_[t].second.push_back(name);
+                }
+            }
+        }
         for (int tm = 1; tm <= 2; ++tm) {
             if (!team_skins.count(tm)) continue;
             const std::vector<const SpawnPt*>& at = places[tm];
@@ -292,6 +316,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 const SpawnPt* sp = want <= at.size() ? at[i * at.size() / want] : i < at.size() ? at[i] : nullptr;
                 Bot b;
                 b.team = tm, b.tmpl = team_skins[tm], b.hp = hitpoints(b.tmpl), b.first = scene.size();
+                b.name = bot_name(tm);
                 b.kit = static_cast<int>(bots.size() % 5);  // the five classes in turn
                 b.weapon = weapon_def(con, primary(tm, b.kit));
                 b.ammo = Ammo::full(b.weapon);
@@ -433,6 +458,30 @@ void Game::tracers(std::vector<float>& out) {
     tracers_ = std::move(live);  // forget rounds that ended
 }
 
+std::string Game::bot_name(int tm) {
+    auto it = names_.find(tm);
+    if (it == names_.end() || it->second.first.empty() || it->second.second.empty()) return "Bot " + std::to_string(bots.size() + 1);
+    const auto& [first, second] = it->second;
+    return first[rng() % first.size()] + " " + second[rng() % second.size()];
+}
+
+std::string Game::display(const std::string& tmpl) const {
+    auto ts = con.templates.find("objecttemplate");
+    if (ts == con.templates.end()) return tmpl;
+    auto t = ts->second.find(lower(tmpl));
+    return t == ts->second.end() ? tmpl : t->second.name;
+}
+
+// The original's kill message (maintainer captures): the killer's national flag, then "Killer [weapon] Victim" in
+// the killer's team colour; the weapon is the hand weapon's template or, from a vehicle, the vehicle's.
+// shortcut: deaths without a killer (falls, the crew of a crash) read "Victim died" (the original's text unread).
+void Game::kill_line(const Killer* k, const std::string& victim) {
+    if (!k || k->name.empty()) return note(victim + " died");
+    std::string flag = team_skins.count(k->team) ? minimap_icon(team_skins.at(k->team), nullptr) : "";
+    std::printf("kill: %s [%s] %s\n", k->name.c_str(), k->weapon.c_str(), victim.c_str());
+    note(k->name + " [" + k->weapon + "] " + victim, flag, k->team);
+}
+
 int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], int ignore_vehicle, int ignore_character, int tag) {
     // Fired from a vehicle: the shot keeps the vehicle's velocity (bombs have velocity 0). shortcut: unverified.
     float vel[3] = {vel_in[0], vel_in[1], vel_in[2]}, carried[3] = {};
@@ -440,6 +489,24 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
     for (int i = 0; i < 3; ++i) vel[i] += carried[i];
     int id = phys.fire(pos, vel, w.material, w.material2, w.ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce);
     if (w.tracer_every > 0 && ++tracer_rounds_[w.name] % w.tracer_every == 0) tracers_.insert(id);
+    {  // who fired it, for the kill message: a soldier by its character, a vehicle's weapon by the seat holding it
+        Killer k;
+        k.team = tag, k.weapon = display(w.name);
+        if (ignore_character >= 0 && ignore_character == player) k.name = opt.player_name;
+        for (const Bot& b : bots)
+            if (ignore_character >= 0 && b.ch == ignore_character) k.name = b.name;
+        for (const Veh& v : vehicles)
+            if (ignore_vehicle >= 0 && v.id == ignore_vehicle) {
+                k.weapon = display(v.name);
+                for (const Seat& st : v.seats)
+                    if (st.who != -2 && k.name.empty() && (st.weapon.name == w.name || st.alt.name == w.name))
+                        k.name = st.who == -1 ? opt.player_name : bots[static_cast<size_t>(st.who)].name;
+            }
+        // shortcut: entries are never removed per shot (splash hits several targets); cleared in bulk, so a shot
+        // still flying at that moment kills without a name. Erase on the shot's end if that shows.
+        if (killers_.size() > 4096) killers_.clear();
+        killers_[id] = k;
+    }
     if (!w.end_effect.empty()) {
         if (end_effects.size() > 4096) end_effects.clear();  // shots that ended without a hit leave entries behind
         end_effects[id] = w.end_effect;
@@ -1327,15 +1394,15 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 // that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
 void Game::apply_hits() {
     auto ff = [&](int tag, int target_team) { return tag == target_team ? opt.friendly_fire : 1.0f; };
-    auto hurt_player = [&](float d, int tag) {
+    auto hurt_player = [&](float d, int tag, const Killer* k = nullptr) {
         player_hp -= d;
         std::printf("you are hit: %.1f hp left\n", std::max(0.0f, player_hp));
         float p[3];
         phys.character_position(player, p);
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
-        if (player_hp <= 0) player_dies(tag);
+        if (player_hp <= 0) kill_line(k, opt.player_name), player_dies(tag);
     };
-    auto hurt_bot = [&](Bot& b, float d, int tag) {
+    auto hurt_bot = [&](Bot& b, float d, int tag, const Killer* k = nullptr) {
         b.hp -= d;
         voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
         if (b.hp > 0) return;
@@ -1345,9 +1412,9 @@ void Game::apply_hits() {
         game.death(b.team, tag);
         ++deaths[static_cast<size_t>(std::clamp(b.team, 0, 2))];
         if (tag == team) std::printf("%s (team %d) killed\n", b.tmpl.c_str(), b.team);
-        note(b.tmpl + (tag == team ? " killed by your team" : " killed"));
+        kill_line(k, b.name);
     };
-    auto hurt_vehicle = [&](size_t i, float d, int armour, int tag) {
+    auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k = nullptr) {
         Veh& v = vehicles[i];
         v.hp -= d;
 #ifndef NDEBUG  // Debug builds only: hundreds of hits per battle flood the console
@@ -1370,10 +1437,10 @@ void Game::apply_hits() {
             if (st.who >= 0) {
                 Bot& cb = bots[static_cast<size_t>(st.who)];
                 leave(cb);
-                hurt_bot(cb, 1e6f, tag);
+                hurt_bot(cb, 1e6f, tag, k);
             }
         note(v.name + " destroyed");
-        if (static_cast<int>(i) == cur && player >= 0) get_in_out(), player_dies(tag);  // the crew dies with it
+        if (static_cast<int>(i) == cur && player >= 0) get_in_out(), kill_line(k, opt.player_name), player_dies(tag);  // the crew dies with it
         phys.drive(v.id, 0, 0);
     };
     for (const Physics::Hit& h : phys.take_hits()) {
@@ -1390,6 +1457,8 @@ void Game::apply_hits() {
             if (!fx2.empty()) effect(fx2, h.pos);
         }
         bool splash = h.radius > 0 && h.material2 >= 0;
+        auto who = killers_.find(h.shot);
+        const Killer* k = who == killers_.end() ? nullptr : &who->second;
         auto direct = [&](int target) {
             return damage.damage(h.material, target) + (h.material2 >= 0 && !splash ? damage.damage(h.material2, target) : 0.0f);
         };
@@ -1399,18 +1468,18 @@ void Game::apply_hits() {
         if (h.character >= 0 && h.character == player) {
             float hh = h.height * 1.8f / (posture == 2 ? 0.7f : posture == 1 ? 1.2f : 1.8f);  // as if standing
             part = hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42;
-            if (!player_dead) hurt_player(direct(part) * ff(h.tag, team), h.tag);
+            if (!player_dead) hurt_player(direct(part) * ff(h.tag, team), h.tag, k);
         } else if (h.character >= 0) {
             for (Bot& b : bots)
                 if (b.ch == h.character && !b.dead) {
                     float hh = h.height * 1.8f / body_height(b.posture);  // as if standing
-                    hurt_bot(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag);
+                    hurt_bot(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag, k);
                 }
         } else if (h.vehicle >= 0) {
             for (size_t i = 0; i < vehicles.size(); ++i)
                 if (vehicles[i].id == h.vehicle && !vehicles[i].wrecked) {
                     int target = h.armor >= 0 ? h.armor : vehicles[i].material;
-                    hurt_vehicle(i, direct(target) * ff(h.tag, vehicles[i].team), target, h.tag);
+                    hurt_vehicle(i, direct(target) * ff(h.tag, vehicles[i].team), target, h.tag, k);
                 }
         }
         for (Target& tg : targets_) {  // objective targets: a hit on (or within 0.5 m of) the box, and the blast
@@ -1426,18 +1495,18 @@ void Game::apply_hits() {
         if (player >= 0 && !player_dead && cur < 0) {
             float q[3];
             phys.character_position(player, q);
-            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f * ff(h.tag, team), h.tag);
+            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f * ff(h.tag, team), h.tag, k);
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
-                if (float f = falloff(b.pos, 1); f > 0) hurt_bot(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag);
+                if (float f = falloff(b.pos, 1); f > 0) hurt_bot(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k);
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked) continue;
             Mat4 m = phys.transform(vehicles[i].id);
             float q[3] = {m.m[12], m.m[13], m.m[14]};
             // shortcut: distance to the vehicle's centre of mass, not its hull
             if (float f = falloff(q, 0); f > 0)
-                hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag);
+                hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag, k);
         }
     }
     // Hull impacts, as the Mac client's GameServer::handleCollisionLandOrWater (read from the decompilation):
@@ -1490,8 +1559,10 @@ void Game::apply_hits() {
             run_over_at_[ch] = now;
             float hit = (sp - 3) * 15;
             std::printf("run over by %s at %.1f m/s: %.0f damage\n", v.name.c_str(), sp, hit);
-            if (bot) hurt_bot(*bot, hit * ff(v.team, bot->team), v.team);
-            else hurt_player(hit * ff(v.team, team), v.team);
+            Killer rk{"", display(v.name), v.team};  // the driver, with the vehicle as the weapon
+            if (!v.seats.empty() && v.seats[0].who != -2) rk.name = v.seats[0].who == -1 ? opt.player_name : bots[static_cast<size_t>(v.seats[0].who)].name;
+            if (bot) hurt_bot(*bot, hit * ff(v.team, bot->team), v.team, &rk);
+            else hurt_player(hit * ff(v.team, team), v.team, &rk);
         }
     }
 }
@@ -2356,7 +2427,7 @@ void Game::step(float t, float dt, const GameInput& in) {
             float p[3];
             phys.character_position(player, p);
             voice(player, p, soldier_tmpl, -1, player_hp <= 0);
-            if (player_hp <= 0) player_dies();
+            if (player_hp <= 0) kill_line(nullptr, opt.player_name), player_dies();
         }
         if (int want = lying ? 2 : in.crouch ? 1 : 0; cur < 0 && !player_dead && want != posture && phys.set_posture(player, want)) posture = want;
         placed_charges(in.detonate);
