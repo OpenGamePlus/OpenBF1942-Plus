@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Respawn panel and tank turret dial
+
+- Dead: "TIME TO SPAWN: n" and "SPAWN POINT SELECTED" boxes top centre, the radio bar hidden (the old "back in n s" note dropped). In a tank: the original's turret dial textures, the gun turned to the turret's angle on the hull (unverified which part turns).
+
 ## 2026-12-20 — Kill messages as the original's
 
 - `Killer [weapon] Victim` in the killer's team colour with its flag and a white bar, measured on the captures. Each shot records its shooter (a vehicle's by the seat holding the weapon); bots take names from the level's name lists, the player from the profile's `game.setPlayerName`.

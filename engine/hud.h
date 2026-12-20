@@ -46,6 +46,8 @@ struct HudInfo {
     std::vector<int> flag_teams;  // each control point's owner, in level order (the strip under the minimap)
     std::string weapon, vehicle;
     int vehicle_hp = -1;            // -1: on foot
+    float turret_yaw = -100;  // a tank's gun, radians clockwise from the hull's front (the dial); -100 none
+    int spawn_in = -1;              // dead: whole seconds to the respawn wave; -1 alive
     float spread = 0;               // weapon deviation as a fraction of the half screen height (opens the crosshair)
     int rounds = -1, spare = 0;     // rounds -1: unlimited (not shown)
     bool reloading = false;

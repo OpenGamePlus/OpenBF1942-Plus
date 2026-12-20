@@ -1206,6 +1206,19 @@ int main() {
         assert(hud_layout(f, info, 640, 480).empty());  // no player, no HUD
         info.on = true, info.hp = 50, info.feed = {{"A", "", 0}};
         assert(hud_layout(f, info, 640, 480).size() == 12);  // crosshair 4 + dot, ticket boxes 3, health panel and bar, feed bar and "A" (no digit glyphs)
+        {  // dead: the respawn panel (two boxes at x 305) with the seconds right-aligned at 554
+            HudInfo d = info;
+            d.spawn_in = 6;
+            std::vector<HudQuad> dq = hud_layout(f, d, 800, 600);
+            assert(std::count_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.x == 305 && q.w == 256; }) == 2);
+        }
+        {  // a tank: the turret dial's three icons, the gun turned by turret_yaw
+            HudInfo t = info;
+            t.turret_yaw = 0.5f;
+            std::vector<HudQuad> tq = hud_layout(f, t, 800, 600);
+            auto pipe = std::find_if(tq.begin(), tq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/ingame/icon_tank_turn_pipe_16x32"; });
+            assert(pipe != tq.end() && pipe->angle == 0.5f && tq.size() == hud_layout(f, info, 800, 600).size() + 3);
+        }
         {  // a kill line: the killer's flag at (10, 104) and the text in its team colour (allies blue)
             HudInfo k = info;
             k.feed = {{"A", "menu/texture/flag_us", 2}};

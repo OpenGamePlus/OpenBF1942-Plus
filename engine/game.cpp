@@ -1371,7 +1371,6 @@ void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def
 
 void Game::player_dies(int killer) {
     player_dead = true, player_died_at = game_time(), respawn_at = next_wave(game_time());
-    note("You were killed, back in " + std::to_string(static_cast<int>(std::ceil(respawn_at - player_died_at))) + " s");
     phys.character_position(player, player_died);  // the camera stays with the body
     phys.set_character_active(player, false);
     game.death(team, killer);
@@ -2823,6 +2822,7 @@ HudInfo Game::hud_info() const {
     float full = std::max(1.0f, hitpoints(soldier_tmpl));
     h.on = true, h.team = team, h.hp = static_cast<int>(std::ceil(std::max(0.0f, player_hp) * 100 / full));  // percent
     h.winner = game.winner;
+    if (player_dead) h.spawn_in = std::max(0, static_cast<int>(std::ceil(respawn_at - now)));
     for (int t = 0; t < 2; ++t)  // shortcut: TDM and CTF show the team score there (the original's HUD in them unmeasured)
         h.tickets[t] = game.tickets_count() || game.mode == 5 ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
         h.flags[t] = game.owned(t + 1);
@@ -2899,6 +2899,12 @@ HudInfo Game::hud_info() const {
         const Veh& v = vehicles[static_cast<size_t>(cur)];
         h.vehicle = v.name, h.vehicle_hp = static_cast<int>(std::ceil(std::max(0.0f, v.hp)));
         h.weapon = v.seats[static_cast<size_t>(seat)].weapon.name, h.rounds = -1, h.reloading = false;
+        if (const Seat& st = v.seats[static_cast<size_t>(seat)]; st.has_muzzle && defs.count(lower(v.name)) && defs.at(lower(v.name)) && defs.at(lower(v.name))->tracked) {
+            Mat4 hull = phys.transform(v.id);  // the gun's direction in the hull's frame
+            const float* d = st.muzzle.m + 8;
+            float lx = d[0] * hull.m[0] + d[1] * hull.m[1] + d[2] * hull.m[2], lz = d[0] * hull.m[8] + d[1] * hull.m[9] + d[2] * hull.m[10];
+            h.turret_yaw = std::atan2(lx, lz);
+        }
         if (v.seats.size() > 1) h.vehicle += "  seat " + std::to_string(seat + 1) + "/" + std::to_string(v.seats.size());
     }
     // minimap: flags (the owner's national flag, else a grey circle), vehicles with an icon (crew team colour,

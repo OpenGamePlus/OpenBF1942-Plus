@@ -255,7 +255,7 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     // radio bar, top left: 64 x 32-texel buttons (frame and icon) with the key written on them, labels below; key
     // slots measured on the captures. Closed: the categories. Open: its category above its slot, its messages below,
     // labels on two alternating lines (shortcut: all drawn lit; the original greys some, rule unread).
-    if (in.radio_bar || in.radio_open >= 0) {
+    if ((in.radio_bar || in.radio_open >= 0) && in.spawn_in < 0) {  // the respawn panel takes its place
         static const float slot[8] = {31, 96, 160, 225, 331, 396, 461, 526};
         const float bh = 27, label_h = 6.5f, key_h = 8;
         auto button = [&](int k, float y, const HudInfo::RadioButton& b, float label_y, bool key) {
@@ -273,6 +273,32 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
             for (size_t k = 0; k < in.radio_row.size() && k < 8; ++k)
                 button(static_cast<int>(k), 29, in.radio_row[k], k % 2 ? 67 : 56, true);
         }
+    }
+
+    // a tank's turret dial, bottom centre (maintainer capture, 1920 x 1080: the disc 50 units across centred at
+    // 425, 565): icon_tank_turn_back, the hull (body) fixed, the gun (pipe) turned about the turret by the gun's angle
+    // to the hull (unverified: the capture has the gun ahead)
+    if (in.turret_yaw > -50) {
+        const std::string dir = "menu/texture/ingame/icon_tank_turn_";
+        const float cx = 425.4f, cy = 565, a = in.turret_yaw;
+        V(cx - 26, cy - 26, 64, 64, dir + "back_64x64", 0, 0, 1, 1);
+        V(cx - 16, cy - 16, 32, 32, dir + "body_32x32", 0, 0, 1, 1);
+        float px = cx + 6.5f * std::sin(a), py = cy - 2.5f - 6.5f * std::cos(a);  // the turret 2.5 above the centre
+        q.push_back({(px - 8) * sx, (py - 16) * sy, 16 * sx, 32 * sy, 0, 0, 1, 1, {1, 1, 1, 1}, dir + "pipe_16x32", a});
+    }
+
+    // dead: the respawn panel, top centre, as on a maintainer capture (1920 x 1080): two boxes 256 units wide from
+    // x 305, black edge and opaque grey (69) fill; "TIME TO SPAWN:" with the seconds right-aligned in the first, the
+    // spawn choice in the second; pale text (213, 220, 196), letters ~8 units high, the count ~12.
+    if (in.spawn_in >= 0 && !in.winner) {
+        const float edge[4] = {0, 0, 0, 1}, fill[4] = {0.27f, 0.27f, 0.27f, 1}, pale[4] = {213 / 255.0f, 220 / 255.0f, 196 / 255.0f, 1};
+        for (float y : {6.7f, 32.2f}) {
+            float h = y < 10 ? 21.1f : 31.1f;
+            vsolid(305, y, 256, h, edge), vsolid(305.5f, y + 0.6f, 255, h - 1.2f, fill);
+        }
+        vtext("TIME TO SPAWN:", 310, 12.5f, 8, pale);
+        vtext(std::to_string(in.spawn_in), 554, 10.5f, 12, pale, true);
+        vtext("SPAWN POINT SELECTED", 310, 37.5f, 8, pale);
     }
 
     if (in.winner) {
