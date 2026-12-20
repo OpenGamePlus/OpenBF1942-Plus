@@ -190,6 +190,9 @@ public:
     std::map<std::string, bool> has_script_;  // template -> it loads a sound script itself
     std::vector<uint8_t> material_map;       // terrain MaterialManager id per cell, row = z (info.material_size per side)
     int ground_material(float x, float z) const;
+    float combat_area_[4] = {};  // game.setActiveCombatArea x z width height; width 0: the whole terrain
+    bool outside_ = false;       // the player was outside the world at the last check
+    bool outside(float x, float z) const { return outside_world(x, z, info.world_size, combat_area_, material_map, info.material_size); }
 
     Physics phys;
     Camera cam;

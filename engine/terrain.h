@@ -28,4 +28,8 @@ struct Heightmap {
 
 Heightmap load_heightmap(const std::vector<uint8_t>& raw, float y_scale);
 
+// What the original counts as outside the world (terrain.md): past the combat area (game.setActiveCombatArea x z
+// width height; area[2] <= 0: the whole terrain) or on a material-map cell of 7 (mat: row = z, size per side).
+bool outside_world(float x, float z, float world_size, const float area[4], const std::vector<uint8_t>& mat, int size);
+
 }  // namespace obf

@@ -557,24 +557,17 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     // Alpha marks what the original counts as outside the world (terrain.md): past game.setActiveCombatArea or on
     // material 7; the HUD hatches it (0 outside, 255 inside).
     {
-        float area[4] = {0, 0, info.world_size, info.world_size};
+        for (size_t k = 3; k < mm.size(); k += 4) mm[k] = 255;
+        float area[4] = {};
         for (auto& [m, a] : con.settings["game"])
             if (m == "setactivecombatarea" && a.size() >= 4)
                 for (int k = 0; k < 4; ++k) area[k] = static_cast<float>(std::atof(a[static_cast<size_t>(k)].c_str()));
         std::vector<uint8_t> mat;
-        int ms = info.material_size;
-        if (!info.material_map.empty() && ms > 0 && vfs.has(Vfs::key(info.material_map) + ".raw")) mat = vfs.read(Vfs::key(info.material_map) + ".raw");
-        if (mat.size() != static_cast<size_t>(ms) * static_cast<size_t>(std::max(ms, 0))) mat.clear();
+        if (!info.material_map.empty() && vfs.has(Vfs::key(info.material_map) + ".raw")) mat = vfs.read(Vfs::key(info.material_map) + ".raw");
         for (int j = 0; j < mm_n; ++j)
             for (int i = 0; i < mm_n; ++i) {
                 float x = (static_cast<float>(i) + 0.5f) / mm_n * info.world_size, z = (static_cast<float>(j) + 0.5f) / mm_n * info.world_size;
-                bool out = x < area[0] || z < area[1] || x > area[0] + area[2] || z > area[1] + area[3];
-                if (!mat.empty() && info.world_size > 0) {
-                    int c = std::clamp(static_cast<int>(x / info.world_size * static_cast<float>(ms)), 0, ms - 1);
-                    int r = std::clamp(static_cast<int>(z / info.world_size * static_cast<float>(ms)), 0, ms - 1);
-                    out = out || mat[static_cast<size_t>(r) * static_cast<size_t>(ms) + static_cast<size_t>(c)] == 7;
-                }
-                mm[(static_cast<size_t>(j) * mm_n + i) * 4 + 3] = out ? 0 : 255;
+                if (outside_world(x, z, info.world_size, area, mat, info.material_size)) mm[(static_cast<size_t>(j) * mm_n + i) * 4 + 3] = 0;
             }
     }
     glActiveTexture(GL_TEXTURE0);

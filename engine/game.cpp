@@ -369,6 +369,9 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         material_map = vfs.read(Vfs::key(info.material_map) + ".raw");
         if (material_map.size() != static_cast<size_t>(info.material_size) * static_cast<size_t>(info.material_size)) material_map.clear();
     }
+    for (auto& [m, a] : con.settings["game"])
+        if (m == "setactivecombatarea" && a.size() >= 4)
+            for (int k = 0; k < 4; ++k) combat_area_[k] = static_cast<float>(std::atof(a[static_cast<size_t>(k)].c_str()));
     hand = weapon_def(con, weapon_name);
     for (const std::string& w : kit_weapons(team, opt.kit)) loadout.push_back({weapon_def(con, w), Ammo::full(weapon_def(con, w))});
     if (loadout.empty() && !hand.name.empty()) loadout.push_back({hand, Ammo::full(hand)});
@@ -2288,6 +2291,20 @@ void Game::think(float t, float step) {
     float tickets = game.tickets[static_cast<size_t>(std::clamp(team, 1, 2))];
     if (tickets_start_ <= 0) tickets_start_ = tickets_before;
     if (tickets_before > tickets_start_ / 5 && tickets <= tickets_start_ / 5 && tickets > tickets_start_ / 20) announce(3);
+    // 4 OutOfCombatArea when the player (or the vehicle he is in) leaves the world, once per leaving. shortcut: the
+    // original's damage outside (damageForBeingOutSideWorld, its default unknown) is not dealt.
+    if (!player_dead) {
+        float p[3];
+        if (cur >= 0) {
+            Mat4 m = phys.transform(vehicles[static_cast<size_t>(cur)].id);
+            p[0] = m.m[12], p[2] = m.m[14];
+        } else {
+            phys.character_position(player, p);
+        }
+        bool out = outside(p[0], p[2]);
+        if (out && !outside_) announce(4), note("You are outside the combat area"), std::printf("[%.0f s] player outside the combat area\n", t);
+        outside_ = out;
+    }
 }
 
 void Game::announce(int patch) {

@@ -837,6 +837,15 @@ int main() {
         fs::remove_all(root);
     }
 
+    // Outside the world: past the combat area or on material 7
+    {
+        const float area[4] = {100, 100, 200, 200}, whole[4] = {};
+        std::vector<uint8_t> mat(4, 0);
+        mat[1] = 7;  // row 0 (z < 200), column 1 (x >= 200) of a 400 m world
+        assert(!outside_world(150, 150, 400, area, mat, 2) && outside_world(50, 150, 400, area, mat, 2) && outside_world(150, 350, 400, area, mat, 2));
+        assert(outside_world(250, 150, 400, area, mat, 2) && !outside_world(250, 250, 400, area, mat, 2) && !outside_world(50, 50, 400, whole, {}, 0));
+    }
+
     // Deviation (HandFireArms::updateDeviation), BAR values: shots build to setFireDev's max and decay per tick;
     // moving grows to setSpeedDev's max x the pose's setDevMod; the air adds setMiscDev at once; setMinDev always.
     {

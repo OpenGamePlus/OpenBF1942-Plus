@@ -16,7 +16,7 @@
 | Audio under WSLg | external | the device stalls for seconds after a minute or so, also in a bare SDL program with no window (see [sound.md](../formats/sound.md#use-in-the-engine)); to check with a native Windows build |
 | Effects | unverified | field readings fitted by eye ([effects.md](../formats/effects.md)); mesh particle orientation and scale read by eye; part effects at rest positions; impacts face up; wrecks burn 30 s; 400 particles per emitter |
 | Bots ignore vehicles their weapon barely hurts | shortcut | a soldier on foot does not target a vehicle that its weapon would need more than 10 hits to destroy (guessed); the original AI's rule is unread |
-| Outside the world | not implemented | past the combat area or on material 7 the original damages soldiers and vehicles; default damage and time allowed unknown (measure in D), see [terrain.md](../formats/terrain.md#material-map-materialmapraw) |
+| Outside the world | warned only | the player hears the OutOfCombatArea announcement and the minimap hatches the ground; past the combat area or on material 7 the original also damages soldiers and vehicles: default damage and time allowed unknown (measure in D), see [terrain.md](../formats/terrain.md#material-map-materialmapraw) |
 | `texOffsetX/Y`, terrain LOD; material map for driving and outside-world rules | not implemented (the material map is read for impact effects only) | see [terrain.md](../formats/terrain.md) |
 | Water drawn on every map | unverified | Berlin has `waterLevel` but no `Water.*` settings |
 | Little-endian hosts only | accepted | `memcpy` of file integers in C++ |

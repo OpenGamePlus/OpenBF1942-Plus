@@ -5,6 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-20 — Soldier figure, out-of-bounds hatching, starting in a vehicle
 
 - The soldier's figure (`setSoldier*Icon` by posture) right of the health bar; the minimap hatches ground outside the world (combat area or material 7) red in screen space.
+- Leaving the world plays the OutOfCombatArea announcement (no damage: its values are unknown).
 - `--play` with `--drive` starts in that vehicle (for HUD checks); the player's seated body is no longer drawn in the seat's first-person view (it stood in front of the eye in a Willys).
 
 ## 2026-12-20 — Respawn panel and tank turret dial

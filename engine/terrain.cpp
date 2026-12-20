@@ -1,5 +1,6 @@
 #include "terrain.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -43,6 +44,13 @@ Heightmap load_heightmap(const std::vector<uint8_t>& raw, float y_scale) {
     std::memcpy(m.h.data(), raw.data(), raw.size());  // little-endian hosts only
     m.y_scale = y_scale;
     return m;
+}
+
+bool outside_world(float x, float z, float world_size, const float area[4], const std::vector<uint8_t>& mat, int size) {
+    if (area[2] > 0 && (x < area[0] || z < area[1] || x > area[0] + area[2] || z > area[1] + area[3])) return true;
+    if (mat.empty() || size <= 0 || world_size <= 0 || mat.size() < static_cast<size_t>(size) * static_cast<size_t>(size)) return false;
+    auto cell = [&](float v) { return std::min(size - 1, std::max(0, static_cast<int>(v / world_size * static_cast<float>(size)))); };
+    return mat[static_cast<size_t>(cell(z)) * static_cast<size_t>(size) + static_cast<size_t>(cell(x))] == 7;
 }
 
 }  // namespace obf
