@@ -31,9 +31,11 @@
 |---|---|
 | A format reader | its `docs/formats/*.md`, SYSTEM_SUMMARY contracts |
 | Files or folders in the tree | SYSTEM_SUMMARY tree |
-| A roadmap step's state | SYSTEM_SUMMARY, both READMEs |
+| A roadmap step's state | SYSTEM_SUMMARY, `README.md` and its translations |
 | A hard rule or stack choice | new ADR, ARCHITECTURE_NOTES, AGENTS.md |
-| An engine module or its dependencies | [boundaries.md](../architecture/boundaries.md), SYSTEM_SUMMARY tree |
+| An engine module or its dependencies | [boundaries.md](../architecture/boundaries.md), SYSTEM_SUMMARY tree, `CMakeLists.txt` |
+| An executable's options | its usage text, SYSTEM_SUMMARY commands |
+
 | A risk or open question | `docs/roadmap/debt.md` |
 | What the Windows zip ships or how it starts | `dist/windows/README.txt`, `dist/release-notes.md` |
 | English README | the five translations (`README.es.md`, `README.pt.md`, `README.fr.md`, `README.de.md`, `README.ru.md`) in the same commit |
