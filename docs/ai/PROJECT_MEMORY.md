@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Static collision faces the right way
+
+- Collision meshes wind outward faces clockwise; Jolt takes counter-clockwise as the front and its contacts ignore back faces, so every static mesh was inside out: a Sherman sank through Battle_of_Britain's bridge deck, and hulls touching a mesh were trapped by its inner faces. The physics now reverses the order; unit test with a file-wound floor.
+- 78-level sweep: no errors; stuck sidesteps 8,909 → 6,310, kills 413 → 634 (tanks that never left their spawn on Battleaxe now fight); run-overs 121 → 140.
+
 ## 2026-12-20 — Network codec in C++ (E1/E2 groundwork)
 
 - `engine/net.*`: the original's transport packets (connection request, accepted, acknowledge, data, ping / pong, disconnect, denied) parsed and written, the payload bit stream reader and writer, acknowledgement masks. Std only, no sockets yet (the socket layer and its library are the maintainer's call).

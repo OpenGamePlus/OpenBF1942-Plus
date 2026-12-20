@@ -310,6 +310,20 @@ int main() {
             Mat4 gt = phys.transform(g), turret = phys.joint(g, "turret", 0);
             assert(gt.m[12] == 80 && gt.m[13] == 5 && gt.m[14] == 30 && std::fabs(turret.m[8]) > 0.5f);  // turned about y
         }
+        // A floor wound as in the files (outward faces clockwise) holds a wheel-less hull: with the files' order Jolt saw
+        // its back faces and the hull went through (Battle_of_Britain's bridge deck).
+        {
+            CollisionMesh floor;
+            floor.vertices = {10, 3, 10, 20, 3, 10, 10, 3, 20, 20, 3, 20};
+            floor.faces = {0, 1, 2, 1, 3, 2};  // (b - a) x (c - a) points down: the top seen clockwise
+            floor.material = {0, 0};
+            phys.add_static("test floor", floor, Mat4::identity());
+            VehicleDef crate;
+            crate.mass = 1000, crate.hull = car.hull;
+            int c = phys.add_vehicle(crate, translate(15, 5, 15));
+            for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
+            assert(phys.transform(c).m[13] > 3);
+        }
         // A car pushed under the terrain (one-sided) comes back on top instead of falling forever.
         int under = phys.add_vehicle(car, translate(30, -5, 100));
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);

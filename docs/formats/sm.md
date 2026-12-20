@@ -48,7 +48,7 @@ Verified on all 1,718 `.sm` blocks and the 97 `.tm` blocks of the three mods (`t
 | `u32 magic` | `0xEB97C2FA` (bytes `fa c2 97 eb`) |
 | `u32 version` | 5 |
 | `u32 nverts`, `nverts × 16 bytes` | `f32 x, y, z`, `u16 material`, 2 bytes padding (stale data) |
-| `u32 nfaces`, `nfaces × 8 bytes` | `u16 a, b, c`, `u16 material` |
+| `u32 nfaces`, `nfaces × 8 bytes` | `u16 a, b, c`, `u16 material`. Outward faces are wound clockwise (`(b − a) × (c − a)` points into the solid): the signed volume is negative for 77–99 of the 85–107 collision meshes placed in Battle_of_Britain, El_Alamein, Berlin and Market_Garden, positive for 0–4, the rest open shells. The physics reverses the order for Jolt |
 | tree | spatial index over the faces, ends with an embedded `<mesh>.sgf` name; not decoded |
 
 Materials are `MaterialManager` ids (92 distinct values in use). 473 base-game meshes have two blocks. In 220 of the 230 two-block meshes the bf1942 mod loads, the first is far coarser than the second (the `suburbhouse_*` AI meshes: 2 faces against about 550). The second is the one that stops soldiers and vehicles (RefractorForge's in-game test in BF1942 and BF Vietnam, [references.md](../references.md); not checked by us in the game), so static collision uses the last block. What the first is for is open.

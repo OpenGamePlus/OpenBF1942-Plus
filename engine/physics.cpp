@@ -603,7 +603,10 @@ void Physics::add_static(const std::string& key, const CollisionMesh& mesh, cons
         for (size_t f = 0; f + 2 < mesh.faces.size(); f += 3)  // file data: drop faces with out-of-range indices
             if (mesh.faces[f] < nv && mesh.faces[f + 1] < nv && mesh.faces[f + 2] < nv) {
                 auto m = f / 3 < mesh.material.size() ? slot.find(mesh.material[f / 3]) : slot.end();
-                tris.push_back(IndexedTriangle(mesh.faces[f], mesh.faces[f + 1], mesh.faces[f + 2], m != slot.end() ? m->second : 0));
+                // the files wind outward faces clockwise (signed volume negative on 84-99 of 85-103 collision meshes per
+                // level); Jolt's front faces are counter-clockwise and its contacts ignore back faces (a tank sank
+                // through Battle_of_Britain's bridge deck)
+                tris.push_back(IndexedTriangle(mesh.faces[f], mesh.faces[f + 2], mesh.faces[f + 1], m != slot.end() ? m->second : 0));
             }
         if (!tris.empty()) {
             MeshShapeSettings ms(std::move(verts), std::move(tris), std::move(mats));
@@ -779,7 +782,7 @@ void Physics::Impl::forces(Vehicle& v) {
     const float mu = 1.0f;  // shortcut: c_PGF* grip models and materialFriction not applied yet
     IgnoreSingleBodyFilter self(v.id);
     RayCastSettings rs;
-    rs.SetBackFaceMode(EBackFaceMode::CollideWithBackFaces);  // collision mesh winding is unverified
+    rs.SetBackFaceMode(EBackFaceMode::CollideWithBackFaces);  // a few meshes are wound the other way
     for (size_t i = 0; i < d.wheels.size(); ++i) {
         const WheelDef& w = d.wheels[i];
         // Drawing: wheels roll with the ground; unloaded (dummy) rollers with the hull's forward speed.
