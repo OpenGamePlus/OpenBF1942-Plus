@@ -44,16 +44,38 @@ const SoundPatch* Sounds::patch(const std::string& path) {
     auto& slot = patches_[path];
     if (!sp.layers.empty()) slot = std::make_unique<SoundPatch>(std::move(sp));
     if (slot)
-        for (auto& l : slot->layers)
-            if (!wavs_.count(l.wav)) {
-                std::shared_ptr<const Wav> w;
-                try {
-                    if (vfs_.has(l.wav)) w = std::make_shared<Wav>(wav_parse(vfs_.read(l.wav)));
-                } catch (const std::exception&) {  // a bad file stays silent
-                }
-                wavs_[l.wav] = w;
-            }
+        for (auto& l : slot->layers) wav(l.wav);
     return slot.get();
+}
+
+std::shared_ptr<const Wav> Sounds::wav(const std::string& path) {
+    auto it = wavs_.find(path);
+    if (it != wavs_.end()) return it->second;
+    std::shared_ptr<const Wav> w;
+    try {
+        if (vfs_.has(path)) w = std::make_shared<Wav>(wav_parse(vfs_.read(path)));
+    } catch (const std::exception&) {  // a bad file stays silent
+    }
+    return wavs_[path] = w;
+}
+
+size_t Sounds::preload() {
+    size_t before = wavs_.size();
+    if (!con_.templates.count("objecttemplate")) return 0;
+    for (auto& [name, t] : con_.templates.at("objecttemplate")) {
+        std::string type = low(t.type);
+        if (type == "engine" || type == "rotationalbundle" || type == "wing" || type == "landinggear") {  // part loops
+            auto key = name + "\n own";
+            auto sc = scripts_.find(key);
+            if (sc == scripts_.end()) sc = scripts_.emplace(key, script(name, "", false)).first;
+            if (!sc->second.empty()) patch(sc->second);
+        }
+        if (type != "firearms" && type != "handfirearms" && type != "effectbundle" && type != "landinggear") continue;
+        weapon_patch(name, 0);  // parses the whole script
+        for (const SoundPatch& p : weapon_[name])
+            for (auto& l : p.layers) wav(l.wav);
+    }
+    return wavs_.size() - before;
 }
 
 const SoundPatch* Sounds::weapon_patch(const std::string& tmpl, size_t index) {
@@ -79,15 +101,7 @@ int Sounds::play_patch(const SoundPatch& p, const float pos[3], float control, b
     std::vector<std::shared_ptr<const Wav>> w;
     for (auto& l : q.layers) {
         if (once) l.loop = false;
-        if (!wavs_.count(l.wav)) {
-            std::shared_ptr<const Wav> wav;
-            try {
-                if (vfs_.has(l.wav)) wav = std::make_shared<Wav>(wav_parse(vfs_.read(l.wav)));
-            } catch (const std::exception&) {  // a bad file stays silent
-            }
-            wavs_[l.wav] = wav;
-        }
-        w.push_back(wavs_[l.wav]);
+        w.push_back(wav(l.wav));
     }
     return mixer.play(q, w, pos, control);
 }

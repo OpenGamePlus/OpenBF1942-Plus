@@ -158,6 +158,12 @@ int run(int argc, char** argv) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
     // Sound: the game adds voices, SDL's audio thread mixes them; without a device the game runs silent.
     Sounds sounds(vfs, con, 44100);  // the mixer locks its voice list itself; files load outside that lock
+    {
+        Uint64 t0 = SDL_GetPerformanceCounter();
+        size_t n = sounds.preload();
+        std::printf("sounds: %zu sound files preloaded in %.0f ms\n", n,
+                    1000.0 * static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency()));
+    }
     struct AudioCtx {
         Sounds* s;
         std::atomic<double> worst_ms{0}, worst_gap_ms{0};  // diagnostics: callback time, time between callbacks

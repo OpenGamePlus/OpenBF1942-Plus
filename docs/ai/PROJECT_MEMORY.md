@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Sounds preloaded
+
+- With the timing split, live Omaha runs showed first-use sound loads as frame spikes: a weapon's first shot up to 196 ms, first impacts ~30 ms. Weapon, effect and vehicle part sounds now load with the level (520 files, 2.6 s under WSL, +25 MB); afterwards no sound phase over 25 ms. First-use texture loads (first frame ~500 ms) remain.
+
 ## 2026-12-19 — Path searches reuse their state
 
 - `nav_path` allocated and filled two whole-grid arrays per call (32 MB on Tobruk); now kept between calls and reset where touched. Tobruk, 300 s: 5,286 → 482 ms of searching, slowest call 12 → 1.7 ms; game output identical.

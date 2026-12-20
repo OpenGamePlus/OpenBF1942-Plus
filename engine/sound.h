@@ -23,6 +23,9 @@ public:
     // of the patch, the next variant each time; voices in tmpl's radio language.
     void soldier(const std::string& script, int patch, const float pos[3], const std::string& tmpl);
     void tick(float now);  // ends automatic fire that stopped (no shot for 0.25 s)
+    // Reads every weapon's, effect's and vehicle part's script and .wav files now: loaded on first use, a weapon's
+    // first shot took up to 200 ms of one frame. Returns the files loaded.
+    size_t preload();
     // Looping part sounds (engines, tracks, turrets, wings): each template's own script, one loop per key; a key
     // missing from the list stops its loop.
     struct Running {
@@ -44,6 +47,7 @@ private:
     std::string language(const std::string& tmpl) const;
     SoundPatch soldier_patch(const std::string& script, int patch, const std::string& tmpl);
     const SoundPatch* weapon_patch(const std::string& tmpl, size_t index);
+    std::shared_ptr<const Wav> wav(const std::string& path);  // cached; null if missing or bad
     int play_patch(const SoundPatch& p, const float pos[3], float control, bool once);
     int play(const std::string& path, const float pos[3], float control);
 
