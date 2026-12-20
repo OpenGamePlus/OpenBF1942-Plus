@@ -1909,11 +1909,11 @@ int main() {
         fs::create_directories(pr / "Default" / "Controls");
         fs::create_directories(pr / "Some_Body" / "Controls");
         fs::create_directories(pr / "Custom");
-        std::ofstream(st / "Profile.con") << "rem ** Some_Body **\ngame.setProfile \"Some_Body\"";
-        std::ofstream(pr / "Default" / "GeneralOptions.con") << "PlayerName=\ngame.setConnection 2\n";
-        std::ofstream(pr / "Some_Body" / "GeneralOptions.con") << "rem *** Generated ***\r\n\r\ngame.setPlayerName \"Ann Example\"\r\ngame.setConnection 4\r\n";
-        std::ofstream(pr / "Some_Body" / "Controls" / "Air.con") << "rem air\n";
-        std::ofstream(pr / "Custom" / "GeneralOptions.con") << "game.setPlayerNameColor 1\ngame.setPlayerName Bob\n";
+        std::ofstream(st / "Profile.con", std::ios::binary) << "rem ** Some_Body **\ngame.setProfile \"Some_Body\"";
+        std::ofstream(pr / "Default" / "GeneralOptions.con", std::ios::binary) << "PlayerName=\ngame.setConnection 2\n";
+        std::ofstream(pr / "Some_Body" / "GeneralOptions.con", std::ios::binary) << "rem *** Generated ***\r\n\r\ngame.setPlayerName \"Ann Example\"\r\ngame.setConnection 4\r\n";
+        std::ofstream(pr / "Some_Body" / "Controls" / "Air.con", std::ios::binary) << "rem air\n";
+        std::ofstream(pr / "Custom" / "GeneralOptions.con", std::ios::binary) << "game.setPlayerNameColor 1\ngame.setPlayerName Bob\n";
         assert(con_arg("  GAME.setprofile  \"X Y\"\r\n", "game.setProfile") == "X Y" && con_arg("game.setProfileZ 1", "game.setProfile").empty());
 
         // the menu's data: Profile/ProfileName, Options/General/PlayerName, Profile/ShowMainProfile, ShowProfileError
