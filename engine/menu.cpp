@@ -137,6 +137,38 @@ struct Painter {
         return in.mouse_x >= s.x && in.mouse_x < s.x + w && in.mouse_y >= s.y && in.mouse_y < s.y + h;
     }
 
+    // The rows of the game's list in the rectangle, row_height apart, the selected one on select_color. Our reading
+    // (unverified): a row's height free above and below (where the files put the scroll arrows), the scroll bar
+    // (scrollbar_width) and scrollbar_offset_from_border free on the right, the text that offset in on the left.
+    void list_box(const MemeObject* n, const State& s) {
+        const MemeObject* data = n->obj("listbox_data");
+        auto it = data ? in.lists.find(data->name) : in.lists.end();
+        const float rh = static_cast<float>(n->num("row_height"));
+        if (it == in.lists.end() || rh <= 0) return;
+        MenuInput::List& l = it->second;
+        const float pad = static_cast<float>(n->num("scrollbar_offset_from_border"));
+        l.visible = std::max(0, static_cast<int>(s.h / rh) - 2);
+        l.first = std::clamp(l.first, 0, std::max(0, static_cast<int>(l.rows.size()) - l.visible));
+        State r = s;
+        r.w = s.w - static_cast<float>(n->num("scrollbar_width")) - pad, r.h = rh;
+        for (int i = 0; i < l.visible && l.first + i < static_cast<int>(l.rows.size()); ++i) {
+            r.y = s.y + static_cast<float>(i + 1) * rh;
+            if (in.click && hover(r, r.w, rh) && n->num("isselectable") != 0) {
+                l.selected = l.first + i;
+                if (n->obj("focus_action")) due.push_back(n->obj("focus_action"));
+            }
+            if (l.first + i == l.selected) {
+                State sel = r;
+                const char* k[4] = {"select_color_red", "select_color_green", "select_color_blue", "select_color_alpha"};
+                for (int j = 0; j < 4; ++j) sel.rgba[j] *= static_cast<float>(n->num(k[j]));
+                picture("", sel);
+            }
+            State t = r;
+            t.x += pad;
+            label(l.rows[static_cast<size_t>(l.first + i)], n->str("font"), "", t);
+        }
+    }
+
     // A chain of nodes: each changes the state for the rest of the chain (cull, colour, translation) or draws and
     // goes on; transforms and splits paint their own subtree with a copy of the state.
     void paint(const MemeObject* n, State s, int depth = 0) {
@@ -196,7 +228,9 @@ struct Painter {
                     v->fields["value"].num = num(n->obj("end_value"));
                     if (n->obj("next_action")) due.push_back(n->obj("next_action"));
                 }
-            }  // other nodes (event actions, lists, edit boxes, sliders, ...) draw nothing here and go on
+            } else if (c == "BfNewListBoxNode") {
+                list_box(n, s);
+            }  // other nodes (event actions, edit boxes, sliders, ...) draw nothing here and go on
         }
     }
 };

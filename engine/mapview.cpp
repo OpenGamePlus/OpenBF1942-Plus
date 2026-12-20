@@ -70,15 +70,50 @@ SDL_Window* open_window(bool gles, int w, int h, SDL_GLContext* ctx) {
     return win;
 }
 
-// --menu: the original front end from menu/Battlefield (C4, first step: drawn, buttons switch screens; the game
-// calls behind them are printed, not run).
-int run_menu(int argc, char** argv) {
+// The level list of the skirmish screen: every level of the mod stack (folders with init/terrain.con), with the
+// game calls behind that screen. shortcut: all levels, also a parent mod's; the original's own filter is unread.
+struct Skirmish {
+    std::vector<std::string> levels;  // folder names, the list's rows in order
+    std::string start;                // the level StartSkirmish chose
+    std::string team = "1";           // Campaign/Team when it was chosen (1 axis, 2 allies, as the menu's team list)
+};
+
+void skirmish_levels(const Vfs& vfs, Skirmish& sk, MenuInput::List& list) {
+    const std::string tail = "/init/terrain.con";
+    for (const std::string& p : vfs.paths("bf1942/levels/"))
+        if (p.size() > tail.size() && p.compare(p.size() - tail.size(), tail.size(), tail) == 0 && p.find('/', 14) == p.size() - tail.size())
+            sk.levels.push_back(p.substr(14, p.size() - tail.size() - 14));
+    std::sort(sk.levels.begin(), sk.levels.end());
+    for (std::string n : sk.levels) {
+        std::replace(n.begin(), n.end(), '_', ' ');
+        list.rows.push_back(n);
+    }
+    list.selected = sk.levels.empty() ? -1 : 0;  // a level is always chosen (ours; the original's start row unread)
+}
+
+// A game call of the skirmish screen; false for the others.
+bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list, const Meme& meme) {
+    if (call == "Skirmish/ScrollUpSkirmishLevelsList") --list.first;  // menu_layout clamps it
+    else if (call == "Skirmish/ScrollDownSkirmishLevelsList") ++list.first;
+    else if (call == "Skirmish/StartSkirmish") {
+        if (list.selected < 0 || list.selected >= static_cast<int>(sk.levels.size())) return true;
+        sk.start = sk.levels[static_cast<size_t>(list.selected)];
+        if (const MemeObject* t = meme.named("Campaign/Team")) sk.team = t->num("value") == 2 ? "2" : "1";
+    } else return call == "Skirmish/InitSkirmish" || call == "Skirmish/SelectSkirmishLevel";  // the list keeps the choice
+    return true;
+}
+
+// --menu: the original front end from menu/Battlefield (C4: drawn, buttons switch screens; the skirmish screen's
+// calls are run, the other game calls printed). A started skirmish leaves its level and team in sk.
+int run_menu(int argc, char** argv, Skirmish& sk) {
     std::string shot;
-    float click[2] = {-1, -1};  // --click x y: with --shot, a click there (menu units) at 3 s, the shot at 4 s
+    std::vector<std::array<float, 2>> clicks;  // --click x y (repeatable): with --shot, clicks there (menu units) at 3 s, 4 s, ...; the shot 1 s after the last
+    std::vector<std::array<std::string, 2>> paths;  // --path layer screen (repeatable): show a screen at the start
     bool gles = false;
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
-        else if (!std::strcmp(argv[i], "--click") && i + 2 < argc) click[0] = std::stof(argv[i + 1]), click[1] = std::stof(argv[i + 2]), i += 2;
+        else if (!std::strcmp(argv[i], "--path") && i + 2 < argc) paths.push_back({argv[i + 1], argv[i + 2]}), i += 2;
+        else if (!std::strcmp(argv[i], "--click") && i + 2 < argc) clicks.push_back({std::stof(argv[i + 1]), std::stof(argv[i + 2])}), i += 2;
         else if (!std::strcmp(argv[i], "--gles")) {
 #ifdef _WIN32
             throw std::runtime_error("--gles is not available on Windows (libepoxy needs ANGLE's libGLESv2.dll there)");
@@ -93,6 +128,11 @@ int run_menu(int argc, char** argv) {
     // the game's side: no menu file sets InitEffect to 0, which starts the opening (background, then the menu after
     // 2 s); unverified, read from menu/Background and menu/BattlefieldMenu
     if (MemeObject* v = meme.named("InitEffect")) v->fields["value"].num = 0;
+    for (auto& [layer, screen] : paths) {  // as a SetPathAction would
+        MemeObject *l = meme.named(layer), *d = meme.named(screen);
+        if (!l || !d) throw std::runtime_error("--path: no " + (l ? screen : layer));
+        l->fields["next_node"].obj = d;
+    }
     int records = 0;
     for (auto& [cls, n] : meme.records) records += n;
     std::printf("menu: %d records, %d references to nothing\n", records, meme.unresolved);
@@ -103,6 +143,8 @@ int run_menu(int argc, char** argv) {
         words.merge(lexicon_parse(std::vector<uint8_t>((std::istreambuf_iterator<char>(lex)), std::istreambuf_iterator<char>())));
     }
     in.words = &words;
+    MenuInput::List& levels = in.lists["Skirmish/SkirmishLevelsList"];
+    skirmish_levels(vfs, sk, levels);
     for (const std::string& p : vfs.paths("font/"))  // the menus' .dif fonts (the English ones, at the top)
         if (p.size() > 4 && p.compare(p.size() - 4, 4, ".dif") == 0 && p.find('/', 5) == std::string::npos)
             if (std::string tga = p.substr(0, p.size() - 4); vfs.has(tga + ".tga")) {
@@ -130,15 +172,17 @@ int run_menu(int argc, char** argv) {
                 in.mouse_x = static_cast<float>(ev.motion.x) * kMenuW / static_cast<float>(ww), in.mouse_y = static_cast<float>(ev.motion.y) * kMenuH / static_cast<float>(wh);
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) in.click = true;
         }
-        if (!shot.empty() && click[0] >= 0 && frame == 30) in.mouse_x = click[0], in.mouse_y = click[1], in.click = true;
+        if (!shot.empty() && frame >= 30 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 3) < clicks.size())
+            in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 3)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 3)][1], in.click = true;
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
         MenuFrame f = menu_layout(root, in, W, H);
         for (auto& c : f.calls)
             if (c == "Exit/Exit") running = 0;
+            else if (skirmish_call(c, sk, levels, meme)) running = running && sk.start.empty();
             else std::printf("menu: %s (not implemented)\n", c.c_str());
         renderer.hud(f.quads, W, H, "");
-        if (!shot.empty() && in.now >= (click[0] >= 0 ? 4 : 3)) renderer.save_ppm(shot, W, H), running = 0;
+        if (!shot.empty() && in.now >= 3 + static_cast<float>(clicks.size())) renderer.save_ppm(shot, W, H), running = 0;
         SDL_GL_SwapWindow(win);
     }
     SDL_GL_DeleteContext(ctx);
@@ -148,10 +192,24 @@ int run_menu(int argc, char** argv) {
 }
 
 int run(int argc, char** argv) {
-    if (argc >= 4 && !std::strcmp(argv[3], "--menu")) return run_menu(argc, argv);
+    if (argc >= 4 && !std::strcmp(argv[3], "--menu")) {
+        Skirmish sk;
+        int r = run_menu(argc, argv, sk);
+        if (sk.start.empty()) return r;
+        // the game as `<level> --play <team>` starts it (the menu's --shot and --gles carried over)
+        std::printf("menu: skirmish on %s, team %s\n", sk.start.c_str(), sk.team.c_str());
+        std::vector<std::string> args = {argv[0], argv[1], argv[2], sk.start, "--play", sk.team};
+        for (int i = 4; i < argc; ++i)
+            if (!std::strcmp(argv[i], "--gles")) args.push_back(argv[i]);
+            else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) args.insert(args.end(), {argv[i], argv[i + 1]});
+        std::vector<char*> a;
+        for (std::string& s : args) a.push_back(s.data());
+        return run(static_cast<int>(a.size()), a.data());
+    }
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--shot out.ppm [--click x y]] [--gles]   the original front end (esc: quit)\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--shot out.ppm [--click x y]...] [--gles]   the original front end (esc: quit);\n"
+                     "  a skirmish started there plays as <level> --play <team> (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"

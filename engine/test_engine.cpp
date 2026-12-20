@@ -1752,6 +1752,42 @@ int main() {
                               "font/x");
         assert(d.tex_h == 64 && d.line == 8 && d.ascent == 7 && d.glyphs['A'].width == 5 && d.glyphs['A'].x1 == 15 && d.glyphs[' '].right == 2);
         assert(throws([] { dif_parse("nothing\n", "font/x"); }));
+
+        // a list box the game fills (TransformNode(100, 100, 200, 100) [list 'L', rows 10 high], then a button at the
+        // top left calling L/Start): a click on a row selects it and calls the focus action, the button its function
+        std::vector<std::unique_ptr<MemeObject>> objs;
+        auto obj = [&](const std::string& cls, const std::string& name, std::map<std::string, double> nums) {
+            objs.push_back(std::make_unique<MemeObject>());
+            MemeObject* o = objs.back().get();
+            o->cls = cls, o->name = name;
+            for (auto& [k, v] : nums) o->fields[k].num = v;
+            return o;
+        };
+        auto call = [&](const std::string& fn) {
+            MemeObject* a = obj("CallFunctionAction", "", {});
+            a->fields["function"].obj = obj("Function", fn, {});
+            return a;
+        };
+        MemeObject* box = obj("BfNewListBoxNode", "", {{"row_height", 10}, {"scrollbar_width", 6}, {"scrollbar_offset_from_border", 4}, {"isselectable", 1},
+                                                      {"select_color_red", 0}, {"select_color_green", 0.5}, {"select_color_blue", 1}, {"select_color_alpha", 1}});
+        box->fields["listbox_data"].obj = obj("BfListBoxData", "L", {});
+        box->fields["focus_action"].obj = call("L/Select");
+        MemeObject* frame = obj("TransformNode", "", {{"x", 100}, {"y", 100}, {"width", 200}, {"height", 100}});
+        frame->fields["transformed_node"].obj = box;
+        MemeObject* start = obj("BfButtonNode", "", {{"width", 50}, {"height", 20}});
+        start->fields["action"].obj = call("L/Start");
+        frame->fields["next_node"].obj = start;
+        MenuInput li;
+        li.lists["L"].rows = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"};
+        li.mouse_x = 150, li.mouse_y = 125, li.click = true;  // the second row: a row's height is left free above
+        f = menu_layout(frame, li, 800, 600);
+        const MenuInput::List& l = li.lists["L"];
+        assert(l.visible == 8 && l.selected == 1 && f.calls == std::vector<std::string>{"L/Select"});
+        assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.y == 120 && q.w == 190 && q.rgba[1] == 0.5f; }));
+        li.lists["L"].first = 5;  // scrolled past the end: clamped to the last full page
+        li.mouse_x = 10, li.mouse_y = 10;
+        f = menu_layout(frame, li, 800, 600);
+        assert(l.first == 2 && l.selected == 1 && f.calls == std::vector<std::string>{"L/Start"});
     }
     std::puts("engine tests ok");
     return 0;

@@ -33,6 +33,13 @@ struct MenuInput {
     bool click = false;                                      // left button pressed this frame
     float now = 0;                                           // seconds
     std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state
+    // The game's list boxes (BfNewListBoxNode) by their BfListBoxData's name: the game fills rows and scrolls (first);
+    // a click on a row selects it and runs the box's focus_action. visible: rows that fit, set by menu_layout.
+    struct List {
+        std::vector<std::string> rows;
+        int selected = -1, first = 0, visible = 0;
+    };
+    std::map<std::string, List> lists;
 };
 
 struct MenuFrame {

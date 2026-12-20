@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — A skirmish started from the original menu (C4)
+
+- The "Instant battle" screen works: `Skirmish/SkirmishLevelsList` is filled with the mod's levels (list boxes drawn, row click selects), and `Skirmish/StartSkirmish` leaves the menu and starts the chosen level as `--play <Campaign/Team>` does; the game started from the menu matches `--play 1` byte for byte. `--click` repeats; `--path <layer> <screen>` places a screen until events (the SINGLEPLAY slide) work.
+- Open: reaching the screen by clicks (events), the sliders (AI skill, bot ratio…), the level picture, returning to the menu after the game, which levels the original lists in xpacks.
+
 ## 2026-12-20 — Navigation grids for the 13 levels without an infantry map
 
 - `nav_build`: a 1 m grid from the terrain (slopes over 30°), the static collision triangles 0.4–2 m above the floor (bridge decks become the floor over water or steep ground), grown by one cell, outside the world blocked; thresholds from the retail `AIPathFinding.con` infantry line (units unverified). Water stays open (our soldiers swim; blocking it split Liberation of Caen). On 14 levels that have a map, 91.2 % of cells agree with the retail one (`obf_sim --nav-check`).
