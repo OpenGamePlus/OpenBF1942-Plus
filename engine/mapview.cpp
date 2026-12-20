@@ -96,7 +96,13 @@ int run(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--drive") && i + 1 < argc) drive = argv[++i];
         else if (!std::strcmp(argv[i], "--play") && i + 1 < argc) play = argv[++i];
         else if (!std::strcmp(argv[i], "--fire-ahead")) look_demo = true;
-        else if (!std::strcmp(argv[i], "--gles")) gles = true;
+        else if (!std::strcmp(argv[i], "--gles")) {
+#ifdef _WIN32
+            // libepoxy loads ES functions from libGLESv2.dll (ANGLE) on Windows, not through WGL: glGenBuffers missing
+            throw std::runtime_error("--gles is not available on Windows (libepoxy needs ANGLE's libGLESv2.dll there)");
+#endif
+            gles = true;
+        }
         else if (!std::strcmp(argv[i], "--kit") && i + 1 < argc) kit = std::clamp(std::atoi(argv[++i]), 0, 4);
         else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) score_limit = std::max(0, std::atoi(argv[++i]));
         else if ((!std::strcmp(argv[i], "--maplist") || !std::strcmp(argv[i], "--rounds")) && i + 1 < argc) rotate = true, ++i;

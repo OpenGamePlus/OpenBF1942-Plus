@@ -5,6 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-20 — Renderer on OpenGL ES 3.0 (`--gles`)
 
 - First step towards Android (issue #1): `obf_mapview --gles` asks SDL for an OpenGL ES 3.0 context; the shaders get an ES header and precisions, screenshots read back as RGBA. Same `--shot` on El_Alamein and Wake: every colour component within 2 / 255 of desktop GL (Mesa llvmpipe). The renderer prints the GL version and GPU at start (useful in bug reports).
+- Windows: an ES 3.2 context is created (NVIDIA) but libepoxy resolves ES functions from ANGLE's `libGLESv2.dll`, absent, and crashed at `glGenBuffers`; `--gles` now stops with a clear error on Windows. Linux and Android go through EGL, where it works.
 
 ## 2026-12-20 — First release prepared (Windows zip)
 
