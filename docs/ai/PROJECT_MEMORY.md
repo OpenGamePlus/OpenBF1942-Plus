@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Minimap as the original's
+
+- From the captures: the player is the ring icon (dark disc and arrow) turned to the view, teammates are soldier arrows turned to their heading, the grid cell (`D4`) is written bottom left, and a strip under the map shows each control point's owner. Markers drawn square (turned non-square quads squashed the ring). Still north-up, as the original; out-of-bounds hatching not drawn.
+
 ## 2026-12-20 — Cockpit first-person view
 
 - Vehicles start in first person, as the original's captures show: the seat's `Camera` node is the eye and the cockpit `LodObject`'s `1P_` inside (49 in bf1942) is drawn over the scene; the Sherman's sight frame now matches the capture. Only the seat's weapons of the vehicle itself are drawn (no back-face culling). V: chase view. First try showed nothing: the static-cockpit hiding ran after the vehicles' pose.

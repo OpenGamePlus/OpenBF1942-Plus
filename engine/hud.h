@@ -43,6 +43,7 @@ struct HudInfo {
     bool on = false;  // a player exists
     int team = 0, hp = 0, winner = 0;
     int tickets[2] = {}, flags[2] = {};
+    std::vector<int> flag_teams;  // each control point's owner, in level order (the strip under the minimap)
     std::string weapon, vehicle;
     int vehicle_hp = -1;            // -1: on foot
     float spread = 0;               // weapon deviation as a fraction of the half screen height (opens the crosshair)

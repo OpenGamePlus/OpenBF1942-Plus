@@ -2831,9 +2831,9 @@ HudInfo Game::hud_info() const {
         if (v.seats.size() > 1) h.vehicle += "  seat " + std::to_string(seat + 1) + "/" + std::to_string(v.seats.size());
     }
     // minimap: flags (the owner's national flag, else a grey circle), vehicles with an icon (crew team colour,
-    // empty ones grey), teammates on foot, and the player in yellow (shortcut: enemies are never shown)
+    // empty ones grey), teammates on foot and the player (shortcut: enemies are never shown)
     h.world = info.world_size;
-    const float ally[4] = {0.55f, 0.75f, 1, 1}, axis[4] = {1, 0.55f, 0.45f, 1}, grey[4] = {0.85f, 0.85f, 0.85f, 1}, me[4] = {1, 0.9f, 0.2f, 1}, white[4] = {1, 1, 1, 1};
+    const float ally[4] = {0.55f, 0.75f, 1, 1}, axis[4] = {1, 0.55f, 0.45f, 1}, grey[4] = {0.85f, 0.85f, 0.85f, 1}, white[4] = {1, 1, 1, 1};
     auto colour = [&](int t) { return t == 1 ? axis : t == 2 ? ally : grey; };
     auto icon = [&](float x, float z, float yaw, const std::string& tex, float size, const float* c) {
         MapIcon ic;
@@ -2853,18 +2853,30 @@ HudInfo Game::hud_info() const {
         std::string tex = minimap_icon(v.name, &size);
         if (v.wrecked || tex.empty() || (v.team && v.team != team)) continue;
         Mat4 m = phys.transform(v.id);
-        icon(m.m[12], m.m[14], std::atan2(m.m[8], m.m[10]), tex, size, static_cast<int>(vi) == cur ? me : colour(v.team));
+        icon(m.m[12], m.m[14], std::atan2(m.m[8], m.m[10]), tex, size, colour(v.team));
     }
+    // Teammates on foot: the soldier arrow turned to their heading, in the team colour (maintainer captures).
     for (const Bot& b : bots)
-        if (!b.dead && b.veh < 0 && b.team == team) icon(b.pos[0], b.pos[2], 0, "menu/texture/minimap/map_dot", 8, colour(team));
+        if (!b.dead && b.veh < 0 && b.team == team)
+            icon(b.pos[0], b.pos[2], b.yaw * 3.14159265f / 180.0f, "menu/texture/minimap/minimap_icon_soldier_16x16", 16, colour(team));
+    // The player: minimap_icon_ring_32x32 (a dark disc with an arrow) turned to the view, 32 units across as on the
+    // captures; in a vehicle its icon (drawn above) sits in the ring.
     float pp[3] = {cam.x, cam.y, cam.z};
     if (cur >= 0) {
         Mat4 m = phys.transform(vehicles[static_cast<size_t>(cur)].id);
         pp[0] = m.m[12], pp[2] = m.m[14];
     } else if (!player_dead) {
         phys.character_position(player, pp);
-        icon(pp[0], pp[2], cam.yaw, "menu/texture/minimap/minimap_icon_soldier_16x16", 16, me);
     }
+    if (!player_dead) {
+        const MapIcon* mine = nullptr;  // the player's vehicle icon, if any: drawn again over the ring
+        for (const MapIcon& ic : h.icons)
+            if (cur >= 0 && ic.x == pp[0] && ic.z == pp[2]) mine = &ic;
+        MapIcon again = mine ? *mine : MapIcon{};
+        icon(pp[0], pp[2], cam.yaw, "menu/texture/minimap/minimap_icon_ring_32x32", 64, white);
+        if (mine) h.icons.push_back(again);
+    }
+    for (const ConquestFlag& f : game.flags) h.flag_teams.push_back(f.team);
     h.map_x = pp[0], h.map_z = pp[2];
     h.radio_bar = radio_bar_;
     if (radio_menu_ >= 0 && now <= radio_until_) {

@@ -1259,6 +1259,16 @@ int main() {
         assert(map != mq.end() && std::fabs(map->u0 - 0.3f) < 1e-6f && std::fabs(map->u1 - 0.7f) < 1e-6f && map->v0 > map->v1);
         const HudQuad& dot = *std::find_if(mq.begin(), mq.end(), [&](const HudQuad& q) { return q.tex == near.tex; });  // 125 m east of 200
         assert(dot.tex == near.tex && std::fabs(dot.x + dot.w / 2 - (map->x + map->w * 0.8125f)) < 1e-3f);
+        assert(dot.w == dot.h);  // square, so a turned marker is not squashed
+        {  // the control point strip under the minimap: one bar per point in its owner's colour, every 22.5 units
+            HudInfo fl = info;
+            fl.flag_teams = {2, 1, 0};
+            std::vector<HudQuad> fq = hud_layout(f, fl, 800, 600);
+            std::vector<const HudQuad*> bars;
+            for (const HudQuad& b : fq)
+                if (b.y == 211 && b.w == 12) bars.push_back(&b);
+            assert(bars.size() == 3 && bars[0]->x == 634 && bars[1]->x == 656.5f && bars[0]->rgba[2] > 0.8f && bars[1]->rgba[0] > 0.6f && bars[2]->rgba[0] == 0.5f);
+        }
         std::vector<uint8_t> gray(18 + 4, 0);
         gray[2] = 3, gray[12] = 2, gray[14] = 2, gray[16] = 8, gray[17] = 0x20, gray[18] = 200;
         assert(tga_decode(gray).rgba[3] == 200 && tga_decode(gray).rgba[0] == 200);

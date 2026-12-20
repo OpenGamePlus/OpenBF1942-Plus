@@ -218,8 +218,23 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         for (const MapIcon& ic : in.icons) {
             float ix = mx + (ic.x - in.map_x + r) / (2 * r) * mw, iy = my + (in.map_z + r - ic.z) / (2 * r) * mh, sz = ic.size * 0.5f;
             if (ix < mx || iy < my || ix > mx + mw || iy > my + mh) continue;
-            q.push_back({(ix - sz / 2) * sx, (iy - sz / 2) * sy, sz * sx, sz * sy, 0, 0, 1, 1, {ic.rgba[0], ic.rgba[1], ic.rgba[2], ic.rgba[3]}, ic.tex, ic.yaw});
+            // square on screen, sized by the width scale (captures: the 32-unit ring 77 px round, soldier arrows 19 px), so
+            // turning does not squash them
+            float px = sz * sx;
+            q.push_back({ix * sx - px / 2, iy * sy - px / 2, px, px, 0, 0, 1, 1, {ic.rgba[0], ic.rgba[1], ic.rgba[2], ic.rgba[3]}, ic.tex, ic.yaw});
         }
+        // The player's grid cell, bottom left ("D4": columns A-H along x, rows 1-8 from the north), as the captures.
+        int col = std::clamp(static_cast<int>(in.map_x / cell), 0, 7), row = 7 - std::clamp(static_cast<int>(in.map_z / cell), 0, 7);
+        vtext(std::string(1, static_cast<char>('A' + col)) + std::to_string(row + 1), 627, 189, 10, white);
+    }
+    // Under the minimap: one 12 x 4.4 bar per control point in its owner's colour, every 22.5 units from x 634
+    // (measured on the captures: blue 107 142 206, red 173 44 41); neutral grey.
+    if (!in.flag_teams.empty()) {
+        const float strip[4] = {0.1f, 0.075f, 0.06f, 0.85f}, blue[4] = {107 / 255.0f, 142 / 255.0f, 206 / 255.0f, 1},
+                    red[4] = {173 / 255.0f, 44 / 255.0f, 41 / 255.0f, 1}, none[4] = {0.5f, 0.5f, 0.5f, 1};
+        vsolid(621, 207.5f, 173, 10.5f, strip);
+        for (size_t k = 0; k < in.flag_teams.size() && k < 7; ++k)
+            vsolid(634 + 22.5f * static_cast<float>(k), 211, 12, 4.4f, in.flag_teams[k] == 2 ? blue : in.flag_teams[k] == 1 ? red : none);
     }
 
     // kill / capture feed, top left below where the original's radio bar sits, newest at the bottom
