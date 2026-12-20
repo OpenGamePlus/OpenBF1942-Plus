@@ -1664,7 +1664,7 @@ void Game::apply_hits() {
     }
 }
 
-// AI (shortcut: no path finding, no squads, no vehicles; numbers guessed). Every 0.3 s a bot picks the nearest
+// AI (shortcut: no squads, no strategic AI; numbers guessed; routes and vehicles: see route() and the crew code below). Every 0.3 s a bot picks the nearest
 // opponent (bot or player) it can see within 120 m; with one it turns, waits 0.7 s and fires its kit weapon at
 // half the weapon's rate with ~2 deg of aim error plus the weapon's deviation. Otherwise it runs (kRunSpeed) straight
 // for the nearest flag its team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the

@@ -40,6 +40,7 @@ const char* kDefaults =
     "ControlMap.addKeyToTriggerMapping c_PIAction IDFKeyboard IDKey_Space c_CMNonRepetive\n"
     "ControlMap.addKeyToTriggerMapping c_PIWalk IDFKeyboard IDKey_LeftShift c_CMPushAndHold\n"
     "ControlMap.addButtonToTriggerMapping c_PIFire IDFMouse IDButton_0 c_CMPushAndHold\n"
+    "ControlMap.addButtonToTriggerMapping c_PIAltFire IDFMouse IDButton_1 c_CMPushAndHold\n"
     "ControlMap.addKeyToTriggerMapping c_PIReload IDFKeyboard IDKey_R c_CMNonRepetive\n"
     "ControlMap.addKeyToTriggerMapping c_PICrouch IDFKeyboard IDKey_LeftCtrl c_CMPushAndHold\n"
     "ControlMap.addKeyToTriggerMapping c_PILie IDFKeyboard IDKey_Z c_CMNonRepetive\n"

@@ -611,8 +611,7 @@ void Physics::add_static(const std::string& key, const CollisionMesh& mesh, cons
         for (size_t f = 0; f + 2 < mesh.faces.size(); f += 3)  // file data: drop faces with out-of-range indices
             if (mesh.faces[f] < nv && mesh.faces[f + 1] < nv && mesh.faces[f + 2] < nv) {
                 auto m = f / 3 < mesh.material.size() ? slot.find(mesh.material[f / 3]) : slot.end();
-                // the files wind outward faces clockwise (signed volume negative on 84-99 of 85-103 collision meshes per
-                // level); Jolt's front faces are counter-clockwise and its contacts ignore back faces (a tank sank
+                // the files wind outward faces clockwise (signed volume negative on nearly every collision mesh, sm.md); Jolt's front faces are counter-clockwise and its contacts ignore back faces (a tank sank
                 // through Battle_of_Britain's bridge deck)
                 tris.push_back(IndexedTriangle(mesh.faces[f], mesh.faces[f + 2], mesh.faces[f + 1], m != slot.end() ? m->second : 0));
             }
@@ -808,7 +807,7 @@ float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, 
 }
 
 float engine_drag(const VehicleDef& d) {
-    // Top speed = the top-gear ratio (the T34's 13.0 m/s against 12.9 measured): the settled pull there, with the
+    // Top speed = the top-gear ratio (the T34 settles at 12.9 m/s, as measured): the settled pull there, with the
     // state just above 1 (torque curve 0.7).
     float ratio = engine_ratio(d, d.gears);
     float pull = ratio / (kTrack + 2 * kLoad * ratio * ratio / (d.torque * 0.7f));
@@ -839,7 +838,7 @@ void Physics::Impl::forces(Vehicle& v) {
     const float mu = 1.0f;  // shortcut: c_PGF* grip models and materialFriction not applied yet
     IgnoreSingleBodyFilter self(v.id);
     RayCastSettings rs;
-    rs.SetBackFaceMode(EBackFaceMode::CollideWithBackFaces);  // a few meshes are wound the other way
+    rs.SetBackFaceMode(EBackFaceMode::CollideWithBackFaces);  // wheel rays only: a few meshes are wound the other way
     for (size_t i = 0; i < d.wheels.size(); ++i) {
         const WheelDef& w = d.wheels[i];
         // Drawing: wheels roll with the ground; unloaded (dummy) rollers with the hull's forward speed.

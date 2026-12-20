@@ -98,7 +98,7 @@ def parse(d):
     """One datagram -> dict. Raises ValueError on a malformed packet."""
     if not d:
         raise ValueError("packet: empty")
-    if d[0] == 1:
+    if d[0] == 1 and (len(d) < 3 or d[2] >> 4 == 1):  # header type 1, as engine/net.cpp
         return {"kind": "connect", "raw": d[1:]}  # 84-byte connection request; fields not decoded
     if d[0] != 0 or len(d) < 7:
         raise ValueError(f"packet: unknown first byte {d[0]} or too short")
@@ -839,6 +839,9 @@ def record(listen_port, server_ip, server_port, path, seconds):
 
 
 def main(argv):
+    if len(argv) < 2 or "-h" in argv or "--help" in argv:
+        print(__doc__)
+        return 0
     if len(argv) == 7 and argv[1] == "record":
         record(int(argv[2]), argv[3], int(argv[4]), argv[5], float(argv[6]))
     elif len(argv) == 3 and argv[1] == "summary":
