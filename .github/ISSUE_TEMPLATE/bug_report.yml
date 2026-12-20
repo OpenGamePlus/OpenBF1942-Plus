@@ -10,14 +10,14 @@ body:
     id: version
     attributes:
       label: Version
-      description: The zip's name (for example v0.1.0), or the commit if you built it yourself
+      description: The zip's name (for example v0.2.0), or the commit if you built it yourself
     validations:
       required: true
   - type: input
     id: level
     attributes:
       label: Level and options
-      description: The level and the play.bat options (for example `Market_Garden --play 2 --drive Sherman`); the mod if not bf1942
+      description: The level and how you started it (the menu's instant battle, or play.bat options such as `Market_Garden --play 2 --drive Sherman`); the mod if not bf1942
     validations:
       required: true
   - type: textarea
@@ -41,4 +41,4 @@ body:
     id: system
     attributes:
       label: System
-      description: Windows version and graphics card
+      description: Windows version (or Linux distribution) and graphics card

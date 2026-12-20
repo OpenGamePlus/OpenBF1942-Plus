@@ -28,12 +28,16 @@ Playing
    Level names are the .rfa names in Mods\bf1942\Archives\bf1942\levels
    (without the _000 / _003 patch suffix).
    obf_mapview.exe with no arguments lists every option.
+   obf_server.exe is a first piece of our own server: it only logs
+   connections for now (no game yet).
 
 Controls (your game profile's keys are used when it has them)
   WASD move, mouse look and aim, left mouse fire, right mouse zoom,
-  R reload, 1-9 weapons, E get in / out of a vehicle, 1-8 change seat,
-  left ctrl crouch, Z prone, space jump, V first / third person,
-  F1-F7 radio, F10 frees the mouse, Esc quits.
+  R reload, 1-9 weapons, G detonate explosive packs, shift walk,
+  E get in / out of a vehicle, 1-8 change seat, left ctrl crouch, Z prone,
+  space jump (falling: parachute), V first / third person, F1-F7 radio,
+  F10 frees the mouse, Esc quits. Aircraft: W / S throttle, the mouse or
+  the arrows pitch and roll, A / D rudder.
 
 What to expect
   An early prototype. The menu reaches a skirmish; campaign, multiplayer and

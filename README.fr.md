@@ -37,10 +37,11 @@
 - **Véhicules** : voitures, chars, avions et bateaux à conduire, avec des places pour artilleurs et passagers, train d'atterrissage, armes à munitions limitées réapprovisionnées aux dépôts de véhicules, et épaves. Les véhicules détruits réapparaissent, et le joueur peut débarquer une péniche pleine de bots en abaissant la rampe.
 - **Des bots qui ont un plan** : chaque équipe choisit une stratégie dans les scripts d'IA du niveau et envoie ses bots attaquer ou défendre des zones, une version simplifiée de l'IA stratégique de l'original (conquête et coopération). Ils suivent les cartes de navigation de chaque niveau, équipent chars et péniches de débarquement, servent les canons des navires, volent et bombardent, lancent des grenades, posent des mines et se rabattent sur leur pistolet.
 - **Des règles lues dans le serveur original** : rythme de capture et des tickets, vagues de réapparition, tir allié, dispersion des armes à pied et sur les véhicules, délais de retour des véhicules et gravité ; ce qui n'a pas pu être lu est signalé comme supposition dans la documentation.
+- **Le menu principal original**, dessiné à partir des fichiers de menu du jeu avec leurs polices, fondus, animations et sons : SINGLEPLAY → INSTANT BATTLE → une carte → START la lance, et le panneau des profils utilise, crée et supprime les profils de votre jeu.
 - **Vos propres commandes** : touches, axes de la souris, sensibilité et inversion viennent de votre profil Battlefield 1942 ; la souris pilote les avions, comme dans l'original.
 - **Effets, son et HUD tirés des données du jeu** : flammes de bouche, explosions, impacts, fumée et feu sur les véhicules endommagés, épaves en flammes, poussière, échappement et sillages ; armes, moteurs, pas, voix, radio et ambiance sonore ; un HUD disposé comme l'original (santé et chargeur, tickets, mini-carte, messages de victimes, boutons radio, panneaux de véhicule).
 - **Comparé au client original** aux mêmes endroits de Berlin et d'El Alamein : bâtiments, brume, ciel, véhicules et sable à environ 15 % près ; le HUD mesuré sur des captures de l'original.
-- **Recherche réseau** : deux sessions entre un client et un serveur originaux enregistrées ; transport, requête serveur, serveur maître, 51 événements de jeu et 97 % des mises à jour d'objets décodés ([network.md](docs/formats/network.md)).
+- **Recherche réseau** : deux sessions entre un client et un serveur originaux enregistrées ; transport, requête serveur, serveur maître, 51 événements de jeu et 97 % des mises à jour d'objets décodés ([network.md](docs/formats/network.md)) ; une première pièce de notre propre serveur, `obf_server`, accepte des connexions avec le transport de l'original (testé pour l'instant uniquement entre nos propres programmes).
 
 > [!NOTE]
 > **Prototype précoce.** Seules des parties ont été essayées par une personne et beaucoup de valeurs restent des suppositions. Le menu principal d'origine fonctionne jusqu'à une escarmouche contre des bots ; la vitesse maximale et les rapports des chars ainsi que la course du soldat sont calibrés sur un enregistrement de l'original, les voitures pas encore. Il n'y a pas encore de multijoueur, les bots se bloquent encore par endroits, et les rues de Berlin restent plus sombres que dans l'original.
@@ -50,11 +51,12 @@
 
 ## Comment jouer
 
-**Windows :** téléchargez le zip depuis [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), décompressez-le et lancez `play.bat` ; la première fois, il demande votre dossier Battlefield 1942, celui qui contient `Mods/`. En cas de problème : [ouvrez une issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) avec le `play.log` qu'il écrit.
+**Windows :** téléchargez le zip depuis [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), décompressez-le et lancez `play.bat` ; la première fois, il demande votre dossier Battlefield 1942, celui qui contient `Mods/`. Il ouvre le menu principal original : SINGLEPLAY → INSTANT BATTLE → une carte → START. Le `README.txt` du zip explique comment lancer directement une carte. En cas de problème : [ouvrez une issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) avec le `play.log` qu'il écrit.
 
 **Depuis les sources** (Linux, Windows) : compilez le moteur (voir [Compilation](#compilation)) et indiquez-lui ce dossier :
 
 ```sh
+build/obf_mapview "<BF1942_DIR>" bf1942 --menu                   # le menu principal original
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # conquête dans l'équipe 2, kit d'assaut
 build/obf_mapview "<BF1942_DIR>" bf1942 Omaha_Beach --play 2 --mode coop   # coopération avec l'IA stratégique
 build/obf_mapview "<BF1942_DIR>" bf1942 Wake                     # caméra libre
@@ -65,7 +67,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sans afficha
 | Commandes | |
 |---|---|
 | Se déplacer, regarder | WASD, souris (capturée ; F10 la libère), shift pour marcher, espace pour sauter (en chute : ouvre le parachute) |
-| Armes | clic gauche pour tirer, R pour recharger, 1–9 armes du kit, G fait exploser les charges explosives ; en véhicule, le clic droit (ou le 0 du pavé numérique) largue les bombes ou tire avec la mitrailleuse coaxiale |
+| Armes | clic gauche pour tirer, clic droit pour zoomer, R pour recharger, 1–9 armes du kit, G fait exploser les charges explosives ; en véhicule, le clic droit (ou le 0 du pavé numérique) largue les bombes ou tire avec la mitrailleuse coaxiale |
 | Posture, vue | ctrl gauche pour s'accroupir, Z pour se coucher, V première / troisième personne |
 | Véhicules | E pour monter / descendre, 1–8 changent de place, WASD pour conduire, la souris vise avec les tourelles |
 | Radio | F1–F7 ouvre un menu, puis F1–F7 envoie un message ; F8 affiche ou masque les boutons radio |
@@ -83,14 +85,14 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 2. **Recherche sur le protocole réseau** (deux sessions enregistrées, l'essentiel du trafic décodé) : en parallèle des étapes ci-dessous.
 3. **IA** (navigation et IA stratégique en place ; les bots se bloquent encore par endroits), **audio** (presque tous les sons), **HUD** (disposé comme l'original ; quelques éléments restent).
 4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre, mer et pilotes faits), **effets** (particules et épaves en flammes faites).
-5. **Fidélité** : mesurer l'original et calibrer.
-6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus**.
-7. **Réseau** : notre propre serveur et client, puis jouer ensemble avec l'original.
-8. **Rendu**, **distribution** (builds Windows et Linux, écran large, mods).
+5. **Fidélité** : mesurer l'original et calibrer (vitesses des chars et des soldats faites).
+6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus** (le menu principal mène à une escarmouche).
+7. **Réseau** : notre propre serveur et client (les connexions fonctionnent), puis jouer ensemble avec l'original.
+8. **Rendu**, **distribution** (un zip Windows à chaque version ; builds Linux, écran large, mods).
 
 ## Pour les contributeurs
 
-Toute forme d'aide compte : l'essayer et signaler ce qui ne va pas, comparer avec le jeu original, ou du code. La documentation technique, en anglais, commence à [docs/README.md](docs/README.md) : formats de fichiers, décisions d'architecture et dette connue. [AGENTS.md](AGENTS.md) est le point d'entrée pour les agents de programmation IA.
+Toute forme d'aide compte : l'essayer et signaler ce qui ne va pas, comparer avec le jeu original, ou du code. Les [issues](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues) sont étiquetées par domaine (rendering, vehicles, bots, menus, network, platform) ; `good first issue` indique un bon point de départ. La documentation technique, en anglais, commence à [docs/README.md](docs/README.md) : formats de fichiers, décisions d'architecture et dette connue. [AGENTS.md](AGENTS.md) est le point d'entrée pour les agents de programmation IA.
 
 ## Compilation
 
@@ -100,7 +102,7 @@ C++17, CMake, SDL2, OpenGL 3.3 (libepoxy) et Jolt Physics, que CMake télécharg
 sudo apt install cmake g++ git libsdl2-dev libepoxy-dev
 cmake -S . -B build && cmake --build build -j
 ctest --test-dir build
-# -> build/obf_mapview (fenêtre), build/obf_sim (sans affichage)
+# -> build/obf_mapview (fenêtre), build/obf_sim (sans affichage), build/obf_server (serveur)
 ```
 
 Sous Windows : MSVC (Visual Studio 2019 Build Tools ou plus récent) avec vcpkg ; les commandes exactes sont dans [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands).
