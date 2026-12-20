@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Network codec in C++ (E1/E2 groundwork)
+
+- `engine/net.*`: the original's transport packets (connection request, accepted, acknowledge, data, ping / pong, disconnect, denied) parsed and written, the payload bit stream reader and writer, acknowledgement masks. Std only, no sockets yet (the socket layer and its library are the maintainer's call).
+
 ## 2026-12-20 — Stationary guns
 
 - MG nests, AA guns, artillery and static ships (armed `PlayerControlObject`s with no wheels, wings or floats) are now vehicles with a static body: 1018 more of the 2587 spawner placements, manned by the player with their sights and HUD. Bots skip them (they boarded 450 in a sweep and scored once).

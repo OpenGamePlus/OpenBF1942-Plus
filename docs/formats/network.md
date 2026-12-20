@@ -82,6 +82,8 @@ Little-endian. Byte 0: `01` in the connection request; otherwise, per the receiv
 
 Connection request (type 1, 84 bytes): header with sequence and acknowledgements 0, u8 padding, u32 transport version `0x1002` at 8, a u32 at 12 (`0x64a`, meaning unknown), the server password at 16 (64 bytes, NUL-terminated; empty here, junk after the NUL), a 4-character reconnect password at 80 (empty). Layouts from the received spec, each field checked on the recording.
 
+**C++ (`engine/net.*`):** every packet type above parsed and written (sizes checked, paddings written as zero), the payload bit stream read and written, and the acknowledgement state (last sequence, 32-bit mask: a new sequence shifts the mask by the gap and sets bit 0; repeats and late packets leave it). Checked against `tools/bfnet.py` on synthetic packets and on the 2026-11-13 recording: all 41,561 packets parse, and every data, ping and pong packet (40,353 + 598 + 598) re-encodes byte for byte; the request, accepted and disconnect packets differ only in the junk the original leaves after NULs and in paddings. No sockets yet.
+
 Every data packet in the recording had the next sequence number (no loss on one machine); 89 of 14,163 acknowledgements lagged the latest packet sent, the ones in flight. Pings and pongs do not advance the sequence.
 
 ### Payload

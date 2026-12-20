@@ -29,6 +29,7 @@
 #include "scene.h"
 #include "sm.h"
 #include "rfa.h"
+#include "net.h"
 #include "terrain.h"
 #include "tm.h"
 #include "vfs.h"
@@ -859,6 +860,56 @@ int main() {
         mat[1] = 7;  // row 0 (z < 200), column 1 (x >= 200) of a 400 m world
         assert(!outside_world(150, 150, 400, area, mat, 2) && outside_world(50, 150, 400, area, mat, 2) && outside_world(150, 350, 400, area, mat, 2));
         assert(outside_world(250, 150, 400, area, mat, 2) && !outside_world(250, 250, 400, area, mat, 2) && !outside_world(50, 50, 400, whole, {}, 0));
+    }
+
+    // Network transport (the original's UDP packets, network.md): header bits, each type's layout, bit stream, acks
+    {
+        using namespace obf::net;
+        Packet d;
+        d.seq = 5, d.ack = 9, d.type = Data, d.ack_bits = 0x7, d.payload = {0xaa, 0xbb};
+        std::vector<uint8_t> b = encode(d);  // u16 5 | 9 << 6 | 15 << 12 = 0xf245, then the bitmask, the length, the payload
+        assert((b == std::vector<uint8_t>{0, 0x45, 0xf2, 7, 0, 0, 0, 2, 0, 0xaa, 0xbb}));
+        Packet r = parse(b);
+        assert(!r.request && r.seq == 5 && r.ack == 9 && r.type == Data && r.ack_bits == 7 && r.payload == d.payload);
+        Packet ping;
+        ping.type = Ping, ping.time = 12650, ping.flag = 1;
+        Packet pong;
+        pong.type = Pong, pong.pad = 5, pong.echo = 12650, pong.time = 99, pong.flag = 1;
+        Packet acc;
+        acc.type = Accepted, acc.given_id = 3, acc.time = 12650;
+        Packet bye;
+        bye.type = Disconnect, bye.reason = 13, bye.message = "quit";
+        Packet req;
+        req.request = true, req.password = "pw", req.reconnect = "abcd";
+        assert(encode(ping).size() == 13 && encode(pong).size() == 17 && encode(acc).size() == 13 && encode(bye).size() == 524 && encode(req).size() == 84);
+        Packet ping2 = parse(encode(ping)), pong2 = parse(encode(pong)), acc2 = parse(encode(acc)), bye2 = parse(encode(bye)), req2 = parse(encode(req));
+        assert(ping2.time == 12650 && ping2.flag == 1 && pong2.pad == 5 && pong2.echo == 12650 && pong2.time == 99 && acc2.given_id == 3 && acc2.time == 12650);
+        assert(bye2.reason == 13 && bye2.message == "quit" && req2.request && req2.version == 0x1002 && req2.password == "pw" && req2.reconnect == "abc");  // 3 + NUL
+        bool threw = false;
+        try {
+            std::vector<uint8_t> cut = b;
+            cut.pop_back();  // the length no longer matches
+            parse(cut);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        assert(threw);
+        // Bits least-significant first: 0xb1 = 1011 0001 reads 1, then 000, then 1011 -> 11
+        std::vector<uint8_t> one{0xb1};
+        BitReader br(one);
+        assert(br.u(1) == 1 && br.u(3) == 0 && br.u(4) == 11 && br.left() == 0);
+        BitWriter w;
+        w.u(1, 1), w.s(-5, 6), w.f32(1.5f), w.sfloat(-0.5f, 10), w.string("Berlin"), w.u(0xdeadbeef, 32);
+        BitReader rr(w.bytes());
+        assert(rr.u(1) == 1 && rr.s(6) == -5 && rr.f32() == 1.5f && std::fabs(rr.sfloat(10) + 0.5f) < 2e-3f && rr.string() == "Berlin" && rr.u(32) == 0xdeadbeef);
+        Acks acks;
+        for (int q : {0, 1, 2}) acks.received(q);
+        assert(acks.bits == 7 && acks.last == 2);
+        acks.received(5), acks.received(5), acks.received(4);  // a gap of two, a repeat, a late one (not marked)
+        assert(acks.bits == ((7u << 3) | 1) && acks.last == 5);
+        acks.received(1);  // 60 ahead mod 64: old, ignored
+        for (int q = 6; q < 64 + 6; ++q) acks.received(q);  // wraps at 64
+        assert(acks.bits == 0xffffffffu && acks.last == 5);
     }
 
     // Zoom: zoomFov, and a scope only with useScope 1 (K98Sniper values)

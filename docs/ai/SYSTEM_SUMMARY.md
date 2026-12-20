@@ -10,7 +10,7 @@ CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_s
 .github/workflows/   CI: build, engine tests, tool tests, doc checks
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, architecture/adr/, roadmap/, ai/
-engine/              C++ engine: rfa, vfs, dds, terrain, con, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, game, render, mat.h, mapview.cpp, sim.cpp, test_engine.cpp
+engine/              C++ engine: rfa, vfs, dds, terrain, con, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, net, game, render, mat.h, mapview.cpp, sim.cpp, test_engine.cpp
 tools/rfa.py         RFA archive reader (list, extract)
 tools/con.py         CON interpreter + virtual file system (mod/level loader)
 tools/sm.py          static mesh reader, .rs shader parser, OBJ export
