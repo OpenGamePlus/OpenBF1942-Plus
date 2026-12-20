@@ -463,7 +463,24 @@ std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) c
             return rest;
         }
     }
-    return plan(pos[0], pos[2]);
+    std::vector<float> p = plan(pos[0], pos[2]);
+    if (!p.empty() || ground(pos[0], pos[2]) >= info.water_level) return p;
+    // Over water (on a ship's deck, which the map does not cover, or swimming): swim for the nearest cell, within
+    // 300 m, of the goal's connected area (on the 2 m grid, else the 1 m map), and on from there.
+    for (const NavGrid* g : {&nav, &nav_fine}) {
+        int goal = nav_area(*g, gx, gz), cx = static_cast<int>(pos[0] / g->cell), cz = static_cast<int>(pos[2] / g->cell);
+        for (int r = 1; goal >= 0 && r <= static_cast<int>(300.0f / g->cell); ++r)
+            for (int dz = -r; dz <= r; ++dz)
+                for (int dx = -r; dx <= r; dx += (std::abs(dz) == r ? 1 : 2 * r)) {
+                    int x = cx + dx, z = cz + dz;
+                    if (g->at(x, z) || g->area[static_cast<size_t>(z) * static_cast<size_t>(g->n) + static_cast<size_t>(x)] != goal) continue;
+                    float wx = (static_cast<float>(x) + 0.5f) * g->cell, wz = (static_cast<float>(z) + 0.5f) * g->cell;
+                    p = nav_path(*g, wx, wz, gx, gz);
+                    if (!p.empty()) p.insert(p.begin(), {wx, wz});
+                    return p;
+                }
+    }
+    return p;
 }
 
 // Terrain material under (x, z) from the level's material map (row = z, verified with spawn points); 0 if none.
