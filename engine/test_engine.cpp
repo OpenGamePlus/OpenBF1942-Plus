@@ -294,6 +294,10 @@ int main() {
         phys.drive(v, 1, 1);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         assert(phys.transform(v).m[12] > 65);
+        // A car pushed under the terrain (one-sided) comes back on top instead of falling forever.
+        int under = phys.add_vehicle(car, translate(30, -5, 100));
+        for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
+        assert(phys.transform(under).m[13] > 0.3f);
         // Moving parts: a steering hub (yaw input, +-30 deg at 200 deg/s, auto reset), an unlimited mouse-look turret,
         // and wheel 0 rolling.
         VehicleDef rig = car;

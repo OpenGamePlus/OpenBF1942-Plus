@@ -456,6 +456,18 @@ struct Physics::Impl {
         bool on_wheels = false;  // some wheel touched the ground in the last step
     };
     std::vector<Vehicle> vehicles;
+    std::vector<float> ground;  // terrain samples [z][x] as the height field, n x n, cell metres apart
+    uint32 ground_n = 0;
+    float ground_cell = 1;
+    // Terrain height at x, z (bilinear; the height field's triangles differ by centimetres); NaN off the map.
+    float ground_at(float x, float z) const {
+        float fx = x / ground_cell, fz = z / ground_cell, last = static_cast<float>(ground_n) - 1;
+        if (ground_n < 2 || !(fx >= 0 && fz >= 0 && fx < last && fz < last)) return std::nanf("");
+        uint32 c = static_cast<uint32>(fx), r = static_cast<uint32>(fz);
+        float u = fx - static_cast<float>(c), w = fz - static_cast<float>(r);
+        const float* g = ground.data();
+        return (g[r * ground_n + c] * (1 - u) + g[r * ground_n + c + 1] * u) * (1 - w) + (g[(r + 1) * ground_n + c] * (1 - u) + g[(r + 1) * ground_n + c + 1] * u) * w;
+    }
     struct Soldier {
         Ref<CharacterVirtual> ch;
         Vec3 want = Vec3::sZero();
@@ -543,6 +555,7 @@ Physics::Physics(const Heightmap& hm, float world_size, float water_level) : p_(
     float cell = world_size / static_cast<float>(hm.n);
     HeightFieldShapeSettings hs(s.data(), Vec3::sZero(), Vec3(cell, 1, cell), n);  // sample [z][x], as Heightmap
     auto res = hs.Create();
+    p_->ground = s, p_->ground_n = n, p_->ground_cell = cell;
     if (res.HasError()) throw std::runtime_error(std::string("terrain collision: ") + res.GetError().c_str());
     p_->sys.GetBodyInterface().CreateAndAddBody(BodyCreationSettings(res.Get(), RVec3::sZero(), Quat::sIdentity(), EMotionType::Static, kStatic),
                                                 EActivation::DontActivate);
@@ -1226,6 +1239,14 @@ void Physics::step(float dt) {
                 p_->crashes.push_back(c);
             }
             v.wet = wet;
+            // The terrain is a one-sided surface: a vehicle pushed under it (a parked tank shoving a car) fell forever.
+            // BF1942 terrain has no holes, so a centre of mass 1 m under it goes back on top (our rule).
+            if (float g = p_->ground_at(static_cast<float>(com.GetX()), static_cast<float>(com.GetZ())); com.GetY() < g - 1) {
+                float lift = g + 0.2f - static_cast<float>(bi.GetTransformedShape(v.id).GetWorldSpaceBounds().mMin.GetY());
+                bi.SetPosition(v.id, bi.GetPosition(v.id) + Vec3(0, lift, 0), EActivation::Activate);
+                Vec3 lin = bi.GetLinearVelocity(v.id);
+                bi.SetLinearVelocity(v.id, Vec3(lin.GetX(), std::max(0.0f, lin.GetY()), lin.GetZ()));
+            }
         }
         p_->acc -= kStep;
     }

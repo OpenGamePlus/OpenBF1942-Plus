@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Vehicles no longer fall through the terrain
+
+- Most "vehicles fall off" cases were not bridges: a vehicle shoved under the one-sided terrain height field fell forever (Gazala, Salerno, Guadalcanal, Iwo Jima). Physics now lifts a vehicle whose centre of mass is 1 m under the terrain. Tested (unit); 36 levels: under-ground samples 139 → 0.
+- Left: driving off cliffs and steep slopes (Eagles Nest, Telemark), one bridge end on Bocage.
+
 ## 2026-12-19 — Where a slow frame goes
 
 - The 1.6 s Omaha hitch is not in the last Windows play.log (worst 162 ms at the start, then 55–62 ms) and does not show in WSL: 400 s headless with no step over 30 ms, 240 s live with the worst frames at 100–600 ms, all from first-use loads (textures 500 ms on the first frame, `.wav` reads up to 200 ms).

@@ -57,6 +57,8 @@ All physical parts carry `hasMobilePhysics`, `hasCollisionPhysics`, `hasResponse
 
 All 122 / 142 / 172 `PlayerControlObject`s of bf1942 / XPack1 / XPack2 build and simulate without error, except passenger seats and `Destroyable_Bridge`, which have no geometry of their own. On flat ground every `setVehicleCategory VCLand` vehicle with wheels (7 cars, 13 tracked; Sherman and others declare their category elsewhere and were checked separately) settles upright and drives; the M3A1 half-track and the Sexton still touch the ground with their hull and accelerate at about two thirds of the others.
 
+Under the terrain (our rule): the terrain collision is a one-sided height field, so a vehicle pushed under it (a parked light tank shoving a Kübelwagen at Gazala) fell forever. BF1942 terrain has no holes, so a vehicle whose centre of mass is 1 m under the terrain is lifted until its bounds rest 0.2 m above it, with no downward speed. 36 levels, 5 minutes: bot-driven vehicles under the ground 139 → 0 half-second samples.
+
 ## Gravity
 
 The world gravity is **14.73 m/s²** (about 1.5 g): the default of the server's `BasicPhysicsSystem` in the Linux decompilation; no retail script sets it. Soldiers, vehicles, projectiles and (inferred) particles fall at it; wing and float lift scale by g / 9.82, so lift values in the templates hold a 9.82 world. Until 2026-11-28 we used 9.81.
