@@ -1,6 +1,6 @@
 # SM static mesh format
 
-Status: **verified** — `tools/sm.py` parses all 2,527 `.sm` files in bf1942, XPack1 and XPack2; every index is in range. Visually checked on a bunker and the Willys jeep.
+Status: **verified** — `tools/sm.py` parses all 2,527 `.sm` files in bf1942, XPack1 and XPack2; every index is in range. Visually checked on a bunker and the Willys jeep. C++: `engine/sm.*` (render LODs, `.rs`, collision blocks; the physics takes the last block and reverses its winding for Jolt).
 
 Little-endian. Strings are `u32 length` + bytes, no terminator.
 

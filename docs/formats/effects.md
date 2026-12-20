@@ -31,14 +31,13 @@ Effects are object templates in `objects/effects/<name>/effects.con` (202 folder
 | `IntensityAtSpeed` | full intensity from this carrier speed (m/s), proportionally less below |
 | `moveToWaterSurface` | particles start at the water level |
 
-Not read: `startRotation`, `rotationalSpeedIn*`, `hasOverDamage`, `startProbability`, `moveToWaterSurface`, `lodDistance`.
+Not read: `startRotation`, `rotationalSpeedIn*`, `hasOverDamage`, `startProbability`, `lodDistance`.
 
 ## Particle fields we read
 
 Mesh particles take the emitter's axes when emitted, turned about its z by `initRotation` / `rotationSpeed`, scaled by `size` × `sizeOverTime` (1 when absent), tinted by `colorRGBAOverTime`; their `.rs` blending applies (`transparent true`, `blendDest one`: added without writing depth; the muzzle flashes), others are drawn opaque, unlit.
 
-
-`timeToLive`, `size` (quad edge in metres), `sizeOverTime`, `gravityModifier` (× the world gravity, 14.73 m/s², downwards; negative rises; the particle's use of the world gravity is inferred) and its curve, `drag` (velocity loss per second), `initRotation` and `rotationSpeed` (degrees, degrees per second) and its curve, `XYSizeRatio`, `colorRGBAOverTime`, `alphaOverTime`, `texture` (`texture/<name>`), `destBlendMode` (`BMOne` adds; otherwise alpha blending), `numAnimationFrames` (a square grid of frames, row by row), `initAnimationFrame`, `animationSpeed` (frames per second).
+Sprite particles: `timeToLive`, `size` (quad edge in metres), `sizeOverTime`, `gravityModifier` (× the world gravity, 14.73 m/s², downwards; negative rises; the particle's use of the world gravity is inferred) and its curve, `drag` (velocity loss per second), `initRotation` and `rotationSpeed` (degrees, degrees per second) and its curve, `XYSizeRatio`, `colorRGBAOverTime`, `alphaOverTime`, `texture` (`texture/<name>`), `destBlendMode` (`BMOne` adds; otherwise alpha blending), `numAnimationFrames` (a square grid of frames, row by row), `initAnimationFrame`, `animationSpeed` (frames per second).
 
 Not read: `srcBlendMode`, `hasStaticColor`, `animationSpeedOverTime`, `dragOverTime`, `XYSizeRatioOverTime`, `sizeModifier`, `turnsInMovingDirection`, `setHasCollisionPhysics`.
 

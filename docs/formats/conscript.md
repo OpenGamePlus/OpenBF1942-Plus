@@ -1,6 +1,6 @@
 # CON script language
 
-Status: **interpreter working** — `tools/conscript.py` loads all 78 levels of bf1942, XPack1 and XPack2; every placed object resolves to a defined template.
+Status: **interpreter working** — `tools/conscript.py` and `engine/conscript.*` load all 78 levels of bf1942, XPack1 and XPack2; every placed object resolves to a defined template.
 
 `.con` scripts drive the engine: object templates, map object placement, game rules, renderer settings. One command per line.
 
@@ -56,15 +56,13 @@ How `Object.create` instances become meshes (`engine/scene.cpp`):
 | Rotation | `yaw/pitch/roll` in degrees, Direct3D left-handed order: roll (z), pitch (x), yaw (y) | visually: L-shaped corner buildings match baked shadows |
 | Geometry | `ObjectTemplate.geometry` → `GeometryTemplate` (`StandardMesh` → `standardMesh/<file>.sm`, `TreeMesh` → `treeMesh/<file>.tm`); level folder first | yes, 0 errors on all levels |
 | Children | `addTemplate X`; the following `setPosition`/`setRotation` place that child relative to the parent | visually: tanks and the B-17 assemble correctly |
-| LOD | `LodObject` children are detail levels (complex, simple, wreck) | the viewer draws the first child only; `lodSelector` distances not used |
+| LOD | `LodObject` children are detail levels (complex, simple, wreck) | the first child is drawn, a wrecked vehicle's `wreck` child; a cockpit `LodObject` (second child `1P_…`) is drawn inside in first person; `lodSelector` distances not used |
 | Spawners | `ObjectSpawner` template: `setObjectTemplate <team> <template>`; the instance's `setTeam` picks one | the viewer shows the instance's team, else the first listed; in game the control point owner decides |
-
 | Animated meshes | `AnimatedMesh` geometry = `standardMesh/<file>.sm` + `setSkin`; skeleton (`createSkeleton`) and states (`setAnimationState`) come from the owning template or a parent | flags wave on control points; soldiers via `--soldier` |
 | Team flags | `ControlPoint` `setTeamGeometry <team> <geometry>`: an `AnimatedMesh` below the control point (the `AnimatedFlag` child, `flagso_m1`) is replaced by one variant per team; the game shows the owner's and none while neutral | owners' flags visually (Bocage: German and US bases); neutral and capture look unverified |
-
 | Skeleton parts | `useSkeletonPartAsMain <bone>` on a template, `bindToSkeletonPart <bone>` after an `addTemplate`: the part follows that bone (hand weapons) | visually, see [anim.md](anim.md#held-weapons-unverified) |
 
-Not drawn yet: effects.
+Effects (`EffectBundle` children) are drawn by the game, not as placed meshes ([effects.md](effects.md)).
 
 Parity: `engine/conscript.cpp` and `tools/conscript.py` produce the same instance count on all 78 levels.
 
@@ -102,5 +100,5 @@ Keys are DirectInput names (`IDKey_W`, `IDKey_LeftCtrl`, `IDKey_ArrowUp`, `IDKey
 
 The game window (`engine/controls.*`) reads the key axes and triggers of the three player maps, picked by where the player is, for movement, fire, alternate fire, use, reload, crouch, lie, drop (explosive packs), walk, jump (`c_PIAction`), menu select 1–9 and radio 1–8. Without the files the retail defaults apply. Not read: the trigger mode (use, lie and radio act once per press, the rest while held), `set...KeyboardSensitivity`, the wheel, `c_PIMouseLook` (free look in aircraft), camera and chat inputs, and joysticks.
 
-Mouse (Mac client): `Controls::setMouse` scales both axes by 5 × sensitivity + 0.1 and inverts y only, per map (on foot, land / sea by the seat's `setVehicleCategory`, air; aircraft gunners' seats are VCLand); `MouseDevice::update` makes an axis counts × 0.001 × scale / seconds of the input tick; `axisToAxis` mappings have their own invert flag, and of an input's two bindings the larger magnitude wins (`ControlMap::update`). So the retail air map pitches and rolls by mouse (sensitivity 0.75, inverted: forward is nose down). The engine samples vehicle inputs at 30 Hz so and limits them to ±1 (the limit and the tick length are assumptions). On foot the view turns 0.004 rad per count at the default sensitivity (ours: the original's degrees per count were not settled), scaled by the same factor.
+Mouse (Mac client): `Controls::setMouse` scales both axes by 5 × sensitivity + 0.1 and inverts y only, per map (on foot, land / sea by the seat's `setVehicleCategory`, air; aircraft gunners' seats are VCLand); `MouseDevice::update` makes an axis counts × 0.001 × scale / seconds of the input tick; `axisToAxis` mappings have their own invert flag, and of an input's two bindings the larger magnitude wins (`ControlMap::update`). So the retail air map pitches and rolls by mouse (sensitivity 0.75, inverted: forward is nose down). The engine samples vehicle inputs at 30 Hz and limits them to ±1 (the limit and the tick length are assumptions). On foot the view turns 0.004 rad per count at the default sensitivity (ours: the original's degrees per count were not settled), scaled by the same factor.
 

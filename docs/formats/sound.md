@@ -23,7 +23,7 @@ Line-based text with CRLF line ends. `#` starts a comment line, `*** … ***` li
 | `trigger Volume` | the layer starts, from its first sample, when its time / control volume first rises above 0 (distance not counted). Reloads and the knife chain layers this way (151 of 1,083 scripts); playing them all from time 0 left short clips silent (reported by the maintainer) |
 | `trigger Release` | the layer waits silent until the patch is released, then plays once (landing gear's stop clunk) |
 | `randomStartPitch a / b`, `relativePosition x/y/z`, `randomPlay`, `addGroup` | not used yet (`randomPlay`: all variants play at once) |
-| `beginEffect … endEffect` | one curve: `controlDestination Volume\|Pitch`, `controlSource Distance\|Time\|TimeRelease\|Default` (Default: the object's control, e.g. engine load), `envelope Ramp\|Linear`, then `param` values |
+| `beginEffect … endEffect` | one curve: `controlDestination Volume\|Pitch`, `controlSource Distance\|Time\|TimeRelease\|Default\|Speed\|Acceleration` (Default: the object's control, e.g. engine load), `envelope Ramp\|Linear`, then `param` values |
 
 Curves:
 - `Ramp x0 x1 y0 dy` gives `y0 + dy · clamp((x − x0)/(x1 − x0), 0, 1)`. Ramps with six params also occur; we use the first four.
@@ -56,4 +56,5 @@ The 31 to 82 scripts that come out empty are missing files or fully commented ou
 - **Medic:** a soldier healed by a medic pack plays `SoldierHealedByMedic` (medkit.wav), at most once a second.
 - **How the original starts soldier sounds** (Mac client `SoldierSound`): the current upper / lower body animation state names a trigger (`AnimationStateMachine.setSoundTrigger c_Sst<name>`, 72 in `animations/AnimationStates*.con`) and entering it plays that script once; the landing is forced by code after a jump, with a 1 s cooldown (ours too). States per trigger: Stand on `Lb_Stand` / `Lb_StandRelax`; Walk, Run, CrouchMove, CrawlMove on the moves; Jump on the jumps; ToCrouch, FromCrouch, ToCrawl, StandUp on the posture changes; ToSwim `Lb_StartSwim`, Swim the swim moves, SwimStand `Lb_Floating`, FromSwim `Lb_EndSwim`; OpenParachute, ParachuteLand, Killed on their states; FallingHigh on `Lb_ParachuteFall`, which no transition enters (code does, condition unread); ClimbLadder on the ladder states. We start them from physics and posture events instead, as our soldiers do not run these state machines.
 - **Never played by bf1942:** `SoldierCharge` (no state names `c_SstCharge`), `SoldierParachuteLand` and `SoldierFromSwim` (named by the include and states, absent from the archives). Bots never use the radio.
+- **Menu:** `obf_mapview --menu` plays the menu's `Sound/Play…` calls as patches of `menu/menusound.ssc`, unpositioned ([meme.md](meme.md#drawing-the-menus-c-engine)).
 - **Ladders:** a soldier climbing up or down plays `SoldierClimbLadder` every `setLadderFrequency` (0.46 s).

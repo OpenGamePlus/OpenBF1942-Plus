@@ -1,6 +1,6 @@
 # Skeletons, skins and animations (`.ske`, `.skn`, `.baf`)
 
-Status: **structure verified, pose semantics partly verified.** `tools/anim.py` parses all 86 `.ske`, 120 `.skn` and 1,593 `.baf` files of bf1942, XPack1 and XPack2 exactly to their end.
+Status: **structure verified, pose semantics partly verified.** `tools/anim.py` parses all 86 `.ske`, 120 `.skn` and 1,593 `.baf` files of bf1942, XPack1 and XPack2 exactly to their end; `engine/anim.*` reads them in the game.
 
 Little-endian. Names are `u16 length` + bytes including a trailing NUL.
 

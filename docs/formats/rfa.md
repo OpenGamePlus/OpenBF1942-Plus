@@ -1,6 +1,6 @@
 # RFA archive format
 
-Status: **verified** — `tools/rfa.py` decodes all 31,254 files of the retail install (base, XPack1, XPack2, sound archives included), each to its declared size.
+Status: **verified** — `tools/rfa.py` decodes all 31,254 files of the retail install (base, XPack1, XPack2, sound archives included), each to its declared size. C++ reader: `engine/rfa.*` (mounted by `engine/vfs.*`).
 
 All integers are little-endian `u32`.
 
@@ -37,4 +37,5 @@ LZO1X is the standard algorithm (end marker `0x11 0x00 0x00`); implemented in pu
 ## Archive naming
 
 - Archives live in `Mods/<mod>/Archives/`, sub-folders mirror the mount path (`Archives/bf1942/levels/Wake.rfa`).
-- Suffixed archives (`texture_001.rfa`, `Wake_003.rfa`) are patches. Assumed (unverified): they override files of the same path in the base archive.
+- Suffixed archives (`texture_001.rfa`, `Wake_003.rfa`) are patches. Assumed (unverified): they override files of the same path in the base archive; `engine/vfs.cpp` mounts them after their base so they do.
+- A mod's archives are mounted in the order of its `init.con` `game.addModPath` lines, the first winning ([conscript.md](conscript.md#mods)).
