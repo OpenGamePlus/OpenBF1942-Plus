@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Menus: every MemeFile class decoded (C4)
+
+- Field layouts of all 96 classes in the menu files taken from the Mac client's `onStream` (base class first) and checked: every one of the 63,730 objects of the 94 files reads to its exact record size (the old 63,761 counted 31 float runs as records). `meme.py tree` / `stats`; layouts per class in meme.md.
+- The front end: `Battlefield` → `Path` → `BattlefieldMenu` stacks the screens; buttons switch them with `SetPathAction`; the game is reached through named `Function` objects (37 groups in bf1942: skirmish, host, join…). Open: event / button type names (raw ints), how variables and functions bind to the game, text lookup.
+
 ## 2026-12-20 — Our transport connections and `obf_server`
 
 - `engine/netconn.*`: server and client state machines over the original's transport (request, accepted / denied by version and password, acknowledge, ping every 3 s with RTT, 6-bit sequences with ack masks, timeouts, disconnect three times), pure with an injected clock; `pump` drives them on a `udp::Socket`. `obf_server` logs every connection event (`--connect` is our test client); `docs/guides/test-original-client.md` has the maintainer point an original client at it. Guessed values (resend 1 s, timeout 30 s, first data sequence 1) are marked.

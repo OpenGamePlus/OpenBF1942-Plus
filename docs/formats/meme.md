@@ -1,6 +1,6 @@
 # Menus (MemeFile 2.0)
 
-Status: **container decoded and verified (all 94 menu files of the three mods parse: 63,761 objects of 97 classes); field layouts known for `TransformNode` and the basic data classes only.** Reader: `tools/meme.py`. Source: the Mac client decompilation (`dice::meme::ClassIStream::streamStart`, `Object::load`, `IStream::stream*`, the classes' `onStream`), checked against the files.
+Status: **verified: every object of the 94 menu files of the three mods decodes field by field to its exact record size (63,730 objects of 96 classes, plus 7,710 null records and 552 references by name).** Reader: `tools/meme.py`. Source: the Mac client decompilation (`dice::meme::ClassIStream::streamStart`, `Object::load`, `IStream::stream*`, `List::onLoad`, the classes' `onStream`), checked against the files.
 
 Menu files sit in `menu.rfa` as `menu/<name>` with no extension (`menu/InGame`, `menu/RadioMenu`, `menu/MainMenu`, …). Each holds one tree of `dice::meme` objects: nodes (layout, pictures, text, buttons), effects (colour, alpha), actions and data (variables the game sets, such as `Radio/RadioGameMode`).
 
@@ -28,23 +28,174 @@ In the body, an object's name and class are u16 indices into the string table, 0
 - **Named objects:** a named object is shared. A later record with only its name refers back to it, and a name with no class loads `menu/<name>` as a separate file (`Object::loadNewStream`; for example `SplashScreenLayer`).
 - **Null records:** a record with neither name nor class (size 8) is a null pointer, such as a node without a next node.
 - **Sizes:** the loader checks each record's size after reading it, so a reader can skip classes it does not know.
-- **Class 0:** every class-0 record in the files has size 8. There are 577 references by name.
+- **Class 0:** every class-0 record in the files has size 8: 7,710 null records and 552 references by name.
 
-Primitives (`IStream`): ubyte 1 byte, ushort 2, ulong / slong / int 4, float 4, bool 1. A string (`streamString`) is a u32 length and its bytes. Pictures, fonts and sounds are a u8 length and a path, for example `Menu/menu_addserver_512x128.tga`.
+Field types (`IStream`; the letter is the one `tools/meme.py` and the tables below use):
 
-## Layouts read
+| Type | Bytes | Read by |
+|---|---|---|
+| `o` object | an object record (above); a null record for none | `streamObject` and the typed variants (action, data, effect, event, function, node, style, tree) |
+| `L` list | object records up to a null record | `streamList`, `List::onLoad` |
+| `f` float | 4 | `streamFloat` |
+| `i` int | 4, signed; also index fields (`Event type`), whose names come from a table in the executable | `streamInt`, `streamIndex` |
+| `B` ubyte | 1 | `streamUbyte` |
+| `b` bool | 1, non-zero is true | `streamBool` |
+| `c` wide char | 4 | `streamWchar` |
+| `s` string | u32 length, bytes | `streamString` |
+| `w` wide string | u32 count, then u16 characters | `streamWstring` |
+| `p` path | u8 length, bytes: a picture (`Menu/menu_profile_512x256.tga`), font (`standard6.dif`) or sound | `streamPicture`, `streamFont`, `streamSound` |
 
-| Class | Fields after the record header |
-|---|---|
-| `Node` (base of every node) | next node (object) |
-| `TransformNode` | next node; X, Y; Width, Height (4 floats, `Coordinate2`); transformed node (object). All 4,769 in the files have this layout |
-| `PictureNode` | next node; picture |
-| `StringData` | string |
-| `FloatData`, `IntData`, `BoolData` | value |
+`Coordinate2` is two floats, `Color` and `Rectangle` four.
 
-Other classes are read as a record holding child records and bytes of their own.
+## Class layouts
 
-**How children are found:** the reader scans the payload for records whose class index names a `dice::meme::` class, or that are size-8 class-0 records. This is a heuristic. Floats can look like a record: within a `TransformNode` the numbers 0, 122, 256 and 128 once did. Classes with a known layout (`TransformNode`) are therefore read field by field, and leaves (the data classes) are not scanned.
+Each class streams its base class's fields first, then its own. `Object`, `Data`, `Action` and `Effect` stream nothing, and classes without an `onStream` of their own (`NameNode`, `Function`, the comparison data, most styles) stream just their base's. `BfGaugeNode` is the odd one out: its `onStream` does not call `Node`'s, so it has no next node (no objects in the files).
+
+The field names are ours, from the labels the decompiled code passes to each stream call. **Objects** counts the objects of the class in the 94 files; **Decoded** those whose layout reads the record to its exact size. Every class in the files decodes all its objects.
+
+### Nodes: layout and tree
+
+| Class | Base | Fields after the base's | Objects | Decoded |
+|---|---|---|---|---|
+| `TransformNode` | `Node` | x f, y f, width f, height f, transformed_node o | 4,769 | 4,769 |
+| `EffectNode` | `Node` | effect o | 1,439 | 1,439 |
+| `SplitNode` | `Node` | split_node o | 952 | 952 |
+| `CullNode` | `Node` | data o, in_time f, out_time f | 916 | 916 |
+| `TranslateNode` | `Node` | x o, y o | 109 | 109 |
+| `NameNode` | `Node` | — | 74 | 74 |
+| `BfTransformNode` | `Node` | x o, y o, width f, height f, transformed_node o | 43 | 43 |
+| `PathNode` | `NameNode` | — | 21 | 21 |
+| `DisableNode` | `Node` | disable_data o | 11 | 11 |
+| `BfTransformNodeSize` | `Node` | x f, y f, width o, height o, transformed_node o | 7 | 7 |
+| `ClipNode` | `Node` | — | 7 | 7 |
+| `VariableEffectNode` | `EffectNode` | effect_level o | 2 | 2 |
+| `Node` | `Object` | next_node o | base only | — |
+
+### Actions and events
+
+| Class | Base | Fields after the base's | Objects | Decoded |
+|---|---|---|---|---|
+| `SetVariableAction` | `Object` | variable o, data o | 2,293 | 2,293 |
+| `ActionListAction` | `Object` | action_list L | 1,185 | 1,185 |
+| `CullEventActionNode` | `ActionNode` | event o | 914 | 914 |
+| `CallFunctionAction` | `Object` | function o | 799 | 799 |
+| `Function` | `Object` | — | 797 | 797 |
+| `TypeEvent` | `Event` | event_type i | 731 | 731 |
+| `ButtonEvent` | `Event` | event_type i, button_type i | 358 | 358 |
+| `CullVariableAndEventActionNode` | `ActionNode` | variable o, event o | 256 | 256 |
+| `SetPathAction` | `Object` | path_node o, destination_node o, in_time f, out_time f, in_wait_time f, out_wait_time f, paint_outnode_over_innode b | 253 | 253 |
+| `RemoveEventAction` | `Action` | — | 57 | 57 |
+| `ExtendedButtonEvent` | `ButtonEvent` | repeat_count i | 54 | 54 |
+| `TimeoutActionNode` | `ActionNode` | timeout_time f | 29 | 29 |
+| `AnyKeyEvent` | `Event` | event_type i | 27 | 27 |
+| `ToggleVariableAction` | `Object` | variable o | 27 | 27 |
+| `CullVariableActionNode` | `ActionNode` | variable o | 26 | 26 |
+| `ActionNode` | `Node` | action o | 13 | 13 |
+| `BfVariableTimeoutActionNode2` | `ActionNode` | current_time o, timeout_time o | 11 | 11 |
+| `SplitAction` | `Object` | action_1 o, action_2 o | 6 | 6 |
+| `SetStringAction` | `Object` | variable o, data o | 5 | 5 |
+| `BfVariableTimeoutActionNode` | `ActionNode` | timeout_time o | 3 | 3 |
+| `ActionFunction` | `Object` | action o | 2 | 2 |
+| `Event` | `Object` | input_index B | base only | — |
+
+### Nodes: pictures, text, controls
+
+| Class | Base | Fields after the base's | Objects | Decoded |
+|---|---|---|---|---|
+| `TextNode` | `Node` | string o, style o | 1,823 | 1,823 |
+| `PictureNode` | `Node` | picture p | 1,243 | 1,243 |
+| `BfNavigationButtonNode` | `Node` | picture p, mouse_over_picture p, clicked_picture p, action o, mouseover_button b, index i, current_mouseover_index o, current_clicked_index o, mouseover_active o, width f, height f | 246 | 246 |
+| `BfButtonNode` | `Node` | picture p, mouse_over_picture p, action o, width f, height f | 161 | 161 |
+| `BfAddSubNextEffectNode` | `Node` | value o, end_value o, start_time o, start_percentage o, end_time o, delay o, up o, next_action o, go o | 123 | 123 |
+| `BfTextNode` | `Node` | string o, style o, type o | 71 | 71 |
+| `BfAddSubEffectNode` | `Node` | value o, end_value o, start_time o, start_percentage o, end_time o, delay o, up o, go o | 43 | 43 |
+| `VariablePictureNode` | `Node` | first_part o, middle_part o, last_part o | 37 | 37 |
+| `BfVariablePictureFillNode` | `Node` | picture p, fill_picture p, data o, maximum_value o, size i, horizontal_align b, fill_order b | 35 | 35 |
+| `BfSliderNode` | `Node` | cursor_node o, data o, minimum_value f, maximum_value f, number_visible f | 30 | 30 |
+| `BfNewListBoxNode` | `Node` | listbox_data o, font p, select_action o, focus_action o, step_sound p, select_sound p, failed_select_sound p, row_height f, isselectable b, border_or_not b, background_color_red f, background_color_green f, background_color_blue f, background_color_alpha f, scrollbar_width f, frame_color_red f, frame_color_green f, frame_color_blue f, frame_color_alpha f, select_color_red f, select_color_green f, select_color_blue f, select_color_alpha f, show_tooltip b, scrollbar_offset_from_border f | 26 | 26 |
+| `BfEditNode` | `Node` | font p, string o, max_characters i, select_action o, editbox_data o, focus b | 16 | 16 |
+| `BfEditNodeInt` | `Node` | font p, int o, string o, min_value i, max_value i, select_action o, editbox_data o, focus b | 22 | 22 |
+| `BfCreditsNode` | `Node` | value o, end_value f, reset_value f, time f, go o | 6 | 6 |
+| `BfOccupiedVehicleNode` | `Node` | position i, draw_debug_pic b, bfoccupiedvehicledata o | 6 | 6 |
+| `BfScrollPictureNode` | `Node` | scroll_picture p, data o, maximum_value o, y_offset i, size i, var_size o, maintain_value o, from_bottom b | 6 | 6 |
+| `BfVariablePictureNode` | `Node` | picture_str o, redraw o | 4 | 4 |
+| `BfLocaleNode` | `Node` | locale o | 3 | 3 |
+| `BfCrosshairNode` | `Node` | radius o, thickness o, outline_thickness o, deviation o, color o, outline o | 2 | 2 |
+| `BfFixedSliderNode` | `Node` | cursor_node o, data o, minimum_value f, maximum_value f, number_visible f, interval f | 2 | 2 |
+| `BfVariablePictureFillNode2` | `Node` | picture o, fill_picture o, data o, maximum_value o, size o, horizontal_align b, fill_order b | 2 | 2 |
+| `BfBinkNode` | `Node` | bink_filename o, background_picture o, fade_time f, play o | 1 | 1 |
+
+### Effects
+
+| Class | Base | Fields after the base's | Objects | Decoded |
+|---|---|---|---|---|
+| `ColorEffect` | `Object` | red f, green f, blue f, alpha f | 1,054 | 1,054 |
+| `VariableColorEffect` | `Object` | red o, green o, blue o, alpha o | 292 | 292 |
+| `BfMultiplyColorEffect2` | `Object` | alpha o | 74 | 74 |
+| `RotateEffect` | `Object` | start_angle o, angle_multiplyer o | 18 | 18 |
+| `AlphaFadeEffect` | `Effect` | — | 2 | 2 |
+| `RotateAroundCoordinateEffect` | `RotateEffect` | x o, y o | 1 | 1 |
+
+### Styles
+
+| Class | Base | Fields after the base's | Objects | Decoded |
+|---|---|---|---|---|
+| `Style` | `Object` | font_handle p | 807 | 807 |
+| `CenterAlignedStyle` | `Style` | — | 504 | 504 |
+| `RightAlignedStyle` | `Style` | — | 420 | 420 |
+| `BfOutlineStyle` | `Style` | — | 66 | 66 |
+| `BfStyle` | `Style` | — | 53 | 53 |
+| `BfCenterStyle` | `Style` | — | 26 | 26 |
+| `BfStyle2` | `Style` | — | 13 | 13 |
+| `BfLeftOutlineStyle` | `Style` | — | 5 | 5 |
+
+### Data
+
+| Class | Base | Fields after the base's | Objects | Decoded |
+|---|---|---|---|---|
+| `WstringData` | `Object` | value w | 12,967 | 12,967 |
+| `IntData` | `Object` | value i | 5,154 | 5,154 |
+| `BoolData` | `Object` | value b | 4,823 | 4,823 |
+| `FloatData` | `Object` | value f | 2,849 | 2,849 |
+| `StringData` | `Object` | value s | 1,630 | 1,630 |
+| `BfLocaleData` | `Object` | valid o | 1,096 | 1,096 |
+| `BfLocaleStringData` | `Object` | locale o, valid o, string_id o | 1,093 | 1,093 |
+| `EqualData` | `LogicalData` | — | 526 | 526 |
+| `PointerYData` | `Data` | — | 316 | 316 |
+| `PointerXData` | `Data` | — | 315 | 315 |
+| `NotEqualData` | `LogicalData` | — | 251 | 251 |
+| `AndData` | `LogicalData` | — | 179 | 179 |
+| `DataListData` | `Object` | data_list L | 160 | 160 |
+| `IndexDataData` | `Object` | data o, index o | 160 | 160 |
+| `NotData` | `Object` | data o | 135 | 135 |
+| `LessData` | `LogicalData` | — | 129 | 129 |
+| `OrData` | `LogicalData` | — | 122 | 122 |
+| `BfEditData` | `Data` | — | 31 | 31 |
+| `BfListBoxData` | `Object` | create_new_action o, create_new_string o, profile_name o | 26 | 26 |
+| `LessEqualData` | `LogicalData` | — | 16 | 16 |
+| `AddData` | `OperatorData` | — | 14 | 14 |
+| `DivData` | `OperatorData` | — | 14 | 14 |
+| `SubData` | `OperatorData` | — | 9 | 9 |
+| `BfOccupiedVehicleData` | `Object` | — | 6 | 6 |
+| `BfColorData` | `Object` | red f, green f, blue f, alpha f | 4 | 4 |
+| `MulData` | `OperatorData` | — | 3 | 3 |
+| `FloatRefData` | `Data` | — | 1 | 1 |
+| `LogicalData` | `Object` | data_1 o, data_2 o | base only | — |
+| `OperatorData` | `Object` | data_1 o, data_2 o | base only | — |
+
+The 60 classes with an `onStream` but no objects in the files (`BfAnimationNode`, `BfPictureFillNode`, `BfSelectButtonNode`, `SliderNode`, `PushPathAction`, `PopPathAction`, `VertexColorEffect`, …) have their layouts in `tools/meme.py` too; they are **unverified**. `Tree` and `NavigateTreeObject` are left out: `Tree` streams a linked structure of its own (`TreeObject::stream`).
+
+**Fallback:** an object of a class without a layout, or whose layout does not fill its record, is scanned for records whose class index names a `dice::meme::` class. No object in the files needs it now. The scan found 31 records that were not there (floats that looked like a header), which is why the count was once 63,761.
+
+## How the menus fit together
+
+Described from `bf1942` (`tools/meme.py tree <BF1942_DIR> bf1942 menu/<name>` prints any file):
+
+- **Paths and layers.** `menu/Battlefield` holds a reference to `Path`, a `PathNode` whose next node is `BattlefieldMenu`, the root of the front end. `BattlefieldMenu` stacks the layers: background, logo, menu, main navigation, second navigation, button navigation, keyboard navigation, chat, profile, confirmation, exit, help, splash screen. Each `…Layer` file is a `PathNode` whose next node is a reference by name to the screen shown in it (`MenuLayer` → `MainMenu`, `MainNavigationLayer` → `MainMenuNavigation`).
+- **Navigation.** Buttons switch screens with `SetPathAction` (path node: a layer; destination node: a screen file; in and out times). The main navigation (`MainMenuNavigation`, `MainNavigation<Section>`) leads to single player (campaign, skirmish), multiplayer (internet, LAN, create game, custom game), options (general, video, sound, controls), intro and credits. `menu/MainMenu` itself is only the profile panel.
+- **Buttons.** A `TransformNode` places a `BfButtonNode` (or `BfNavigationButtonNode`) with its picture, mouse-over picture and size; its action is usually an `ActionListAction` of `SetVariableAction`, `SetPathAction` and `CallFunctionAction`. Inside, `CullEventActionNode`s play sounds on events (`TypeEvent` 9 and 1 around the highlight and select sounds), and a `TextNode` draws a `BfLocaleStringData` (a lexicon key such as `PROFILE_USE`) in a `Style` with a font.
+- **Game calls.** `Function` objects are named entry points into the game, 37 groups in `bf1942` (front end and HUD): `Skirmish/StartSkirmish`, `Campaign/StartCampaign`, `Host/Lan/HostLanGame`, `Host/Internet/HostInternetGame`, `Join/Lan/JoinLanGame`, `Join/Internet/JoinInternetGame`, `Profile/UseProfile`, `Options/Video/SaveVideoOptions`, `Exit/Exit`, the scoreboard and kit selection. Starting a game without command-line options means implementing the `Skirmish`, `Host` and `Join` groups.
+- **Variables.** Named data objects (`Radio/…`, `Profile/ShowMainProfile`, `Options/…`, `Kit/…`) are the variables the game and the menus share; `CullNode`, `CullVariableAndEventActionNode` and the comparison data (`EqualData`, `AndData`, …) show or hide parts of the tree from them.
 
 ## Coordinates
 
@@ -54,6 +205,7 @@ The soldier's health icon (`Soldier/SoldierHealthBarIcon` in `menu/InGame`) sits
 
 ## Open
 
-- The fields of the other ~90 classes: buttons, list boxes, text styles, effects, actions, events.
-- How the game binds data names (`Radio/RadioAlpha`, `Weapon/CurrentWeaponTimeOut`) to its state.
+- The names behind the index fields: `Event type` (`TypeEvent` 1, 9, 10, 13–17), `Button type`, blend functions.
+- How the game binds data and function names (`Radio/RadioAlpha`, `Skirmish/StartSkirmish`) to its state and code.
+- What `Wstring` data hold (12,967 objects) and how `BfLocaleStringData` resolves a lexicon key.
 - The `Width` / `Height` meaning when a node is not a picture.
