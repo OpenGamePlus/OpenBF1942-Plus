@@ -2584,10 +2584,10 @@ void Game::pose() {
         SoldierView me;
         me.first = sol_first, me.parts = sol_parts, me.lower = lower_state, me.upper = held.empty() ? "" : upper;
         if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture);
+        if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
         if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
         else if (player_dead) me.lower = "lb_diecheststand", me.upper = "ub_diecheststand", me.weapon.clear(), me.hold = player_died_at;
-        else if (cur < 0) motion_states(player, move_f, me);
-        if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
+        else if (cur < 0) motion_states(player, move_f, me);  // after the held weapon: swim / ladder / fall states hide it
         // First person: the 1p arms and body hang from the camera at the eye (center1pHands), with the states'
         // first-person animations; the held weapon follows their right hand.
         Mat4 eye = translate(p[0], p[1] + eye_height(), p[2]) * rotation_ypr(cam.yaw * 57.29578f, -cam.pitch * 57.29578f, 0);

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — No weapon while swimming
+
+- Maintainer saw the rifle held across the screen while swimming: the player's held weapon was set after the swim / ladder / fall states hid it (bots had the right order). Now set before them.
+
 ## 2026-12-19 — Vehicle camera follows the gun
 
 - Maintainer could not aim from a tank: the chase camera was locked behind the hull while the mouse turned the turret. It now follows the seat's weapon (yaw and elevation; the crosshair crosses the barrel line 60 m out); V gives a view from the weapon. `Camera` templates still unread.
