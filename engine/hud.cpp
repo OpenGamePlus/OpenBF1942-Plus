@@ -110,10 +110,17 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     auto text = [&](const std::string& t, float x, float y, const float c[4]) { hud_text(f, t, x, y, s, c, q); };
     const float lh = static_cast<float>(f.height + 2) * s;
 
-    // crosshair: four ticks around the centre
-    float cx = std::round(W / 2), cy = std::round(H / 2), t = 2 * s, len = 6 * s, gap = 4 * s;
-    solid(cx - gap - len, cy - t / 2, len, t, white), solid(cx + gap, cy - t / 2, len, t, white);
-    solid(cx - t / 2, cy - gap - len, t, len, white), solid(cx - t / 2, cy + gap, t, len, white);
+    // crosshair, as measured on maintainer captures (1920 x 1080): opaque yellow (254, 254, 0) ticks 2 px thick, 10
+    // units long, 4 from the centre, in the 800 x 600 layout stretched per axis (24 x 18 px), and a 3 x 2 px centre dot.
+    // It opens with the weapon's deviation, stretched the same way. shortcut: deviation-to-gap scale unverified.
+    {
+        const float yellow[4] = {254 / 255.0f, 254 / 255.0f, 0, 1}, ux = W / 800, uy = H / 600;
+        float gap = std::max(4.0f, in.spread * 300), t = std::max(1.0f, std::round(H / 540)), cx = std::round(W / 2), cy = std::round(H / 2);
+        float gx = std::round(gap * ux), gy = std::round(gap * uy), lx = std::round(10 * ux), ly = std::round(10 * uy);
+        solid(cx - gx - lx, cy - t / 2, lx, t, yellow), solid(cx + gx, cy - t / 2, lx, t, yellow);
+        solid(cx - t / 2, cy - gy - ly, t, ly, yellow), solid(cx - t / 2, cy + gy, t, ly, yellow);
+        solid(cx - std::round(1.5f * t / 2) , cy - t / 2, std::round(1.5f * t), t, yellow);
+    }
 
     // The original's layout is made for 800 x 600 and stretched to the screen on each axis: these spots and sizes are
     // measured on maintainer captures at 1920 x 1080 (x 2.4, y 1.8), El Alamein; menu/InGame (a MemeFile) holds them.

@@ -54,7 +54,7 @@ Radio messages reach the whole team; local ones only teammates within 70 m (`Gam
 ## Use in the engine
 
 A screen-space overlay drawn after the 3D scene:
-- crosshair;
+- crosshair, as measured on maintainer captures at 1920 × 1080: opaque yellow (254, 254, 0) ticks 2 px thick, 24 × 18 px long, 10 / 7 px off the centre (10 and 4 units of the 800 × 600 layout, stretched per axis), and a 3 × 2 px centre dot. It opens with the weapon's deviation (running: 37 / 28 px), stretched the same way; our deviation-to-gap scale (deviation over the view's half height × 300 units) is unverified. (`Game.setCrossHairRadius 5`, `setCrossHairSize 5` in `menu.con`: meaning unread.)
 - tickets per team with their flags, above the minimap (top right);
 - health bar and weapon, bottom left;
 - the vehicle's hit points, bottom right;

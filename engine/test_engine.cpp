@@ -1176,7 +1176,15 @@ int main() {
         HudInfo info;
         assert(hud_layout(f, info, 640, 480).empty());  // no player, no HUD
         info.on = true, info.hp = 50, info.feed = {"A"};
-        assert(hud_layout(f, info, 640, 480).size() == 10);  // crosshair 4, ticket boxes 3, health panel and bar, feed "A" (no digit glyphs)
+        assert(hud_layout(f, info, 640, 480).size() == 11);  // crosshair 4 + dot, ticket boxes 3, health panel and bar, feed "A" (no digit glyphs)
+        {  // crosshair at 1920 x 1080 as the original's: yellow, left tick 24 px long ending 10 px left of the centre; opens with spread
+            std::vector<HudQuad> c = hud_layout(f, info, 1920, 1080);
+            assert(c[0].rgba[2] == 0 && c[0].rgba[0] > 0.99f && c[0].w == 24 && c[0].x + c[0].w == 950 && c[0].h == 2);
+            assert(c[2].h == 18 && c[2].y + c[2].h == 533);  // upper tick: 18 px, ending 7 px above
+            HudInfo open = info;
+            open.spread = 0.05f;  // 15 units
+            assert(hud_layout(f, open, 1920, 1080)[0].x + 24 == 960 - 36);
+        }
         {  // original textures: the health bar filled from the bottom, the magazine by rounds / magSize over setAmmoBarSize rows
             HudInfo t = info;
             t.hp = 50, t.health_empty = "he", t.health_full = "hf", t.weapon = "w", t.rounds = 5, t.spare = 2, t.mag = 10;
@@ -1222,7 +1230,7 @@ int main() {
         near.x = 625, near.z = 400, near.tex = "menu/texture/minimap/map_dot", far.x = 900, far.z = 400;
         info.icons = {near, far};
         std::vector<HudQuad> mq = hud_layout(f, info, 640, 480);
-        assert(mq.size() == 19);  // 10 + frame + map + 3 + 3 grid lines + the near marker
+        assert(mq.size() == 20);  // 11 + frame + map + 3 + 3 grid lines + the near marker
         auto map = std::find_if(mq.begin(), mq.end(), [](const HudQuad& q) { return q.tex == "@minimap"; });
         assert(map != mq.end() && std::fabs(map->u0 - 0.3f) < 1e-6f && std::fabs(map->u1 - 0.7f) < 1e-6f && map->v0 > map->v1);
         const HudQuad& dot = *std::find_if(mq.begin(), mq.end(), [&](const HudQuad& q) { return q.tex == near.tex; });  // 125 m east of 200

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Original crosshair
+
+- From maintainer captures of the original (1920 × 1080): yellow 2 px ticks, 10 units long and 4 from the centre in the stretched 800 × 600 layout, a centre dot, opening with deviation. Ours was white and fixed. Original screenshots land as TGA in `<BF1942_DIR>/ScreenShots`.
+
 ## 2026-12-20 — Run over
 
 - Maintainer noticed tanks did not crush soldiers. The damage table has no vehicle-vs-soldier pairs (the original uses its collision rule, thresholds unread), so ours: inside the hull box, ahead of the relative motion, (relative speed − 3) × 15 once a second, crew's team credited. Relative speed keeps landing-craft riders safe (first try killed them).

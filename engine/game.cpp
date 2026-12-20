@@ -2712,6 +2712,7 @@ HudInfo Game::hud_info() const {
         h.tickets[t] = game.tickets_count() || game.mode == 5 ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
         h.flags[t] = game.owned(t + 1);
     h.weapon = hand.name;
+    if (cur < 0) h.spread = hand_dev.total / 100 / std::tan(0.5f);  // cm per m over the view's half height (fov 1 rad)
     if (!hand_ammo.unlimited) h.rounds = hand_ammo.rounds, h.spare = hand_ammo.spare, h.reloading = hand_ammo.reloading(now);
     // HUD textures: the kit's health bar (by its name: GB_Assault -> assault), the weapon's magazine
     if (auto k = kits.find({team, opt.kit}); k != kits.end()) {

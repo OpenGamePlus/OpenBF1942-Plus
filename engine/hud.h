@@ -45,6 +45,7 @@ struct HudInfo {
     int tickets[2] = {}, flags[2] = {};
     std::string weapon, vehicle;
     int vehicle_hp = -1;            // -1: on foot
+    float spread = 0;               // weapon deviation as a fraction of the half screen height (opens the crosshair)
     int rounds = -1, spare = 0;     // rounds -1: unlimited (not shown)
     bool reloading = false;
     std::vector<std::string> feed;  // newest last
