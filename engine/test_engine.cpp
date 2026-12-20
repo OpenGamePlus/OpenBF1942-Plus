@@ -414,6 +414,31 @@ int main() {
         assert(heading > 45 && heading < 75 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
     }
 
+    // Engine alone (a point mass): a T34 (3.5 x 3.5, 5 gears 0.95 / 0.45, 1 s throttle ramp) runs through its gears to
+    // the top-gear ratio, 3.5 x 3.5 / 0.94 m/s, reaching 5 m/s in 1.2-2.5 s; on 15 degrees it holds a low gear.
+    {
+        VehicleDef t34;
+        t34.torque = 3.5f, t34.differential = 3.5f, t34.gears = 5, t34.gear_up = 0.95f, t34.gear_down = 0.45f, t34.throttle_rate = 1;
+        assert(std::fabs(engine_ratio(t34, 1) - 3.5f) < 1e-4f && std::fabs(engine_ratio(t34, 5) - 13.032f) < 1e-2f);
+        auto run = [&](float slope_deg, float& t5) {
+            EngineState e;
+            float v = 0, k = engine_drag(t34), g = 14.73f * std::sin(slope_deg * 3.14159265f / 180);
+            t5 = -1;
+            for (int i = 0; i < 1200; ++i) {
+                v += (engine_pull(e, t34, 1, v, 1.0f / 60) - k * v * v - g) / 60;
+                if (t5 < 0 && v >= 5) t5 = static_cast<float>(i) / 60;
+            }
+            return std::make_pair(v, e.gear);
+        };
+        float t5 = 0;
+        auto [top, gear] = run(0, t5);
+        assert(gear == 5 && std::fabs(top - 13.03f) < 0.4f && t5 > 1.2f && t5 < 2.5f);
+        auto [climb, low] = run(15, t5);
+        assert(climb > 2 && climb < 8 && low < 4);
+        EngineState idle;
+        assert(engine_pull(idle, VehicleDef{}, 1, 0, 1.0f / 60) == 0);  // no engine (torque 0): no pull
+    }
+
     // Gears: a Sherman (25 t, torque 4 x 4, drag 2, 5 gears 0.95 / 0.45) climbs a 20-degree slope at ~3 m/s; in top
     // gear alone (0.8 m/s^2 against 5 m/s^2 of gravity along it) it rolled back.
     {
@@ -424,7 +449,7 @@ int main() {
         Physics phys(hm, 128);
         VehicleDef tank;
         tank.mass = 25000, tank.drag = 2, tank.torque = 4, tank.differential = 4, tank.tracked = true;
-        tank.low_gear = std::pow(0.95f / 0.45f, 4.0f);
+        tank.gears = 5, tank.gear_up = 0.95f, tank.gear_down = 0.45f, tank.throttle_rate = 1;
         for (int i = 0; i < 6; ++i) {
             WheelDef w;
             w.pos[0] = i & 1 ? 1.2f : -1.2f, w.pos[1] = -0.8f, w.pos[2] = static_cast<float>(i / 2) * 2 - 2;

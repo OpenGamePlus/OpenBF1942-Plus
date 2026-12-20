@@ -181,7 +181,7 @@ struct Walker {
             if (j.input[0] || j.input[1] || j.input[2]) def.joints[key] = j;
         }
         bool yaw_input = false;
-        float gears = 1, gear_up = 1, gear_down = 1;
+        float roll_speed = 0, roll_acc = 0;  // the Engine bundle's roll (throttle input) setMaxSpeed / setAcceleration
         // Engine kinds: c_ETCar / c_ETTank drive wheels; c_ETPlane / c_ETShip push the hull (propellers). Amphibians
         // (Elco, LVT, Schwimmwagen) carry both kinds.
         std::string etype;
@@ -222,9 +222,14 @@ struct Walker {
             if (depth == 0 && k == "material") def.material = std::atoi(a[0].c_str());
             if (type == "engine" && !propeller && k == "settorque") def.torque = num(a);
             if (type == "engine" && !propeller && k == "setdifferential") def.differential = num(a);
-            if (type == "engine" && !propeller && k == "setnumberofgears") gears = num(a);
-            if (type == "engine" && !propeller && k == "setgearup") gear_up = num(a);
-            if (type == "engine" && !propeller && k == "setgeardown") gear_down = num(a);
+            if (type == "engine" && !propeller && k == "setnumberofgears") def.gears = std::clamp(std::atoi(a[0].c_str()), 1, 5);
+            if (type == "engine" && !propeller && k == "setgearup") def.gear_up = num(a);
+            if (type == "engine" && !propeller && k == "setgeardown") def.gear_down = num(a);
+            if (type == "engine" && !propeller && (k == "setmaxspeed" || k == "setacceleration")) {
+                float v[3];
+                parse_vec3(a[0], v);
+                (k == "setmaxspeed" ? roll_speed : roll_acc) = std::fabs(v[2]);
+            }
             if ((type == "rotationalbundle" || type == "engine") && k == "setinputtoyaw" && lower(a[0]) == "c_piyaw") yaw_input = true;
             if (type == "engine" && k == "setenginetype" && lower(a[0]) == "c_ettank") def.tracked = true;
             if (k == "setmaxrotation" || k == "setmaxspeed") {
@@ -235,10 +240,12 @@ struct Walker {
             if (type == "spring" && k == "setstrength") ctx.strength = num(a);
             if (type == "spring" && k == "setdamping") ctx.damping = num(a);
         }
-        // shortcut: tank turn rate = engine yaw setMaxSpeed x 8 deg/s (4 -> 32 deg/s, artillery 1 -> 8); unverified.
-        if (gears > 1 && gear_down > 0 && gear_up > gear_down)
-            def.low_gear = std::min(100.0f, std::pow(gear_up / gear_down, gears - 1));
-        if (yaw_input && type == "engine") def.turn_rate = rate * 8;
+        // The engine's input is its bundle's roll speed over setMaxSpeed (Mac client Engine::handleUpdate), which
+        // turns at setAcceleration: every bf1942 land engine says 10 / 10 or 55000 / 55000, a 1 s ramp.
+        if (type == "engine" && !propeller && roll_speed > 0) def.throttle_rate = roll_acc / roll_speed;
+        // Tank turn rate = engine yaw setMaxSpeed x 16 deg/s (4 -> 64 deg/s, artillery 1 -> 16): driven T34s turned at up to
+        // 60-74 deg/s at 2-6 m/s on the Berlin recording; the factor itself is ours.
+        if (yaw_input && type == "engine") def.turn_rate = rate * 16;
         else if (yaw_input) ctx.steer_deg = max_yaw, ctx.steer_rate = rate;
         if (type == "spring") {
             WheelDef w = ctx;
@@ -474,6 +481,7 @@ struct Physics::Impl {
         std::map<std::pair<std::string, int>, std::array<float, 3>> angle;  // generic joints, degrees
         bool wet = false;  // centre of mass under the water level (water impacts on entering)
         bool on_wheels = false;  // some wheel touched the ground in the last step
+        EngineState engine;
     };
     std::vector<Vehicle> vehicles;
     std::vector<float> ground;  // terrain samples [z][x] as the height field, n x n, cell metres apart
@@ -738,7 +746,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     BodyInterface& bi = p_->sys.GetBodyInterface();
     bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, v.def.fixed ? EActivation::DontActivate : EActivation::Activate);
     if (!v.def.fixed) bi.SetLinearAndAngularVelocity(v.id, Vec3::sZero(), Vec3::sZero());
-    v.throttle = v.steer = v.pitch = v.roll = 0;
+    v.throttle = v.steer = v.pitch = v.roll = 0, v.engine = {};
     for (auto& l : v.looks) l = {0, 0};
     std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
     std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.wet = false;
@@ -752,6 +760,59 @@ void Physics::drive(int vehicle, float throttle, float yaw, float pitch, float r
 
 void Physics::set_velocity(int vehicle, float x, float y, float z) {
     p_->sys.GetBodyInterface().SetLinearVelocity(p_->vehicles.at(static_cast<size_t>(vehicle)).id, Vec3(x, y, z));
+}
+
+// Land engine (vehicles.md, engine model). From the Mac client (PhysicsEngine, Engine::handleUpdate, EngineTemplate):
+// the driven wheels chase state x differential x 3.5 / G, G the gear table below at gear / gears; the state follows
+// input - load - state / 2, clamped to -1 .. 1.2, and shifts up above setGearUp, down below setGearDown; the load is the
+// wheels' pull x ratio / (setTorque x a torque curve of the state). Ours, fitted to the Berlin recording's starts and the
+// Omaha climb: pull = (target - speed) / kTrack and the load scale kLoad (the client's is per tick, at a rate not read).
+namespace {
+constexpr float kTrack = 0.2f, kLoad = 0.065f;
+float table(const float (*t)[2], int n, float x) {
+    for (int i = 1; i < n; ++i)
+        if (x <= t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
+    return t[n - 1][1];
+}
+float torque_curve(float state) {
+    static const float t[][2] = {{0, 0.7f}, {10, 0.8f}, {30, 0.9f}, {60, 1}, {85, 0.85f}, {100, 0.7f}};
+    return table(t, 6, std::min(std::fabs(state), 1.0f) * 100);
+}
+}  // namespace
+
+float engine_ratio(const VehicleDef& d, int gear) {
+    static const float g[][2] = {{0, 1}, {20, 3.5f}, {40, 2.2f}, {60, 1.5f}, {80, 1.1f}, {100, 0.94f}};
+    return d.differential * 3.5f / table(g, 6, 100.0f * static_cast<float>(gear) / static_cast<float>(std::max(d.gears, 1)));
+}
+
+float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt) {
+    if (d.torque <= 0) return 0;
+    float step = d.throttle_rate > 0 ? d.throttle_rate * dt : 2.0f;
+    e.input += std::clamp(throttle - e.input, -step, step);
+    // The state settled for this speed (the client's state follows within a fraction of a second; integrating it
+    // here oscillated through the wheels): s = 2 (input - load), load = kLoad x pull x ratio / torque, pull =
+    // (s x ratio - v) / kTrack. A negative load counts as none (the client's rule for tanks going forward).
+    auto settle = [&](float& pull) {
+        float ratio = engine_ratio(d, e.gear), c = 2 * kLoad * ratio / (kTrack * d.torque * torque_curve(e.state));
+        float s = (2 * e.input + c * v) / (1 + c * ratio);
+        if ((s * ratio - v) < 0) s = 2 * e.input;  // no load
+        s = std::clamp(s, -1.0f, 1.2f);
+        pull = std::clamp((s * ratio - v) / kTrack, -14.73f, 14.73f);  // the original's grip cap: 1.5 x 9.82
+        return s;
+    };
+    float pull = 0;
+    e.state = settle(pull);
+    if (e.state > d.gear_up && e.gear < d.gears) ++e.gear, e.state = settle(pull);
+    else if (e.state < d.gear_down && e.gear > 1) --e.gear, e.state = settle(pull);
+    return pull;
+}
+
+float engine_drag(const VehicleDef& d) {
+    // Top speed = the top-gear ratio (the T34's 13.0 m/s against 12.9 measured): the settled pull there, with the
+    // state just above 1 (torque curve 0.7).
+    float ratio = engine_ratio(d, d.gears);
+    float pull = ratio / (kTrack + 2 * kLoad * ratio * ratio / (d.torque * 0.7f));
+    return pull / (ratio * ratio);
 }
 
 // Our Refractor parts. Units of the template values are unverified (docs/formats/vehicles.md):
@@ -770,26 +831,11 @@ void Physics::Impl::forces(Vehicle& v) {
     float mw = d.mass / static_cast<float>(std::max(carrying, 1));
     float yaw_rate = ang.Dot(up);
     int contacts = 0;
-    // shortcut: the top-gear push is a placeholder (Willys: 3.7 m/s^2); calibrate against the original.
-    float a_drive = d.torque * d.differential / 20.0f, k_drag = d.drag / 150.0f;
-    // Land top speed (vehicles.md): the original's driven wheels chase differential x 3.5 / gear table, 0.94 in top
-    // gear (Mac client PhysicsEngine::getCurrentRatio, EngineTemplate defaults); Berlin recording: T34 12.9 m/s (13.0
-    // here), T34-85 13.9 still accelerating (14.9). Hull drag is scaled so the top-gear push balances it there; the
-    // template drag only sets boats' and amphibians' top speed.
-    bool land = !d.plane && !d.ship;
-    // Gears: constant power below top speed, so the push grows as speed drops, up to first gear (low_gear x); grip
-    // caps it below. Tanks get 1.64 x the power of the top-speed push: a Sherman climbed the Omaha draw to the bunker in
-    // 17.2 s in the original and 57.4 s with 1 x (maintainer's stopwatch), calibrated as 3.33 x when the Sherman's top
-    // speed was 7.7 m/s; 1.64 x keeps its climb on 12-20 degree slopes within 5 % of that.
-    // From 90 % of top speed the push fades to the top-gear value (a rev limit). shortcut: cars uncalibrated (1 x).
-    if (a_drive > 0 && (land || d.drag > 0)) {
-        float top = land ? 3.5f * d.differential / 0.94f : std::sqrt(a_drive / k_drag), v_f = std::fabs(lin.Dot(T.GetAxisZ()));
-        if (land) k_drag = a_drive / (top * top);
-        float power = (d.tracked ? 1.64f : 1.0f) * a_drive * top;
-        float geared = std::min(d.low_gear * a_drive, power / std::max(v_f, 0.01f));
-        float fade = std::clamp((v_f - 0.9f * top) / (0.1f * top), 0.0f, 1.0f);
-        a_drive = std::max(a_drive, geared + (a_drive - geared) * fade);
-    }
+    // Wheels driven by the gearbox above (cars, tanks, amphibians on land). Cars and tanks: hull drag balances its pull
+    // at top speed (the template drag is unused); amphibians keep the template drag (drag x v^2 / 150, placeholder).
+    float k_drag = d.drag / 150.0f, pull = 0;
+    if (!d.plane) pull = engine_pull(v.engine, d, v.throttle, lin.Dot(T.GetAxisZ()), kStep);
+    if (!d.plane && !d.ship && d.torque > 0) k_drag = engine_drag(d);
     const float mu = 1.0f;  // shortcut: c_PGF* grip models and materialFriction not applied yet
     IgnoreSingleBodyFilter self(v.id);
     RayCastSettings rs;
@@ -832,7 +878,7 @@ void Physics::Impl::forces(Vehicle& v) {
         float Fs = -0.5f * vs * mw / kStep;  // cancel half the sideways slip per step
         float Ff = 0;
         if (v.throttle != 0 && v.throttle * vf < -1.0f) Ff = (vf > 0 ? -1.0f : 1.0f) * 0.8f * mu * N;  // braking
-        else if (w.driven && driven > 0) Ff = v.throttle * a_drive * d.mass / static_cast<float>(driven);
+        else if (w.driven && driven > 0) Ff = pull * d.mass / static_cast<float>(driven);
         // No throttle: engine braking (0.5 s time constant), full hold below 0.5 m/s so parked vehicles do not creep.
         // Aircraft roll out gently: hard brakes nose a tail-dragger over.
         if (v.throttle == 0) Ff = std::fabs(vf) < 0.5f ? -0.5f * vf * mw / kStep : -(d.plane ? 0.3f : 2.0f) * vf * mw;
@@ -845,7 +891,9 @@ void Physics::Impl::forces(Vehicle& v) {
     }
     v.on_wheels = contacts > 0;
     if (d.tracked && contacts > 0) {  // turn on the spot: blend the yaw rate towards the command
-        float want = v.steer * d.turn_rate * 3.14159265f / 180.0f;
+        // At speed at most 5 m/s^2 sideways: the Berlin recording's driven T34 (p99 of 4-10 m/s turns; 38 deg/s at 9 m/s).
+        float v_f = std::fabs(lin.Dot(T.GetAxisZ())), cap = 5.0f / std::max(v_f, 0.1f);
+        float want = std::clamp(v.steer * d.turn_rate * 3.14159265f / 180.0f, -cap, cap);
         bi.SetAngularVelocity(v.id, ang + up * (0.2f * (want - yaw_rate)));
     }
     bool wet = floats(v, T, lin, ang, com);

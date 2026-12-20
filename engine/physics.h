@@ -97,7 +97,10 @@ struct SeatDef {
 struct VehicleDef {
     float mass = 1000, drag = 0;
     float torque = 0, differential = 1;  // Engine setTorque / setDifferential
-    float low_gear = 1;                  // (setGearUp / setGearDown)^(setNumberOfGears - 1): first gear over top gear
+    int gears = 1;                       // setNumberOfGears, 1-5
+    float gear_up = 0.7f, gear_down = 0.3f;  // setGearUp / setGearDown: engine states that shift (Mac client defaults)
+    float throttle_rate = 0;             // engine input change per second (the Engine's roll setAcceleration /
+                                         // setMaxSpeed); 0: follows the throttle at once
     bool tracked = false;       // c_ETTank: the engine turns the hull (setInputToYaw) instead of steering wheels
     float turn_rate = 0;        // deg/s at full steer, tracked only
     bool plane = false;         // c_ETPlane: the engine is thrust, wheels roll freely
@@ -122,6 +125,20 @@ struct VehicleDef {
     // and island, a tank's hull and turret). Empty: one convex hull of all points.
     std::vector<size_t> hull_split;
 };
+
+// A land vehicle's Engine (cars and tanks; docs/formats/vehicles.md#engine-model-implemented-partly-verified).
+struct EngineState {
+    float state = 0;  // engine state, -1 .. 1.2: the driven wheels chase state x ratio
+    float input = 0;  // throttle as the engine sees it (ramped)
+    int gear = 1;
+};
+// Speed per unit of engine state in `gear`, m/s: differential x 3.5 / the gear table at gear / gears.
+float engine_ratio(const VehicleDef& d, int gear);
+// One step of dt at forward speed v (m/s): updates state, input and gear; returns the pull, m/s^2 along the hull
+// (negative: the engine holds the vehicle back), before wheel grip.
+float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt);
+// Hull drag of a land vehicle, m^-1 (drag acceleration = this x speed^2): balances the full-throttle pull at top speed.
+float engine_drag(const VehicleDef& d);
 
 // FireArms / HandFireArms template and its projectile; empty name if it has none.
 WeaponDef weapon_def(const Con& con, const std::string& name);

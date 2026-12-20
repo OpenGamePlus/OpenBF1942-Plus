@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — A gearbox for cars and tanks; tank turning capped as recorded (phase D)
+
+- From the Mac client: wheels chase engine state × differential × 3.5 / gear (3.5, 2.2, 1.5, 1.1, 0.94), gears shift up and down, the wheels' pull loads the engine against torque × a curve (0.7 / 1.0 / 0.7). Ours (`engine_ratio`, `engine_pull`, `engine_drag`) solves the engine state each step; two fitted constants; replaces constant power, `low_gear` and the 1.64 × tank factor. T34 0→5 / 0→10: 1.65 / 3.97 s (original 1.7 / 3.2; was 1.25 / 4.6); top speeds kept; Sherman climb within 7 %.
+- Tank yaw: `setMaxSpeed` × 16, capped at 5 m/s² sideways (recording: 74°/s at 5 m/s, 21 at 12). Sweep: stuck 3,226 → 3,188, kills 985 → 982, captures 102 → 96. Open: the original's jumps at each gear change (why 5→10 is still slow), car rollover at top speed with full steer (no data).
+
 ## 2026-12-20 — Menu events, fades, animations and sounds; a game started by clicks (C4)
 
 - Event and button numbers named from the executable's name tables (1 ButtonPress, 9/10 PointerIn/Out, 13–17 PreShow, PostShow, PreHide, PostHide, PreWaitShow; buttons 1 Select … 20); screen switches fade with their wait / show / hide events (Mac client `PathNode`), `BfAddSub…EffectNode` animations run over their times, `Sound/Play…` calls play patches of `menu/menusound.ssc`. `--menu-time s`; clicks now from 4 s (the opening animates).
