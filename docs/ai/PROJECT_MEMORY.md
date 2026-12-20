@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — UDP sockets of our own (ADR 0007)
+
+- Maintainer's decision: no networking library, a thin non-blocking IPv4 UDP layer over POSIX / Winsock (`engine/udp.*`), since we must speak the original's exact packets (`engine/net.*`). Test: a transport packet encoded, sent over loopback, received and parsed; built and tested with GCC and MSVC. `check_docs.py` accepts 127.x addresses (loopback is nobody's).
+
 ## 2026-12-20 — Renderer on OpenGL ES 3.0 (`--gles`)
 
 - First step towards Android (issue #1): `obf_mapview --gles` asks SDL for an OpenGL ES 3.0 context; the shaders get an ES header and precisions, screenshots read back as RGBA. Same `--shot` on El_Alamein and Wake: every colour component within 2 / 255 of desktop GL (Mesa llvmpipe). The renderer prints the GL version and GPU at start (useful in bug reports).

@@ -1,6 +1,7 @@
 // Engine unit tests on synthetic data (no game files). Run via ctest.
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "anim.h"
@@ -32,6 +34,7 @@
 #include "net.h"
 #include "terrain.h"
 #include "tm.h"
+#include "udp.h"
 #include "vfs.h"
 
 using namespace obf;
@@ -924,6 +927,43 @@ int main() {
         acks.received(1);  // 60 ahead mod 64: old, ignored
         for (int q = 6; q < 64 + 6; ++q) acks.received(q);  // wraps at 64
         assert(acks.bits == 0xffffffffu && acks.last == 5);
+    }
+
+    // UDP sockets (udp.h): a packet from one loopback socket to another, an empty socket, address parsing
+    {
+        using namespace obf::net;
+        Address lo = Address::parse("127.0.0.1");
+        assert(lo.ip == 0x7f000001 && lo.port == 0);
+        Socket a(lo), b(lo);
+        Address pa = a.local(), pb = b.local();
+        assert(pa.ip == lo.ip && pa.port != 0 && pb.port != 0 && pa != pb);
+        std::vector<uint8_t> got;
+        Address from;
+        assert(!b.receive(got, from) && got.empty());  // nothing waiting: false at once
+        Packet d;
+        d.seq = 7, d.ack = 3, d.type = Data, d.ack_bits = 0x5, d.payload = {1, 2, 3};
+        a.send(pb, encode(d));
+        bool in = false;
+        for (int i = 0; i < 1000 && !in; ++i) {  // loopback delivery is near-instant but not promised synchronous
+            in = b.receive(got, from);
+            if (!in) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(in && from == pa);
+        Packet r = parse(got);
+        assert(r.seq == 7 && r.ack == 3 && r.type == Data && r.ack_bits == 5 && r.payload == d.payload);
+        assert(!b.receive(got, from));
+        Address full = Address::parse("127.10.200.3:14567");
+        assert(full.ip == 0x7f0ac803 && full.port == 14567 && full.str() == "127.10.200.3:14567" && Address::parse(full.str()) == full);
+        assert(Address::resolve("127.0.0.1", 5) == (Address{0x7f000001, 5}));
+        for (const char* bad : {"1.2.3", "a.b.c.d", "127.0.0.1:65536", "127.0.0.256", "127.127.127.127.5", "1..2.3", "127.0.0.1:", "127.0.0.1:x", "127.0.0.1:-1", ""}) {
+            bool threw = false;
+            try {
+                Address::parse(bad);
+            } catch (const std::runtime_error&) {
+                threw = true;
+            }
+            assert(threw);
+        }
     }
 
     // Zoom: zoomFov, and a scope only with useScope 1 (K98Sniper values)

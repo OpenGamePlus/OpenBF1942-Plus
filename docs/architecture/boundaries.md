@@ -21,6 +21,7 @@
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |
 | `engine/hud.*` | `.font`, HUD layout as quads | std only |
 | `engine/net.*` | the original's UDP transport packets and payload bit stream, in and out; no sockets ([network.md](../formats/network.md)) | std only |
+| `engine/udp.*` | non-blocking IPv4 UDP sockets and addresses; the only module touching sockets ([ADR 0007](adr/0007-udp-sockets.md)) | std, OS sockets (POSIX / Winsock) |
 | `engine/sound.*` | template → sound script, file cache, plays on the mixer | `audio`, `conscript`, `vfs` |
 | `engine/effects.*` | effect templates, particle simulation, sprites to draw | `conscript`, `scene` (`parse_vec3`), `math` |
 | `engine/game.*` | game layer: vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `damage`, `conquest`, `sai`, `nav`, `effects`, `hud` (types), `conscript`, `terrain` |

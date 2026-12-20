@@ -1,0 +1,37 @@
+// Non-blocking IPv4 UDP sockets over the OS (POSIX / Winsock): the only module that touches sockets (ADR 0007).
+// Datagrams go out and come in as bytes; net.h gives them meaning.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace obf::net {
+
+struct Address {
+    uint32_t ip = 0;    // host byte order: 127.0.0.1 is 0x7f000001; 0 is any interface
+    uint16_t port = 0;  // 0: any port (bind)
+    // "a.b.c.d" or "a.b.c.d:port"; throws std::runtime_error on anything else
+    static Address parse(const std::string& s);
+    // A host name or dotted address through the OS resolver (first IPv4 result); throws when none
+    static Address resolve(const std::string& host, uint16_t port);
+    std::string str() const;  // "a.b.c.d:port"
+    bool operator==(const Address& o) const { return ip == o.ip && port == o.port; }
+    bool operator!=(const Address& o) const { return !(*this == o); }
+};
+
+class Socket {
+public:
+    explicit Socket(const Address& bind = {});  // opens, makes non-blocking and binds; throws with the OS error text
+    ~Socket();
+    Socket(const Socket&) = delete;
+    Socket& operator=(const Socket&) = delete;
+    Address local() const;  // the bound address (the port the OS chose for port 0)
+    void send(const Address& to, const std::vector<uint8_t>& d);
+    // One waiting datagram into `d` and its sender into `from`; false when none is waiting (never blocks)
+    bool receive(std::vector<uint8_t>& d, Address& from);
+
+private:
+    uintptr_t s_;  // SOCKET on Windows, int elsewhere
+};
+
+}  // namespace obf::net

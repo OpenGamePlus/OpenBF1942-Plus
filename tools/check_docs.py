@@ -2,7 +2,7 @@
 """Documentation checker. Usage: check_docs.py [repo_root]  (exit 1 on problems)
 
 Flags: broken relative links in .md, repo paths in backticks that do not exist,
-personal data (drive paths, user home dirs, WSL mounts, IPv4, private keys) in .md/.py/.cpp/.h/.txt,
+personal data (drive paths, user home dirs, WSL mounts, IPv4 except loopback, private keys) in .md/.py/.cpp/.h/.txt,
 PROJECT_MEMORY stages with more than 3 bullets, file names Windows reserves (con.md: Git for Windows cannot check the
 repository out).
 """
@@ -17,7 +17,7 @@ TICK = re.compile(r"`([^`\s]+)`")
 PERSONAL = [
     (re.compile(r"\b[A-Za-z]:\\"), "drive path"),
     (re.compile(r"/(home|mnt)/\w"), "home/mnt path"),
-    (re.compile(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"), "IP address"),
+    (re.compile(r"\b(?!127\.)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"), "IP address"),  # loopback is nobody's
     (re.compile(r"-----BEGIN [A-Z ]*KEY"), "private key"),
 ]
 

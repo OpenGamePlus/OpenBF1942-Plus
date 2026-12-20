@@ -37,9 +37,12 @@ FetchContent_Declare(JoltPhysics
 FetchContent_MakeAvailable(JoltPhysics)
 target_compile_options(Jolt PRIVATE -w)  # third-party code; our -Wconversion is for our sources
 
-add_library(obf STATIC engine/rfa.cpp engine/vfs.cpp engine/dds.cpp engine/terrain.cpp engine/conscript.cpp engine/sm.cpp engine/scene.cpp engine/tm.cpp engine/anim.cpp engine/physics.cpp engine/damage.cpp engine/conquest.cpp engine/game.cpp engine/controls.cpp engine/sai.cpp engine/nav.cpp engine/audio.cpp engine/sound.cpp engine/hud.cpp engine/effects.cpp engine/net.cpp)
+add_library(obf STATIC engine/rfa.cpp engine/vfs.cpp engine/dds.cpp engine/terrain.cpp engine/conscript.cpp engine/sm.cpp engine/scene.cpp engine/tm.cpp engine/anim.cpp engine/physics.cpp engine/damage.cpp engine/conquest.cpp engine/game.cpp engine/controls.cpp engine/sai.cpp engine/nav.cpp engine/audio.cpp engine/sound.cpp engine/hud.cpp engine/effects.cpp engine/net.cpp engine/udp.cpp)
 target_include_directories(obf PUBLIC engine)
 target_link_libraries(obf PRIVATE Jolt)
+if(WIN32)
+  target_link_libraries(obf PUBLIC ws2_32)  # Winsock for engine/udp.cpp
+endif()
 
 add_library(obf_render STATIC engine/render.cpp)
 target_link_libraries(obf_render PUBLIC obf PRIVATE PkgConfig::EPOXY)
