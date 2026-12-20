@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Our transport connections and `obf_server`
+
+- `engine/netconn.*`: server and client state machines over the original's transport (request, accepted / denied by version and password, acknowledge, ping every 3 s with RTT, 6-bit sequences with ack masks, timeouts, disconnect three times), pure with an injected clock; `pump` drives them on a `udp::Socket`. `obf_server` logs every connection event (`--connect` is our test client); `docs/guides/test-original-client.md` has the maintainer point an original client at it. Guessed values (resend 1 s, timeout 30 s, first data sequence 1) are marked.
+- The recording's connection request carries header type 1 with junk sequence bits, not a zero header as the spec said: a request is byte 0 = 1 **and** type 1, which also tells it from a client given id 1. Checked: all 41,561 packets of the 2026-11-13 recording parse again. Built and tested with GCC and MSVC.
+
 ## 2026-12-20 — Bots: fallback routes on the 1 m map
 
 - Stuck sidesteps sorted on all 78 levels: ~67 % on foot against a static mesh (Tobruk bunker: the 2 m grid sealed a 1 m door and the majority-rule fallback erased a 2 m wall, so bots planned through the wall), 16 % swimming against a ship's hull after leaving a deck with no route (Wake, Omaha, Midway), 4 % on levels without an infantry map.

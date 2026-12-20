@@ -37,7 +37,7 @@ FetchContent_Declare(JoltPhysics
 FetchContent_MakeAvailable(JoltPhysics)
 target_compile_options(Jolt PRIVATE -w)  # third-party code; our -Wconversion is for our sources
 
-add_library(obf STATIC engine/rfa.cpp engine/vfs.cpp engine/dds.cpp engine/terrain.cpp engine/conscript.cpp engine/sm.cpp engine/scene.cpp engine/tm.cpp engine/anim.cpp engine/physics.cpp engine/damage.cpp engine/conquest.cpp engine/game.cpp engine/controls.cpp engine/sai.cpp engine/nav.cpp engine/audio.cpp engine/sound.cpp engine/hud.cpp engine/effects.cpp engine/net.cpp engine/udp.cpp)
+add_library(obf STATIC engine/rfa.cpp engine/vfs.cpp engine/dds.cpp engine/terrain.cpp engine/conscript.cpp engine/sm.cpp engine/scene.cpp engine/tm.cpp engine/anim.cpp engine/physics.cpp engine/damage.cpp engine/conquest.cpp engine/game.cpp engine/controls.cpp engine/sai.cpp engine/nav.cpp engine/audio.cpp engine/sound.cpp engine/hud.cpp engine/effects.cpp engine/net.cpp engine/udp.cpp engine/netconn.cpp)
 target_include_directories(obf PUBLIC engine)
 target_link_libraries(obf PRIVATE Jolt)
 if(WIN32)
@@ -52,6 +52,9 @@ target_link_libraries(obf_mapview PRIVATE obf_render PkgConfig::SDL2)
 
 add_executable(obf_sim engine/sim.cpp)
 target_link_libraries(obf_sim PRIVATE obf)
+
+add_executable(obf_server engine/server.cpp)
+target_link_libraries(obf_server PRIVATE obf)
 
 enable_testing()
 add_executable(test_engine engine/test_engine.cpp)

@@ -38,7 +38,7 @@ jobs:
           $dir = "OpenBF1942-Plus-$name-windows-x64"
           $v = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
           New-Item -ItemType Directory "$dir\licenses" | Out-Null
-          Copy-Item build\obf_mapview.exe, build\*.dll, dist\windows\play.bat, dist\windows\README.txt $dir
+          Copy-Item build\obf_mapview.exe, build\obf_server.exe, build\*.dll, dist\windows\play.bat, dist\windows\README.txt $dir
           Copy-Item LICENSE "$dir\LICENSE.txt"
           Copy-Item "$v\share\sdl2\copyright" "$dir\licenses\SDL2.txt"
           Copy-Item "$v\share\libepoxy\copyright" "$dir\licenses\libepoxy.txt"

@@ -36,7 +36,9 @@ void put_text(std::vector<uint8_t>& d, const std::string& s, size_t n) {
 Packet parse(const std::vector<uint8_t>& d) {
     Packet p;
     if (d.empty()) throw std::runtime_error("packet: empty");
-    if (d[0] == 1) {  // connection request: header bytes zero, u8 padding, version, unknown, passwords
+    // Connection request: byte 0 is 1 and header type 1 (the recording's request: 01 f8 13, the other header bits
+    // junk); a client given id 1 sends no type-1 packet, so the type tells them apart
+    if (d[0] == 1 && (d.size() < 3 || d[2] >> 4 == 1)) {  // then u8 padding, version, unknown, passwords
         if (d.size() != 84) throw std::runtime_error("connection request: not 84 bytes");
         p.request = true, p.version = le32(d, 8), p.request_unknown = le32(d, 12);
         p.password = fixed_text(d, 16, 64), p.reconnect = fixed_text(d, 80, 4);
@@ -88,7 +90,7 @@ std::vector<uint8_t> encode(const Packet& p) {
     std::vector<uint8_t> d;
     if (p.request) {
         d.assign(8, 0);
-        d[0] = 1;
+        d[0] = 1, d[2] = 0x10;  // header type 1
         put32(d, p.version), put32(d, p.request_unknown);
         put_text(d, p.password, 64), put_text(d, p.reconnect, 4);
         return d;

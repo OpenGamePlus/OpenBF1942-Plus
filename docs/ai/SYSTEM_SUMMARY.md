@@ -6,13 +6,13 @@ Last updated: 2026-11-10
 
 ```
 AGENTS.md            agent entry point
-CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_sim, test_engine)
+CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_sim, obf_server, test_engine)
 .github/workflows/   CI: build, engine tests, tool tests, doc checks; release.yml: Windows zip, draft release on a v* tag
 .github/ISSUE_TEMPLATE/ bug report form
 dist/                release packaging: windows/play.bat + README.txt (in the zip), release-notes.md
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, architecture/adr/, roadmap/, ai/
-engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, net, udp, game, render, mat.h, mapview.cpp, sim.cpp, test_engine.cpp
+engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, net, udp, netconn, game, render, mat.h, mapview.cpp, sim.cpp, server.cpp, test_engine.cpp
 tools/rfa.py         RFA archive reader (list, extract)
 tools/conscript.py   CON interpreter + virtual file system (mod/level loader)
 tools/sm.py          static mesh reader, .rs shader parser, OBJ export
@@ -46,8 +46,8 @@ tools/test_*.py      unit tests (synthetic data only)
 | Audio | SDL2 device, own mixer; `.ssc` patches by role (shot, reload, distant, automatic loop), driven engines | [sound.md](../formats/sound.md), [ADR 0006](../architecture/adr/0006-audio.md) |
 | Effects | C++. `EffectBundle` / `Emitter` / `SpriteParticle` simulated on the CPU, drawn as sorted sprites: muzzle flashes, shot end effects, impacts, vehicle damage smoke and fire, destruction | [effects.md](../formats/effects.md) |
 | HUD | `.font` text and the original health bar and magazine textures: crosshair, tickets and flags, health, weapon and rounds, vehicle and seat, kill / capture feed, radio menu; minimap from the colour tiles with `setMinimapIcon` markers | [hud.md](../formats/hud.md) |
-| Network (research) | one original client/server session recorded through a WSL relay; GameSpy LAN discovery and query documented; game transport and payload structure decoded (`tools/bfnet.py`): player actions, the 51 game events and ghost entries walk every packet of a 14-minute recording; per-object ghost updates and action values open | [network.md](../formats/network.md) |
-| Engine (C++) | `obf` (game, headless) + `obf_render` (GL) libraries; the renderer runs on desktop GL 3.3 core or, with `--gles`, OpenGL ES 3.0 (the phone API; shader header swapped at compile time, screenshots within 2 / 255 of desktop on El_Alamein and Wake; Linux and Android only: on Windows libepoxy looks for ES functions in ANGLE's `libGLESv2.dll`, so `--gles` stops with an error there); `obf_mapview` (window), `obf_sim` (headless runs) | [boundaries.md](../architecture/boundaries.md) |
+| Network (research) | one original client/server session recorded through a WSL relay; GameSpy LAN discovery and query documented; game transport and payload structure decoded (`tools/bfnet.py`): player actions, the 51 game events and ghost entries walk every packet of a 14-minute recording; per-object ghost updates and action values open. Our transport connection, both roles (`engine/netconn.*`: handshake, keep-alive, data numbering and acknowledgements, timeout, disconnect), runs in `obf_server`; tested on loopback, not yet against an original client | [network.md](../formats/network.md) |
+| Engine (C++) | `obf` (game, headless) + `obf_render` (GL) libraries; the renderer runs on desktop GL 3.3 core or, with `--gles`, OpenGL ES 3.0 (the phone API; shader header swapped at compile time, screenshots within 2 / 255 of desktop on El_Alamein and Wake; Linux and Android only: on Windows libepoxy looks for ES functions in ANGLE's `libGLESv2.dll`, so `--gles` stops with an error there); `obf_mapview` (window), `obf_sim` (headless runs), `obf_server` (transport-level server and test client) | [boundaries.md](../architecture/boundaries.md) |
 
 ## Commands
 
@@ -59,6 +59,7 @@ tools/test_*.py      unit tests (synthetic data only)
 | Build engine (Windows) | MSVC x64 prompt (VS 2019+ Build Tools) and vcpkg: `vcpkg install sdl2 libepoxy pkgconf --triplet x64-windows`, then `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DPKG_CONFIG_EXECUTABLE=<vcpkg>/installed/x64-windows/tools/pkgconf/pkgconf.exe && cmake --build build` (DLLs copied next to the exes) |
 | Map viewer | `build/obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]` |
 | Headless game run | `build/obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] \| --drive <vehicle> [--fire-ahead]) [--cam x y z yaw pitch] [--sim s]` — the `--shot` demo without a window |
+| Transport server | `build/obf_server [--port 14567] [--password p] [--seconds n]` logs every connection event; `build/obf_server --connect a.b.c.d:port [--password p] [--seconds n]` is a test client. No game data yet ([test-original-client.md](../guides/test-original-client.md)) |
 | Doc checks | `python3 tools/check_docs.py` |
 | Docs site | GitHub Pages from `docs/Doxyfile`, built by `.github/workflows/pages.yml` on every push to main |
 | List archive | `python3 tools/rfa.py list <archive.rfa>` |

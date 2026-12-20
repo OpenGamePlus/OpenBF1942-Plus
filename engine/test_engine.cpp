@@ -32,6 +32,7 @@
 #include "sm.h"
 #include "rfa.h"
 #include "net.h"
+#include "netconn.h"
 #include "terrain.h"
 #include "tm.h"
 #include "udp.h"
@@ -47,6 +48,30 @@ static bool throws(F f) {
         return true;
     }
     return false;
+}
+
+// Hands `c` every datagram of `out` addressed to `to`, as sent from `from` (through parse: the bytes are checked)
+template <class Conn>
+static int deliver(std::vector<net::Datagram>& out, const net::Address& to, Conn& c, const net::Address& from, uint32_t now) {
+    int n = 0;
+    for (auto it = out.begin(); it != out.end();) {
+        if (it->to != to) {
+            ++it;
+            continue;
+        }
+        net::Packet p = net::parse(it->data);
+        it = out.erase(it), ++n;
+        c.receive(p, from, now);
+    }
+    return n;
+}
+
+static std::vector<net::Event> take(std::vector<net::Event>& ev, net::Event::Kind k) {
+    std::vector<net::Event> r;
+    for (const auto& e : ev)
+        if (e.kind == k) r.push_back(e);
+    ev.clear();
+    return r;
 }
 
 static std::vector<uint8_t> lzo(std::vector<uint8_t> s, size_t n) { return lzo1x_decompress(s.data(), s.size(), n); }
@@ -964,6 +989,140 @@ int main() {
             }
             assert(threw);
         }
+    }
+
+    // Transport connections (netconn.h): server and clients exchange packets in memory with a fake clock
+    {
+        using namespace obf::net;
+        const Address S{0x7f000001, 14567}, A{0x7f000002, 1000}, B{0x7f000003, 1000}, C{0x7f000004, 1000};
+        Server srv;
+        srv.password = "pw";
+        Client a(S, "pw", 100);
+        assert(a.out.size() == 1 && parse(a.out[0].data).request && parse(a.out[0].data).version == 0x1002);
+        deliver(a.out, S, srv, A, 100);
+        auto req = take(srv.events, Event::Request);
+        assert(req.size() == 1 && req[0].packet.password == "pw" && srv.links().size() == 1 && !srv.links()[0].open);
+        Packet acc = parse(srv.out[0].data);
+        assert(acc.type == Accepted && acc.given_id == 0 && acc.time == 100 && srv.out[0].to == A);
+        deliver(srv.out, A, a, S, 140);
+        auto con = take(a.events, Event::Connected);
+        assert(con.size() == 1 && a.state() == Client::Connected && a.link().id == 0);
+        Packet ackn = parse(a.out[0].data);
+        assert(ackn.type == Acknowledge && ackn.connection == 0);
+        deliver(a.out, S, srv, A, 180);
+        assert(take(srv.events, Event::Connected).size() == 1 && srv.links()[0].open);
+
+        Client b(S, "pw", 200);  // a second client gets the next id, carried in byte 0 of its packets
+        deliver(b.out, S, srv, B, 200);
+        deliver(srv.out, B, b, S, 200);
+        assert(b.link().id == 1 && parse(b.out[0].data).connection == 1);
+        deliver(b.out, S, srv, B, 200);
+        srv.events.clear(), b.events.clear();
+
+        // Denied: wrong password 17, transport version too old 23 / too new 24; the server keeps no link
+        uint32_t versions[] = {0x1002, 0x1001, 0x1003}, reasons[] = {17, 23, 24};
+        for (int i = 0; i < 3; ++i) {
+            Client c(S, i ? "pw" : "nope", 0, versions[i]);
+            deliver(c.out, S, srv, C, 0);
+            deliver(srv.out, C, c, S, 0);
+            auto den = take(c.events, Event::Denied);
+            assert(den.size() == 1 && den[0].packet.reason == reasons[i] && c.state() == Client::Closed);
+            assert(srv.links().size() == 2 && take(srv.events, Event::Denied).size() == 1);
+        }
+        // The request is resent every second until answered; silence for the timeout gives up
+        Client lost(S, "pw", 0);
+        lost.out.clear();
+        lost.update(999);
+        assert(lost.out.empty());
+        lost.update(1000);
+        assert(lost.out.size() == 1 && parse(lost.out[0].data).request);
+        lost.update(kTimeout);
+        assert(lost.state() == Client::Closed && take(lost.events, Event::TimedOut).size() == 1);
+
+        // Keep-alive: both sides ping at once after the handshake, then every 3 s; pongs echo the clock -> RTT
+        srv.update(1000), a.update(1000);
+        assert(parse(a.out[0].data).type == Ping && parse(a.out[0].data).time == 1000 && parse(a.out[0].data).flag == 0);
+        deliver(srv.out, A, a, S, 1040);  // the server's ping reaches a, which answers
+        Packet pong = parse(a.out.back().data);
+        assert(pong.type == Pong && pong.echo == 1000 && pong.time == 1040 && pong.pad == 0);
+        deliver(a.out, S, srv, A, 1080);  // a's ping and pong reach the server
+        auto pongs = take(srv.events, Event::Pong);
+        assert(pongs.size() == 1 && pongs[0].rtt == 80 && srv.links()[0].rtt == 80);
+        Packet spong = parse(srv.out.back().data);
+        assert(spong.type == Pong && spong.echo == 1000 && spong.pad == 5);
+        deliver(srv.out, A, a, S, 1100);
+        assert(take(a.events, Event::Pong)[0].rtt == 100);
+        srv.out.clear();  // b's pings
+        a.update(3999);
+        assert(a.out.empty());
+        a.update(4000);
+        assert(a.out.size() == 1);
+        a.out.clear();
+
+        // Data: 6-bit sequence from 1, wrapping at 64; acknowledgements on every packet; in order, repeats dropped
+        for (int i = 0; i < 70; ++i) assert(a.send({static_cast<uint8_t>(i)}));
+        assert(parse(a.out[63].data).seq == 0 && parse(a.out[69].data).seq == 6);
+        std::vector<Datagram> again = {a.out[69]};
+        deliver(a.out, S, srv, A, 4100);
+        auto got = take(srv.events, Event::Data);
+        assert(got.size() == 70 && got[0].packet.seq == 1 && got[69].packet.payload[0] == 69);
+        deliver(again, S, srv, A, 4100);
+        assert(srv.events.empty());  // a repeat is not delivered twice
+        assert(srv.send(0, {1, 2}));
+        Packet sd = parse(srv.out[0].data);
+        assert(sd.type == Data && sd.seq == 1 && sd.ack == 6 && sd.ack_bits == 0xffffffffu && sd.connection == 0);
+        srv.out.clear();
+        a.send({1}), a.send({2}), a.send({3});
+        a.out.erase(a.out.begin() + 1);  // the middle one is lost: no resend at this layer
+        deliver(a.out, S, srv, A, 4200);
+        assert(take(srv.events, Event::Data).size() == 2);
+        srv.update(4200);  // pings carry the acknowledgements too
+        Packet sp = parse(srv.out[0].data);
+        assert(sp.type == Ping && sp.flag == 1 && sp.seq == 1 && sp.ack == 9 && (sp.ack_bits & 7) == 5);
+        srv.out.clear();
+
+        // Disconnect from the client: three copies of reason 13, the server answers three and forgets the link
+        a.disconnect();
+        assert(a.out.size() == 3 && parse(a.out[0].data).type == Disconnect && parse(a.out[2].data).reason == 13);
+        assert(a.state() == Client::Closed && take(a.events, Event::Disconnected)[0].local);
+        deliver(a.out, S, srv, A, 4300);
+        auto bye = take(srv.events, Event::Disconnected);
+        assert(bye.size() == 1 && !bye[0].local && bye[0].packet.reason == 13);
+        assert(srv.links().size() == 1 && deliver(srv.out, A, a, S, 4300) == 3 && a.events.empty());
+        // ... and from the server
+        srv.disconnect(1);
+        assert(srv.links().empty() && srv.out.size() == 3);
+        deliver(srv.out, B, b, S, 4400);
+        assert(b.state() == Client::Closed && take(b.events, Event::Disconnected).size() == 1 && b.out.size() == 3);
+        deliver(b.out, S, srv, B, 4400);
+        assert(srv.events.size() == 1 && srv.out.empty());  // the late copies only: ignored
+        srv.events.clear();
+
+        // Timeout: a client that falls silent is dropped by the server, and a silent server by the client
+        Client t(S, "pw", 5000);
+        deliver(t.out, S, srv, A, 5000), deliver(srv.out, A, t, S, 5000), deliver(t.out, S, srv, A, 5000);
+        srv.update(5000 + kTimeout - 1), t.update(5000 + kTimeout - 1);
+        assert(srv.links().size() == 1 && t.state() == Client::Connected);
+        srv.update(5000 + kTimeout), t.update(5000 + kTimeout);
+        assert(srv.links().empty() && t.state() == Client::Closed);
+        assert(take(srv.events, Event::TimedOut).size() == 1 && take(t.events, Event::TimedOut).size() == 1);
+    }
+
+    // The same over real sockets on loopback, through pump
+    {
+        using namespace obf::net;
+        Socket ss(Address::parse("127.0.0.1")), cs(Address::parse("127.0.0.1"));
+        Server srv;
+        Client c(ss.local(), "", 0);
+        bool data = false;
+        for (uint32_t t = 0; t < 2000 && !data; ++t) {
+            if (c.state() == Client::Connected && t % 10 == 0) c.send({0x2a});
+            pump(cs, c, t), pump(ss, srv, t);
+            for (const Event& e : srv.events) data |= e.kind == Event::Data && e.packet.payload == std::vector<uint8_t>{0x2a};
+            srv.events.clear();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(data && srv.links().size() == 1 && srv.links()[0].peer == cs.local());
     }
 
     // Zoom: zoomFov, and a scope only with useScope 1 (K98Sniper values)
