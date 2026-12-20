@@ -18,7 +18,9 @@ class Renderer {
 public:
     // Uploads everything the scene uses; scene items must not be added or removed afterwards.
     Renderer(const Vfs& vfs, Con& con, const Heightmap& hm, const TerrainInfo& info, const std::vector<DrawItem>& scene, bool objects);
+    explicit Renderer(const Vfs& vfs);  // no level: clear and hud only (the menus)
     ~Renderer();
+    void clear(int w, int h);  // black, for drawing quads without a world
     // seconds: animation clock; projectiles: tracer rounds, 6 floats each (position, velocity); sprites: effects.
     void draw(const std::vector<DrawItem>& scene, const Camera& cam, int w, int h, float seconds, bool show_collision,
               const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites = {},

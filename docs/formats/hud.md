@@ -25,9 +25,9 @@ AlphaBlend = 1
 - `SpaceWidth = 1` is too narrow for a space. We use a third of `Height` (unverified).
 - The texture is a TGA of type 3: 8-bit gray, read as alpha.
 
-## `.dif` (not decoded)
+## `.dif` (decoded, used by the menus)
 
-The `font/<language>/` folders hold `trebuchet ms8/11/14/18` and `standard6`, each in a plain and a ` - latin` variant, with a TGA per `.dif`. The `.dif` files are text: a `header` line, a version (`2`), the face name, the texture size (256), then `glyphs <count>` and tab-separated rows.
+The `font/<language>/` folders hold `trebuchet ms8/11/14/18` and `standard6`, each in a plain and a ` - latin` variant, with a TGA per `.dif` (type 3, 8-bit gray: coverage). The `.dif` files are text, lines padded with tabs: a `header` line, a version (`2`), the face name, the texture width (256), a texture height, the line height (8 for `standard6`, 11 for `trebuchet ms8`, 19 for `trebuchet ms14`), then `glyphs <count>` and one tab-separated row per glyph: code, left bearing, width, right bearing, top above the baseline, then `x0 y0 x1 y1` in the texture (`x1`, `y1` exclusive). A character advances by left + width + right. Rows of three numbers follow (`65 84 -2`): kerning pairs, by their look (not used). The texture height in the header is not always the image's (`standard6.dif` says 256, its TGA is 72 rows), so the engine takes the TGA's. Read from the files and checked by drawing the menus (`engine/menu.*`); the meaning of the columns is our reading.
 
 ## `lexiconAll.dat` (texts, loose in `Mods/<mod>/`)
 

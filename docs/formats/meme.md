@@ -1,6 +1,6 @@
 # Menus (MemeFile 2.0)
 
-Status: **verified: every object of the 94 menu files of the three mods decodes field by field to its exact record size (63,730 objects of 96 classes, plus 7,710 null records and 552 references by name).** Reader: `tools/meme.py`. Source: the Mac client decompilation (`dice::meme::ClassIStream::streamStart`, `Object::load`, `IStream::stream*`, `List::onLoad`, the classes' `onStream`), checked against the files.
+Status: **verified: every object of the 94 menu files of the three mods decodes field by field to its exact record size (63,730 objects of 96 classes, plus 7,710 null records and 552 references by name).** Readers: `tools/meme.py`, and in C++ `engine/meme.*` (same layouts; per-class record counts equal to `meme.py stats` on every menu file of bf1942, xpack1 and xpack2, checked by hand 2026-12-20). Source: the Mac client decompilation (`dice::meme::ClassIStream::streamStart`, `Object::load`, `IStream::stream*`, `List::onLoad`, the classes' `onStream`), checked against the files.
 
 Menu files sit in `menu.rfa` as `menu/<name>` with no extension (`menu/InGame`, `menu/RadioMenu`, `menu/MainMenu`, …). Each holds one tree of `dice::meme` objects: nodes (layout, pictures, text, buttons), effects (colour, alpha), actions and data (variables the game sets, such as `Radio/RadioGameMode`).
 
@@ -203,9 +203,23 @@ Positions are in an 800 × 600 screen and nest: a `TransformNode` places its tra
 
 The soldier's health icon (`Soldier/SoldierHealthBarIcon` in `menu/InGame`) sits under a `TransformNode` at (90, 525), 64 × 64, and an inner one at (−43, 0). That gives (47, 525), which matches the (47.5, 525) measured on captures of the original ([hud.md](hud.md)).
 
+## Drawing the menus (C++ engine)
+
+`obf_mapview <BF1942_DIR> <mod> --menu` draws the front end from `menu/Battlefield` (`engine/menu.*`), in the 800 × 600 space stretched per axis to the window. The rules below are **our reading of the files, checked only by eye** (the main menu, its quit dialog, and the bf1942 and xpack2 backgrounds come out whole and in place); none is verified against the original's code.
+
+- **Chains.** A node's next node is the rest of its chain and inherits the state the node leaves: `CullNode` stops the chain when its data is false (a node without data is kept), `EffectNode` multiplies the colour (`ColorEffect` values, `VariableColorEffect` from its data, `BfMultiplyColorEffect2` the alpha), `TranslateNode` moves it by its data.
+- **Transforms.** `TransformNode` (and `BfTransformNode`, `BfTransformNodeSize` with data for position or size) draws its transformed node in the rectangle x, y, width, height, relative to the enclosing one; its next node goes on in the enclosing rectangle. Rows such as (6, 10), (6, 26), (6, 42) in a list only make sense that way.
+- **Splits.** `SplitNode` draws its split node first, then its next node: `BattlefieldMenu`'s outermost split holds the background, the innermost the splash screen.
+- **Pictures.** `PictureNode` fills the rectangle with `menu/texture/<picture>` (`Menu/Background.tga` is `menu/texture/menu/background.tga`, others `.dds`); the textures are the size of their rectangles (`menu_addserver_512x128` in 512 × 128). An empty picture fills it with the current colour (the black behind the background, dimmed dialogs). `BfBinkNode` is drawn as its `background_picture` (the movie is not played).
+- **Text.** `TextNode` / `BfTextNode` write their string in the style's `.dif` font ([hud.md](hud.md)) at the top of the rectangle, centred for `CenterAlignedStyle` and `BfCenterStyle`, right-aligned for `RightAlignedStyle`, else left. `WstringData` and `StringData` are the text; `BfLocaleStringData` looks its `string_id` up in `lexiconAll.dat` (the mod's, then bf1942's: xpack2's has few menu keys). `BfEditNode` shows its string.
+- **Buttons.** `BfButtonNode` and `BfNavigationButtonNode` draw their picture in the rectangle, the mouse-over picture when the mouse is in their width × height, the clicked picture when `current_clicked_index` equals their index. A click runs their action and sets `current_clicked_index`.
+- **Actions.** `SetPathAction` makes its path node (a layer's `PathNode`) lead to the destination screen; `SetVariableAction`, `SetStringAction` and `ToggleVariableAction` set a named data object (shared by name across files, the first definition giving the start value); `CallFunctionAction` names a game call (printed, not run; `Exit/Exit` closes the window). `TimeoutActionNode` runs its action once, `timeout_time` seconds after it is first drawn; `CullVariableActionNode` when its variable turns true.
+- **Opening.** No menu file sets `InitEffect` to 0; at 2 (its value in the files) `BattlefieldMenu` shows everything but `menu/Background` waits, so the game must set it. We set it to 0: the background's `TimeoutActionNode` then, after 2 s, sets it to 1, shows the background and starts the fade-ins, and the main menu (`MainMenu`: the profile panel) appears.
+- **Not done.** Event actions (`CullEventActionNode`, `CullVariableAndEventActionNode`: sounds, the navigation's slide to the second row on a screen's show event `TypeEvent 14`), animation timing (`BfAddSubEffectNode`, `BfAddSubNextEffectNode` jump to their end value), rotation and blend effects, list boxes, sliders, typing in edit boxes, scroll and fill pictures, and every game call. The profile list is empty and the profile name shows its placeholder (`Profile/ProfileName`).
+
 ## Open
 
-- The names behind the index fields: `Event type` (`TypeEvent` 1, 9, 10, 13–17), `Button type`, blend functions.
+- The names behind the index fields: `Event type` (`TypeEvent` 1, 9, 10, 13–17; 9 and 1 sit by the highlight and select sounds, 14 by `PostShowEvent`), `Button type` (`ButtonEvent` 1 / 1 is the most common, 315 objects), blend functions.
 - How the game binds data and function names (`Radio/RadioAlpha`, `Skirmish/StartSkirmish`) to its state and code.
-- What `Wstring` data hold (12,967 objects) and how `BfLocaleStringData` resolves a lexicon key.
+- What `Wstring` data hold (12,967 objects). `BfLocaleStringData` gives its `string_id` (a `StringData` key such as `MENU_SINGLEPLAY`) to the lexicon in our engine, which draws the right words; how `locale` and `valid` take part is not known.
 - The `Width` / `Height` meaning when a node is not a picture.

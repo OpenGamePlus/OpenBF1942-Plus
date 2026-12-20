@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — The original main menu drawn by our engine (C4)
+
+- `engine/meme.*` (C++ MemeFile reader; per-class counts match `meme.py` on all three mods), `engine/menu.*` (`.dif` fonts decoded, layout walk in the 800×600 space, button actions), `obf_mapview <BF1942_DIR> <mod> --menu`: background, navigation row, QUIT, the profile panel in the original fonts with lexicon text; hover pictures; clicks switch screens, and QUIT opens the confirm dialog. Layout rules inferred from the files are marked unverified in meme.md.
+- Open: events (`TypeEvent` / `ButtonEvent` numbers, menu sounds, the SINGLEPLAY slide), animations (they jump to their end), list boxes, sliders, typing in edit boxes, the profile names, and the game calls (starting a skirmish is the C4 exit check).
+
 ## 2026-12-20 — Speeds calibrated on the Berlin recording (phase D)
 
 - Measured with `bfnet.py track`: running soldier 6.13 m/s (ours 5, bots 4), T34 12.9 m/s (ours 6.8), T34-85 ≥ 13.9 (ours 7.7). From the Mac client: land top speed = differential × 3.5 / 0.94 (top-gear ratio); hull drag now balances the top-gear push there; tank power 3.33 → 1.64 × keeps the Omaha climb (17.22 s). Now soldier 6.13, T34 13.0, T34-85 14.9; every land vehicle still drives (Willys 24, Hanomag 17.6, unmeasured).

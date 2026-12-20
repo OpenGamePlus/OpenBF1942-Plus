@@ -1,0 +1,48 @@
+// The front end from its MemeFile tree: a walk that lays the menu out as quads and runs the actions of a clicked
+// button. No GL: render.cpp draws the quads. Spec: docs/formats/meme.md (how the menus fit together)
+#pragma once
+#include <array>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "hud.h"
+#include "meme.h"
+
+namespace obf {
+
+constexpr float kMenuW = 800, kMenuH = 600;  // the menus' coordinate space, stretched per axis to the window
+
+// A .dif bitmap font (font/<name>.dif, text; its gray TGA beside it). Glyph rows: code, left bearing, width, right
+// bearing, top above the baseline, then x0 y0 x1 y1 in the texture (x1, y1 exclusive). Read from the files; the
+// kerning pairs after the glyphs are not used.
+struct DifFont {
+    struct Glyph {
+        int left = 0, width = 0, right = 0, top = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    };
+    std::string texture;  // VFS path without extension
+    int tex_w = 256, tex_h = 256, line = 0, ascent = 0;  // ascent: the tallest glyph's top
+    std::array<Glyph, 256> glyphs{};  // by Latin-1 code
+};
+DifFont dif_parse(const std::string& text, const std::string& texture);  // throws std::runtime_error without a header
+
+struct MenuInput {
+    std::map<std::string, DifFont> fonts;                       // by .dif file name, lower case ("standard6.dif")
+    const std::map<std::string, std::string>* words = nullptr;  // lexicon: BfLocaleStringData key -> text
+    float mouse_x = -1, mouse_y = -1;                        // menu units
+    bool click = false;                                      // left button pressed this frame
+    float now = 0;                                           // seconds
+    std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state
+};
+
+struct MenuFrame {
+    std::vector<HudQuad> quads;      // window pixels, in drawing order
+    std::vector<std::string> calls;  // Function objects a click called (the game's side, not implemented)
+};
+
+// Lays out the tree from root (menu/Battlefield) for a w x h window, then runs the actions due: the hovered button's
+// on a click, timeouts that ran out, finished animations. They switch screens (SetPathAction) and set variables for
+// the next frame.
+MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h);
+
+}  // namespace obf

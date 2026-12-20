@@ -355,6 +355,7 @@ struct Renderer::Impl {
     const Vfs& vfs;
 
     Impl(const Vfs& vfs, Con& con, const Heightmap& hm, const TerrainInfo& info, const std::vector<DrawItem>& scene, bool objects);
+    explicit Impl(const Vfs& v) : textures(std::make_unique<Textures>(v, std::vector<std::string>{})), vfs(v) {}  // screen-space only
     std::shared_ptr<Animation> state_anim(const std::string& name, bool first_person = false, float* speed = nullptr) {
         auto st = states.find(name);
         if (st == states.end()) return nullptr;
@@ -1050,7 +1051,15 @@ Renderer::Renderer(const Vfs& vfs, Con& con, const Heightmap& hm, const TerrainI
                       reinterpret_cast<const char*>(glGetString(GL_RENDERER))),
           std::make_unique<Impl>(vfs, con, hm, info, scene, objects))) {}
 
+Renderer::Renderer(const Vfs& vfs) : p_(std::make_unique<Impl>(vfs)) {}
+
 Renderer::~Renderer() = default;
+
+void Renderer::clear(int w, int h) {
+    glViewport(0, 0, w, h);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
 
 void Renderer::draw(const std::vector<DrawItem>& scene, const Camera& cam, int w, int h, float seconds, bool show_collision,
                     const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites,
@@ -1140,7 +1149,8 @@ void main() {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         }
-        glUniform1i(u_alpha, tex.empty() ? 1 : tex == "@minimap" ? 2 : 0);  // the font's gray TGA is coverage; other textures are colour
+        // the fonts' gray TGAs (the HUD's, the menus' font/<name>) are coverage; other textures are colour
+        glUniform1i(u_alpha, tex.empty() || tex.rfind("font/", 0) == 0 ? 1 : tex == "@minimap" ? 2 : 0);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(v.size() * 4), v.data(), GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(v.size() / 8));
     }

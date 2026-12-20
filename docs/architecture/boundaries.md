@@ -20,16 +20,18 @@
 | `engine/nav.*` | path-finding maps, A* | std only |
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |
 | `engine/hud.*` | `.font`, HUD layout as quads | std only |
+| `engine/meme.*` | MemeFile 2.0 menus (port of `tools/meme.py`); a reference by name loads `menu/<name>` through a loader callback | std only |
+| `engine/menu.*` | `.dif` fonts; the menu tree laid out as quads, its actions (screen switches, variables, timeouts) | `meme`, `hud` (types) |
 | `engine/net.*` | the original's UDP transport packets and payload bit stream, in and out; no sockets ([network.md](../formats/network.md)) | std only |
 | `engine/udp.*` | non-blocking IPv4 UDP sockets and addresses; the only module touching sockets ([ADR 0007](adr/0007-udp-sockets.md)) | std, OS sockets (POSIX / Winsock) |
 | `engine/netconn.*` | transport connections in both roles, pure state machines with an injected clock; `pump` moves their datagrams through a socket | `net`, `udp` |
 | `engine/sound.*` | template → sound script, file cache, plays on the mixer | `audio`, `conscript`, `vfs` |
 | `engine/effects.*` | effect templates, particle simulation, sprites to draw | `conscript`, `scene` (`parse_vec3`), `math` |
 | `engine/game.*` | game layer: vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `damage`, `conquest`, `sai`, `nav`, `effects`, `hud` (types), `conscript`, `terrain` |
-| `engine/render.*` (library `obf_render`) | OpenGL renderer: terrain, meshes, skinning, sky, tracers, effect sprites, HUD quads | `game` (views), `hud`, `scene`, `sm`, `tm`, `anim`, `dds`, epoxy |
+| `engine/render.*` (library `obf_render`) | OpenGL renderer: terrain, meshes, skinning, sky, tracers, effect sprites, HUD and menu quads (a level-less renderer for the menus) | `game` (views), `hud`, `scene`, `sm`, `tm`, `anim`, `dds`, epoxy |
 | `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `conscript` |
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
-| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop | `game`, `render`, `sound`, `controls`, SDL2 |
+| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end | `game`, `render`, `sound`, `controls`, `menu`, SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL | `game` |
 | `engine/server.cpp` | executable `obf_server`: transport-level server and test client, headless | `netconn` |
 | `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding` |

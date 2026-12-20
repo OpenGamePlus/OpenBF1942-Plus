@@ -1,0 +1,261 @@
+#include "menu.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <sstream>
+#include <stdexcept>
+
+namespace obf {
+
+namespace {
+
+constexpr int kMaxEval = 64;        // nesting of data expressions
+constexpr int kMaxVisits = 200000;  // nodes painted per frame: named objects can make cycles
+constexpr int kMaxNest = 1000;      // nested transforms and splits
+
+double num(const MemeObject* o, int depth = 0);
+
+std::string text(const MemeObject* o, const MenuInput& in, int depth = 0) {
+    if (!o || depth > kMaxEval) return "";
+    const std::string& c = o->cls;
+    if (c == "WstringData" || c == "StringData") return o->str("value");
+    if (c == "BfLocaleStringData") {  // string_id holds the lexicon key
+        std::string key = text(o->obj("string_id"), in, depth + 1);
+        if (in.words)
+            if (auto it = in.words->find(key); it != in.words->end()) return it->second;
+        return key;
+    }
+    if (c == "IndexDataData") {
+        const MemeObject* list = o->obj("data");
+        double i = num(o->obj("index"), depth + 1);
+        if (list && list->fields.count("data_list") && i >= 0 && i < static_cast<double>(list->fields.at("data_list").list.size()))
+            return text(list->fields.at("data_list").list[static_cast<size_t>(i)], in, depth + 1);
+        return "";
+    }
+    if (c == "IntData" || c == "FloatData") {
+        char b[32];
+        std::snprintf(b, sizeof b, "%g", o->num("value"));
+        return b;
+    }
+    return "";
+}
+
+bool is_string(const MemeObject* o) { return o && (o->cls == "StringData" || o->cls == "WstringData"); }
+
+double num(const MemeObject* o, int depth) {
+    if (!o || depth > kMaxEval) return 0;
+    const std::string& c = o->cls;
+    if (c == "BoolData" || c == "IntData" || c == "FloatData") return o->num("value");
+    if (c == "NotData") return num(o->obj("data"), depth + 1) == 0;
+    if (c == "BfLocaleData") return num(o->obj("valid"), depth + 1);
+    const MemeObject *a = o->obj("data_1"), *b = o->obj("data_2");
+    if (c == "EqualData" || c == "NotEqualData") {
+        bool eq = is_string(a) && is_string(b) ? a->str("value") == b->str("value") : num(a, depth + 1) == num(b, depth + 1);
+        return eq == (c == "EqualData");
+    }
+    double x = num(a, depth + 1), y = num(b, depth + 1);
+    if (c == "LessData") return x < y;
+    if (c == "LessEqualData") return x <= y;
+    if (c == "AndData") return x != 0 && y != 0;
+    if (c == "OrData") return x != 0 || y != 0;
+    if (c == "AddData") return x + y;
+    if (c == "SubData") return x - y;
+    if (c == "MulData") return x * y;
+    if (c == "DivData") return y != 0 ? x / y : 0;
+    if (c == "IndexDataData") {
+        const MemeObject* list = o->obj("data");
+        double i = num(o->obj("index"), depth + 1);
+        if (list && list->fields.count("data_list") && i >= 0 && i < static_cast<double>(list->fields.at("data_list").list.size()))
+            return num(list->fields.at("data_list").list[static_cast<size_t>(i)], depth + 1);
+    }
+    return 0;  // PointerXData, edit and list data, ...: the game's side
+}
+
+float numf(const MemeObject* o) { return static_cast<float>(num(o)); }
+
+struct Painter {
+    MenuInput& in;
+    float sx, sy;  // menu units -> window pixels
+    MenuFrame out;
+    std::vector<MemeObject*> due;  // actions to run after the walk
+    int visits = 0;
+
+    struct State {
+        float x = 0, y = 0, w = kMenuW, h = kMenuH;  // the rectangle of the enclosing transform, menu units
+        float rgba[4] = {1, 1, 1, 1};
+    };
+
+    void picture(const std::string& path, const State& s) {
+        HudQuad q{s.x * sx, s.y * sy, s.w * sx, s.h * sy, 0, 0, 1, 1, {s.rgba[0], s.rgba[1], s.rgba[2], s.rgba[3]}};
+        if (path.empty()) q.u0 = -1;  // no picture: the rectangle in the current colour
+        else q.tex = "menu/texture/" + path.substr(0, path.rfind('.'));  // 'Menu/x.tga' is menu/texture/menu/x.dds
+        out.quads.push_back(q);
+    }
+
+    // str in a .dif font at the top of the rectangle; align: the style's class (left for others)
+    void label(const std::string& str, std::string font, const std::string& align, const State& s) {
+        for (char& c : font) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        auto it = in.fonts.find(font);
+        if (str.empty() || it == in.fonts.end()) return;
+        const DifFont& f = it->second;
+        float w = 0;
+        for (unsigned char c : str) w += static_cast<float>(f.glyphs[c].left + f.glyphs[c].width + f.glyphs[c].right);
+        float x = s.x;
+        if (align == "CenterAlignedStyle" || align == "BfCenterStyle") x += (s.w - w) / 2;
+        else if (align == "RightAlignedStyle") x += s.w - w;
+        const float tw = static_cast<float>(f.tex_w), th = static_cast<float>(f.tex_h);
+        for (unsigned char ch : str) {
+            const DifFont::Glyph& g = f.glyphs[ch];
+            if (ch != ' ' && g.x1 > g.x0 && g.y1 > g.y0) {  // the space's glyph is a texel of the image's corner
+                float gx = x + static_cast<float>(g.left), gy = s.y + static_cast<float>(f.ascent - g.top);
+                out.quads.push_back({gx * sx, gy * sy, static_cast<float>(g.x1 - g.x0) * sx, static_cast<float>(g.y1 - g.y0) * sy,
+                                     static_cast<float>(g.x0) / tw, static_cast<float>(g.y0) / th, static_cast<float>(g.x1) / tw,
+                                     static_cast<float>(g.y1) / th, {s.rgba[0], s.rgba[1], s.rgba[2], s.rgba[3]}, f.texture});
+            }
+            x += static_cast<float>(g.left + g.width + g.right);
+        }
+    }
+
+    void effect(const MemeObject* e, State& s) {
+        if (!e) return;
+        float m[4] = {1, 1, 1, 1};
+        if (e->cls == "ColorEffect") {
+            const char* k[4] = {"red", "green", "blue", "alpha"};
+            for (int i = 0; i < 4; ++i) m[i] = static_cast<float>(e->num(k[i]));
+        } else if (e->cls == "VariableColorEffect") {
+            const char* k[4] = {"red", "green", "blue", "alpha"};
+            for (int i = 0; i < 4; ++i) m[i] = numf(e->obj(k[i]));
+        } else if (e->cls == "BfMultiplyColorEffect2") {
+            m[3] = numf(e->obj("alpha"));
+        }  // shortcut: rotation, alpha fade and blend effects are not applied
+        for (int i = 0; i < 4; ++i) s.rgba[i] *= m[i];
+    }
+
+    bool hover(const State& s, float w, float h) const {
+        return in.mouse_x >= s.x && in.mouse_x < s.x + w && in.mouse_y >= s.y && in.mouse_y < s.y + h;
+    }
+
+    // A chain of nodes: each changes the state for the rest of the chain (cull, colour, translation) or draws and
+    // goes on; transforms and splits paint their own subtree with a copy of the state.
+    void paint(const MemeObject* n, State s, int depth = 0) {
+        if (depth > kMaxNest) return;
+        for (; n && !n->cls.empty(); n = n->obj("next_node")) {
+            if (++visits > kMaxVisits) return;
+            const std::string& c = n->cls;
+            if (c == "TransformNode" || c == "BfTransformNode" || c == "BfTransformNodeSize") {
+                State t = s;
+                bool fx = c == "TransformNode" || c == "BfTransformNodeSize", fw = c != "BfTransformNodeSize";
+                t.x += fx ? static_cast<float>(n->num("x")) : numf(n->obj("x"));
+                t.y += fx ? static_cast<float>(n->num("y")) : numf(n->obj("y"));
+                t.w = fw ? static_cast<float>(n->num("width")) : numf(n->obj("width"));
+                t.h = fw ? static_cast<float>(n->num("height")) : numf(n->obj("height"));
+                paint(n->obj("transformed_node"), t, depth + 1);
+            } else if (c == "SplitNode") {
+                paint(n->obj("split_node"), s, depth + 1);
+            } else if (c == "TranslateNode") {
+                s.x += numf(n->obj("x")), s.y += numf(n->obj("y"));
+            } else if (c == "CullNode") {
+                if (n->obj("data") && num(n->obj("data")) == 0) return;
+            } else if (c == "EffectNode" || c == "VariableEffectNode") {
+                effect(n->obj("effect"), s);
+            } else if (c == "PictureNode") {
+                picture(n->str("picture"), s);
+            } else if (c == "BfBinkNode") {  // the movie is not played: its still
+                picture(text(n->obj("background_picture"), in), s);
+            } else if (c == "TextNode" || c == "BfTextNode") {
+                if (const MemeObject* style = n->obj("style")) label(text(n->obj("string"), in), style->str("font_handle"), style->cls, s);
+            } else if (c == "BfEditNode" || c == "BfEditNodeInt") {  // the field's text (typing in it is not handled)
+                label(text(n->obj("string"), in), n->str("font"), "", s);
+            } else if (c == "BfButtonNode" || c == "BfNavigationButtonNode") {
+                bool over = hover(s, static_cast<float>(n->num("width")), static_cast<float>(n->num("height")));
+                std::string pic = n->str("picture");
+                if (c == "BfNavigationButtonNode" && n->obj("current_clicked_index") && num(n->obj("current_clicked_index")) == n->num("index") &&
+                    !n->str("clicked_picture").empty())
+                    pic = n->str("clicked_picture");
+                if (over && !n->str("mouse_over_picture").empty()) pic = n->str("mouse_over_picture");
+                picture(pic, s);
+                if (over && in.click) {
+                    if (MemeObject* i = n->obj("current_clicked_index"); i && i->fields.count("value")) i->fields["value"].num = n->num("index");
+                    if (n->obj("action")) due.push_back(n->obj("action"));
+                }
+            } else if (c == "CullVariableActionNode") {  // its action when the variable turns true (edge: our reading)
+                bool on = num(n->obj("variable")) != 0;
+                float& was = in.started.emplace(n, 0.0f).first->second;
+                if (on && was == 0) due.push_back(n->obj("action"));
+                was = on ? 1.0f : 0.0f;
+            } else if (c == "TimeoutActionNode") {  // its action once, timeout_time seconds after it is first reached
+                auto [it, fresh] = in.started.emplace(n, in.now);
+                if (!fresh && it->second >= 0 && in.now - it->second >= static_cast<float>(n->num("timeout_time")))
+                    due.push_back(n->obj("action")), it->second = -1;
+            } else if (c == "BfAddSubEffectNode" || c == "BfAddSubNextEffectNode") {
+                // shortcut: the animation jumps to its end value (then runs next_action); its timing is not played
+                MemeObject* v = n->obj("value");
+                if (v && v->fields.count("value") && (!n->obj("go") || num(n->obj("go")) != 0) && v->num("value") != num(n->obj("end_value"))) {
+                    v->fields["value"].num = num(n->obj("end_value"));
+                    if (n->obj("next_action")) due.push_back(n->obj("next_action"));
+                }
+            }  // other nodes (event actions, lists, edit boxes, sliders, ...) draw nothing here and go on
+        }
+    }
+};
+
+void run(MemeObject* a, std::vector<std::string>& calls, int depth = 0) {
+    if (!a || depth > kMaxEval) return;
+    const std::string& c = a->cls;
+    if (c == "ActionListAction") {
+        for (MemeObject* k : a->fields["action_list"].list) run(k, calls, depth + 1);
+    } else if (c == "SplitAction") {
+        run(a->obj("action_1"), calls, depth + 1), run(a->obj("action_2"), calls, depth + 1);
+    } else if (c == "SetPathAction") {  // the layer (a PathNode) shows the destination screen
+        if (MemeObject* path = a->obj("path_node"); path && !path->cls.empty()) path->fields["next_node"].obj = a->obj("destination_node");
+    } else if (c == "SetVariableAction" || c == "SetStringAction") {
+        MemeObject *var = a->obj("variable"), *data = a->obj("data");
+        if (var && data && var->fields.count("value")) {
+            MemeObject::Value& v = var->fields["value"];
+            if (is_string(var)) v.str = data->str("value");
+            else v.num = num(data);
+        }
+    } else if (c == "ToggleVariableAction") {
+        if (MemeObject* var = a->obj("variable"); var && var->fields.count("value")) var->fields["value"].num = var->num("value") == 0;
+    } else if (c == "CallFunctionAction") {
+        if (MemeObject* f = a->obj("function")) calls.push_back(f->name);
+    }
+}
+
+}  // namespace
+
+MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
+    Painter p{in, static_cast<float>(w) / kMenuW, static_cast<float>(h) / kMenuH, {}, {}, 0};
+    p.paint(root, {});
+    for (MemeObject* a : p.due) run(a, p.out.calls);
+    return std::move(p.out);
+}
+
+DifFont dif_parse(const std::string& text, const std::string& texture) {
+    std::istringstream in(text);
+    std::string line;
+    std::vector<std::string> head;
+    while (head.size() < 8 && std::getline(in, line)) {  // lines padded with tabs; the face name has spaces
+        size_t a = line.find_first_not_of(" \t\r"), b = line.find_last_not_of(" \t\r");
+        if (a != std::string::npos) head.push_back(line.substr(a, b + 1 - a));
+    }
+    if (head.size() < 8 || head[0] != "header" || head[6] != "glyphs") throw std::runtime_error("dif: no header");
+    DifFont f;
+    f.texture = texture;
+    f.tex_w = std::atoi(head[3].c_str()), f.tex_h = std::atoi(head[4].c_str()), f.line = std::atoi(head[5].c_str());
+    if (f.tex_w <= 0 || f.tex_h <= 0) throw std::runtime_error("dif: bad texture size");
+    for (int n = std::atoi(head[7].c_str()); n > 0 && std::getline(in, line); --n) {
+        std::istringstream ls(line);
+        int code;
+        DifFont::Glyph g;
+        if (!(ls >> code >> g.left >> g.width >> g.right >> g.top >> g.x0 >> g.y0 >> g.x1 >> g.y1)) continue;
+        if (code < 0 || code > 255 || g.x0 < 0 || g.y0 < 0 || g.x1 > f.tex_w || g.y1 > f.tex_h) continue;
+        f.glyphs[static_cast<size_t>(code)] = g;
+        f.ascent = std::max(f.ascent, g.top);
+    }
+    return f;
+}
+
+}  // namespace obf

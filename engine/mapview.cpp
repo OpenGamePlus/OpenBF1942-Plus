@@ -24,6 +24,7 @@
 #include "controls.h"
 #include "game.h"
 #include "mat.h"
+#include "menu.h"
 #include "render.h"
 #include "scene.h"
 #include "sound.h"
@@ -54,10 +55,104 @@ SDL_Scancode scancode(const std::string& name) {
     return cache[name] = SDL_GetScancodeFromName(sdl.c_str());
 }
 
+// The window with a current context: --gles an OpenGL ES 3.0 one (the API phones have), else desktop GL 3.3 core.
+SDL_Window* open_window(bool gles, int w, int h, SDL_GLContext* ctx) {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gles ? 0 : 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, gles ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_Window* win = SDL_CreateWindow("OpenBF1942-Plus", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
+                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+    if (!win) throw std::runtime_error(SDL_GetError());
+    *ctx = SDL_GL_CreateContext(win);
+    if (!*ctx) throw std::runtime_error(SDL_GetError());
+    SDL_GL_SetSwapInterval(1);
+    return win;
+}
+
+// --menu: the original front end from menu/Battlefield (C4, first step: drawn, buttons switch screens; the game
+// calls behind them are printed, not run).
+int run_menu(int argc, char** argv) {
+    std::string shot;
+    float click[2] = {-1, -1};  // --click x y: with --shot, a click there (menu units) at 3 s, the shot at 4 s
+    bool gles = false;
+    for (int i = 4; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
+        else if (!std::strcmp(argv[i], "--click") && i + 2 < argc) click[0] = std::stof(argv[i + 1]), click[1] = std::stof(argv[i + 2]), i += 2;
+        else if (!std::strcmp(argv[i], "--gles")) {
+#ifdef _WIN32
+            throw std::runtime_error("--gles is not available on Windows (libepoxy needs ANGLE's libGLESv2.dll there)");
+#endif
+            gles = true;
+        }
+    }
+    Vfs vfs;
+    vfs.mount_mod(argv[1], argv[2]);
+    Meme meme([&](const std::string& name) { return vfs.read("menu/" + name); });
+    MemeObject* root = meme.file("Battlefield");
+    // the game's side: no menu file sets InitEffect to 0, which starts the opening (background, then the menu after
+    // 2 s); unverified, read from menu/Background and menu/BattlefieldMenu
+    if (MemeObject* v = meme.named("InitEffect")) v->fields["value"].num = 0;
+    int records = 0;
+    for (auto& [cls, n] : meme.records) records += n;
+    std::printf("menu: %d records, %d references to nothing\n", records, meme.unresolved);
+    MenuInput in;
+    std::map<std::string, std::string> words;  // the mod's lexicon, then bf1942's for the keys it lacks (xpack2's has few)
+    for (const char* mod : {static_cast<const char*>(argv[2]), "bf1942"}) {
+        std::ifstream lex(std::filesystem::path(argv[1]) / "Mods" / mod / "lexiconAll.dat", std::ios::binary);
+        words.merge(lexicon_parse(std::vector<uint8_t>((std::istreambuf_iterator<char>(lex)), std::istreambuf_iterator<char>())));
+    }
+    in.words = &words;
+    for (const std::string& p : vfs.paths("font/"))  // the menus' .dif fonts (the English ones, at the top)
+        if (p.size() > 4 && p.compare(p.size() - 4, 4, ".dif") == 0 && p.find('/', 5) == std::string::npos)
+            if (std::string tga = p.substr(0, p.size() - 4); vfs.has(tga + ".tga")) {
+                DifFont& f = in.fonts[p.substr(5)] = dif_parse(text(vfs, p), tga);
+                auto t = vfs.read(tga + ".tga");  // the header's texture height is not always the image's (standard6)
+                if (t.size() >= 18) f.tex_w = t[12] | t[13] << 8, f.tex_h = t[14] | t[15] << 8;
+            }
+
+    SDL_SetMainReady();
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
+    int W = static_cast<int>(kMenuW), H = static_cast<int>(kMenuH);
+    SDL_GLContext ctx = nullptr;
+    SDL_Window* win = open_window(gles, W, H, &ctx);
+    Renderer renderer(vfs);
+    // --shot: the menu after 3 s at 10 frames a second, once the opening timeouts have run
+    for (int frame = 0, running = 1; running; ++frame) {
+        SDL_Event ev;
+        in.click = false;
+        in.now = shot.empty() ? static_cast<float>(SDL_GetTicks()) / 1000.0f : static_cast<float>(frame) / 10;
+        int ww = 1, wh = 1;
+        SDL_GetWindowSize(win, &ww, &wh);
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT || (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE)) running = 0;
+            if (ev.type == SDL_MOUSEMOTION)
+                in.mouse_x = static_cast<float>(ev.motion.x) * kMenuW / static_cast<float>(ww), in.mouse_y = static_cast<float>(ev.motion.y) * kMenuH / static_cast<float>(wh);
+            if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) in.click = true;
+        }
+        if (!shot.empty() && click[0] >= 0 && frame == 30) in.mouse_x = click[0], in.mouse_y = click[1], in.click = true;
+        SDL_GL_GetDrawableSize(win, &W, &H);
+        renderer.clear(W, H);
+        MenuFrame f = menu_layout(root, in, W, H);
+        for (auto& c : f.calls)
+            if (c == "Exit/Exit") running = 0;
+            else std::printf("menu: %s (not implemented)\n", c.c_str());
+        renderer.hud(f.quads, W, H, "");
+        if (!shot.empty() && in.now >= (click[0] >= 0 ? 4 : 3)) renderer.save_ppm(shot, W, H), running = 0;
+        SDL_GL_SwapWindow(win);
+    }
+    SDL_GL_DeleteContext(ctx);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}
+
 int run(int argc, char** argv) {
+    if (argc >= 4 && !std::strcmp(argv[3], "--menu")) return run_menu(argc, argv);
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--shot out.ppm [--click x y]] [--gles]   the original front end (esc: quit)\n"
+                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -205,18 +300,9 @@ int run(int argc, char** argv) {
     } close_audio{audio};
     if (audio) SDL_PauseAudioDevice(audio, 0);
     else if (shot.empty()) std::printf("no audio device (%s): silent\n", SDL_GetError());
-    // --gles: an OpenGL ES 3.0 context (the API phones have), else desktop GL 3.3 core
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gles ? 0 : 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, gles ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     int W = 1280, H = 720;
-    SDL_Window* win = SDL_CreateWindow("OpenBF1942-Plus", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H,
-                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
-    if (!win) throw std::runtime_error(SDL_GetError());
-    SDL_GLContext ctx = SDL_GL_CreateContext(win);
-    if (!ctx) throw std::runtime_error(SDL_GetError());
-    SDL_GL_SetSwapInterval(1);
+    SDL_GLContext ctx = nullptr;
+    SDL_Window* win = open_window(gles, W, H, &ctx);
     Renderer renderer(vfs, con, hm, info, scene, objects);
     game.print_weapon();
     Font font;

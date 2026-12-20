@@ -19,7 +19,7 @@ Every file type in the retail archives (bf1942 + XPack1 + XPack2) and how far it
 | `.sfk` | 7 | — | not decoded | `SFPK` sound pack index |
 | `.lsb` | 36 | 23 MB | not decoded | `LightmapShadowBits.lsb`, per-level lightmap data |
 | `.pal` | 75 | — | not decoded | RIFF `PAL ` palettes next to terrain and object lightmaps; lightmap TGAs carry their own palette |
-| `.dif`, `.font` | 40 / 2 | 1 MB | `.font` done, `.dif` not decoded | [hud.md](hud.md) |
+| `.dif`, `.font` | 40 / 2 | 1 MB | `.font` done (HUD), `.dif` done (menus) | [hud.md](hud.md) |
 | `.rcm` | 38 | — | trivial | cube map: INI text listing six face textures |
 | `.vso`, `.vs`, `.pso` | 12 | — | not needed | compiled Direct3D 8 shaders; the engine uses its own GLSL |
 | `.dat` | 50 | — | not decoded | e.g. `loadcounter.dat` (4 bytes) |

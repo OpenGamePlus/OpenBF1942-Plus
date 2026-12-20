@@ -26,6 +26,8 @@
 #include "sai.h"
 #include "dds.h"
 #include "mat.h"
+#include "menu.h"
+#include "meme.h"
 #include "nav.h"
 #include "physics.h"
 #include "scene.h"
@@ -75,6 +77,19 @@ static std::vector<net::Event> take(std::vector<net::Event>& ev, net::Event::Kin
 }
 
 static std::vector<uint8_t> lzo(std::vector<uint8_t> s, size_t n) { return lzo1x_decompress(s.data(), s.size(), n); }
+
+// MemeFile pieces, as tools/test_meme.py builds them
+static std::string meme_str(const std::string& s) { return std::string(1, static_cast<char>(s.size())) + s; }
+static std::string meme_u32(uint32_t v) { return std::string{char(v), char(v >> 8), char(v >> 16), char(v >> 24)}; }
+static std::string meme_f(float f) {
+    uint32_t u;
+    std::memcpy(&u, &f, 4);
+    return meme_u32(u);
+}
+static std::string meme_rec(int name, int cls, const std::string& payload) {
+    return meme_u32(static_cast<uint32_t>(8 + payload.size())) + std::string{char(name), 0, char(cls), 0} + payload;
+}
+static std::vector<uint8_t> meme_bytes(const std::string& s) { return {s.begin(), s.end()}; }
 
 int main() {
     // Same streams as tools/test_rfa.py.
@@ -1648,6 +1663,69 @@ int main() {
         assert(g.rounds == 2 && g.take(0));
         g.supply(100, gun);
         assert(g.rounds == 30);
+    }
+    {  // MemeFile reader (tools/test_meme.py test_tree, test_rejects) and the menu layout on top of it
+        // table: 1 NameNode, 2 TransformNode, 3 StringData, 4 "Hud/Icon", 5 PictureNode, 6 "Sub", 7 CullNode,
+        // 8 BoolData, 9 "Flag", 10 BfButtonNode, 11 SetPathAction, 12 PathNode, 13 "Layer"
+        const std::string head = meme_str("MemeFile 2.0") + meme_str("dice::meme::NameNode") + meme_str("dice::meme::TransformNode") +
+                                 meme_str("dice::meme::StringData") + meme_str("Hud/Icon") + meme_str("dice::meme::PictureNode") +
+                                 meme_str("Sub") + meme_str("dice::meme::CullNode") + meme_str("dice::meme::BoolData") + meme_str("Flag") +
+                                 meme_str("dice::meme::BfButtonNode") + meme_str("dice::meme::SetPathAction") +
+                                 meme_str("dice::meme::PathNode") + meme_str("Layer") + meme_str("");
+        const std::string null = meme_rec(0, 0, "");
+        auto ref = [](int name) { return meme_rec(name, 0, ""); };
+        auto tf = [&](float x, float y, float w, float h, const std::string& inner, const std::string& next) {
+            return meme_rec(0, 2, next + meme_f(x) + meme_f(y) + meme_f(w) + meme_f(h) + inner);
+        };
+        auto files = [](std::map<std::string, std::string> f) {
+            return [f](const std::string& n) -> std::vector<uint8_t> {
+                if (!f.count(n)) throw std::runtime_error("no " + n);
+                return meme_bytes(f.at(n));
+            };
+        };
+        const std::string file = head + std::string{char(0x01), 0} + tf(90, 525, 64, 64, tf(-43, 0, 64, 64, meme_rec(4, 3, meme_u32(4) + "a.tg"), null), null);
+        Meme m(files({{"Main", file}}));
+        MemeObject* root = m.file("Main");
+        assert(root->cls == "NameNode" && m.file("Main") == root);  // loaded once
+        const MemeObject* o = root->obj("next_node");
+        assert(o->cls == "TransformNode" && o->num("x") == 90 && o->num("y") == 525 && o->num("width") == 64 && !o->obj("next_node"));
+        const MemeObject* i = o->obj("transformed_node");
+        assert(i->num("x") == -43 && i->obj("transformed_node")->str("value") == "a.tg" && i->obj("transformed_node")->name == "Hud/Icon");
+        assert(m.named("hud/icon") == i->obj("transformed_node") && m.records["TransformNode"] == 2 && m.records[""] == 2);
+        assert(throws([&] { Meme(files({{"Main", meme_str("MemeFile 1.0") + meme_str("")}})).file("Main"); }));
+        assert(throws([&] { Meme(files({{"Main", head + std::string{char(0x04), 0}}})).file("Main"); }));  // root class index names no class
+        assert(throws([&] { Meme(files({{"Main", file.substr(0, file.size() - 3)}})).file("Main"); }));  // truncated
+        assert(throws([&] { Meme(files({{"Main", head + std::string{char(0x01), 0} + meme_rec(0, 2, null + meme_f(1))}})).file("Main"); }));  // short
+        assert(throws([&] { Meme(files({{"Main", head + std::string{char(0x01), 0} + tf(1, 2, 3, 4, null, null) + "xxxx"}})).file("Main"); }));  // too long
+        assert(throws([&] { Meme(files({})).file("Main"); }));  // no file
+
+        // Main: TransformNode(10, 20, 64, 32) [CullNode on 'Flag' -> picture], then TransformNode(100, 0, 64, 32) [a button
+        // whose action shows Sub in Layer], then Layer. 'Flag' is used before Sub defines it (true), which loads with the
+        // action's reference to Sub.
+        const std::string pic = meme_rec(0, 5, null + meme_str("Menu/x_64.tga"));
+        const std::string cull = meme_rec(0, 7, pic + ref(9) + meme_f(0) + meme_f(0));
+        const std::string go = meme_rec(0, 11, ref(13) + ref(6) + meme_f(0) + meme_f(0) + meme_f(0) + meme_f(0) + std::string(1, '\0'));
+        const std::string button = meme_rec(0, 10, null + meme_str("b.tga") + meme_str("bo.tga") + go + meme_f(50) + meme_f(20));
+        const std::string main = head + std::string{char(0x01), 0} + tf(10, 20, 64, 32, cull, tf(100, 0, 64, 32, button, ref(13)));
+        Meme ml(files({{"Main", main}, {"Sub", head + std::string{char(0x01), 0} + meme_rec(9, 8, "\x01")}, {"Layer", head + std::string{char(0x0c), 0} + null}}));
+        MemeObject* menu = ml.file("Main");
+        assert(ml.unresolved == 0 && ml.named("Flag")->cls == "BoolData" && ml.named("Flag")->num("value") == 1);
+        assert(ml.file("Sub")->obj("next_node") == ml.named("Flag") && !ml.file("Layer")->obj("next_node"));
+        MenuInput in;
+        MenuFrame f = menu_layout(menu, in, 1600, 600);  // twice as wide: x stretched
+        assert(f.quads.size() == 2 && f.quads[0].tex == "menu/texture/Menu/x_64" && f.quads[1].tex == "menu/texture/b");
+        assert(f.quads[0].x == 20 && f.quads[0].y == 20 && f.quads[0].w == 128 && f.quads[0].h == 32 && f.quads[1].x == 200);
+        ml.named("Flag")->fields["value"].num = 0;
+        in.mouse_x = 140, in.mouse_y = 10, in.click = true;  // inside the button's 50 x 20
+        f = menu_layout(menu, in, 800, 600);
+        assert(f.quads.size() == 1 && f.quads[0].tex == "menu/texture/bo");  // culled picture; the mouse-over one
+        assert(ml.file("Layer")->obj("next_node") == ml.file("Sub"));        // SetPathAction ran
+
+        // .dif: header lines padded with tabs, then code, left, width, right, top, x0 y0 x1 y1
+        DifFont d = dif_parse("header\t\t\n2\nface name\n256\n64\n8\nglyphs\n2\n32\t0\t1\t2\t0\t0\t0\t1\t1\n65\t0\t5\t1\t7\t10\t0\t15\t7\r\n",
+                              "font/x");
+        assert(d.tex_h == 64 && d.line == 8 && d.ascent == 7 && d.glyphs['A'].width == 5 && d.glyphs['A'].x1 == 15 && d.glyphs[' '].right == 2);
+        assert(throws([] { dif_parse("nothing\n", "font/x"); }));
     }
     std::puts("engine tests ok");
     return 0;
