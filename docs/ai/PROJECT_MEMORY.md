@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Where a slow frame goes
+
+- The 1.6 s Omaha hitch is not in the last Windows play.log (worst 162 ms at the start, then 55–62 ms) and does not show in WSL: 400 s headless with no step over 30 ms, 240 s live with the worst frames at 100–600 ms, all from first-use loads (textures 500 ms on the first frame, `.wav` reads up to 200 ms).
+- The `timing` line now splits the slowest frame into game, sound and draw, so the next Windows log names the phase. A cold disk on first-use loads is the suspect (unverified).
+
 ## 2026-12-19 — The white Market Garden ruin is its texture
 
 - `ruin_suburbhouse_4_m1` (1120, 1446) uses `eusubhouse_wall1_H`, white plaster over a stone band (one copy, `texture.rfa`); its object lightmap is bound and as dark as the intact houses' (mean 49). No mesh on the level lacks a texture. Whether the original draws it as bright depends on the unverified ×2 lightmap blend (debt: look against the original).

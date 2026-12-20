@@ -292,20 +292,24 @@ int run(int argc, char** argv) {
             game.demo(sim_seconds);
         }
         game.pose();
+        const Uint64 ph_game = SDL_GetPerformanceCounter();  // phases of this frame, for the timing line
         if (rotate && shot.empty()) {  // shortcut: 10 s between rounds, the server's own delay is unread
             if (!next_at && game.hud_info().winner) next_at = SDL_GetTicks() + 10000;
             if (next_at && SDL_GetTicks() >= next_at) running = false, next = true;
         }
-        {  // every 5 s: frame and audio timing, to tell a slow game loop from a starved audio device
+        // every 5 s: frame and audio timing, to tell a slow game loop from a starved audio device; the slowest frame's
+        // own work split into game (input, step, pose), sound (lazy .wav loads) and drawing (lazy textures, swap)
+        static float worst_work = 0, worst_ph[3] = {};
+        {
             static float span = 0, worst_frame = 0;
             static int nframes = 0;
             span += dt, worst_frame = std::max(worst_frame, dt), ++nframes;
             if (span >= 5 && audio) {
-                std::printf("timing: frames %.1f ms avg, %.1f worst; audio voices %zu, callback %.2f ms worst, gap %.1f ms worst (block %.1f ms)\n",
-                            1000 * span / static_cast<float>(nframes), 1000 * worst_frame, sounds.mixer.voices(), actx.worst_ms.load(),
-                            actx.worst_gap_ms.load(), 1000.0 * have.samples / have.freq);
+                std::printf("timing: frames %.1f ms avg, %.1f worst (game %.0f, sound %.0f, draw %.0f); audio voices %zu, callback %.2f ms worst, gap %.1f ms worst (block %.1f ms)\n",
+                            1000 * span / static_cast<float>(nframes), 1000 * worst_frame, worst_ph[0], worst_ph[1], worst_ph[2],
+                            sounds.mixer.voices(), actx.worst_ms.load(), actx.worst_gap_ms.load(), 1000.0 * have.samples / have.freq);
                 std::fflush(stdout);
-                span = worst_frame = 0, nframes = 0, actx.worst_ms = 0, actx.worst_gap_ms = 0;
+                span = worst_frame = 0, nframes = 0, actx.worst_ms = 0, actx.worst_gap_ms = 0, worst_work = 0;
             }
         }
         if (audio) {
@@ -324,6 +328,7 @@ int run(int argc, char** argv) {
             sounds.loops(running);
         }
 
+        const Uint64 ph_sound = SDL_GetPerformanceCounter();
         float speed = (k[SDL_SCANCODE_LSHIFT] ? 400.f : 60.f) * dt * !game.controls_camera();  // free camera
         float fx = std::sin(cam.yaw), fz = std::cos(cam.yaw);
         if (k[SDL_SCANCODE_W]) cam.x += fx * speed, cam.z += fz * speed;
@@ -344,6 +349,11 @@ int run(int argc, char** argv) {
             running = false;
         }
         SDL_GL_SwapWindow(win);
+        const Uint64 ph_end = SDL_GetPerformanceCounter();
+        const float ms = 1000.0f / static_cast<float>(SDL_GetPerformanceFrequency());
+        if (float work = static_cast<float>(ph_end - now) * ms; work > worst_work)
+            worst_work = work, worst_ph[0] = static_cast<float>(ph_game - now) * ms, worst_ph[1] = static_cast<float>(ph_sound - ph_game) * ms,
+            worst_ph[2] = static_cast<float>(ph_end - ph_sound) * ms;
     }
     SDL_GL_DeleteContext(ctx);
     SDL_DestroyWindow(win);
