@@ -172,6 +172,34 @@ class BfnetTest(unittest.TestCase):
         self.assertIn("s2c mask 4 (ghosts): 3", out)
         self.assertIn("c2s fully decoded payloads ending in the last byte: 3", out)
 
+    def test_track_tickets(self):
+        def packet(i, tick, pos, nid, score=None, ev=None):
+            f = [struct.unpack("<I", struct.pack("<f", c))[0] for c in pos]
+            control = [(0, 32), (0, 1), (0, 2)] + [(c, 32) for c in f] + [(nid, 16)]
+            g = ev or []
+            g += [(tick, 32), (1 if score else 0, 8), (1, 1), (sum(w for _, w in control), 12)] + control
+            if score:  # score manager 514: tickets of team 1 (bit 9) and team 2 (bit 20)
+                sc = [(1 << 9 | 1 << 20, 24), (0, 1), (score[0], 17), (0, 1), (score[1], 17)]
+                g += [(1, 2), (514, 16), (0, 1), (sum(w for _, w in sc), 11)] + sc
+            b = bits([(6 if ev else 4, 6)] + g)
+            return {"t": i / 2, "dir": "s2c", "client": "x", "hex": (header(i + 1, i, DATA) + bytes([len(b), 0]) + b).hex()}
+        base = [(1, 8), (0, 5), (0, 1), (52, 7), (513, 16), (514, 16)]  # DataBaseComplete: spawn 513, score 514
+        rows = [packet(0, 0, (0, 0, 0), 536, None, base), packet(1, 15, (1.5, 9, 2), 536, (160, 200)),
+                packet(2, 30, (3, 9, 4), 536, (160, 199)), packet(3, 45, (100, 0, 0), 531, (160, 199))]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "s.jsonl")
+            with open(path, "w") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in rows))
+            rows = load(path)
+        tr = bfnet.track(rows)
+        self.assertEqual([(t, k, i) for t, k, *_, i in tr], [(0, 0, 536), (0.5, 15, 536), (1, 30, 536), (1.5, 45, 531)])
+        self.assertEqual([None if r[5] is None else round(r[5], 3) for r in tr], [None, 5.0, 5.0, None])  # 2.5 m per 15 ticks
+        self.assertEqual(tr[2][2:5], (3.0, 9.0, 4.0))
+        self.assertEqual([r[0] for r in bfnet.track(rows, 0.5, 1)], [0.5, 1])
+        self.assertEqual(bfnet.track_summary(tr), "0.00..1.50 s: path 5.0 m, straight 100.0 m, mean 3.33 m/s, top 5.00 m/s at 0.50 s")
+        self.assertEqual(bfnet.tickets(rows), [(0.5, 15, 160, 200, "team1.tickets=160 team2.tickets=200"),
+                                               (1, 30, 160, 199, "team2.tickets=199")])
+
 
 if __name__ == "__main__":
     unittest.main()

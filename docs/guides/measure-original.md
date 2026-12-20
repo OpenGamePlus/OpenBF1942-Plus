@@ -4,7 +4,7 @@ Our vehicle handling and several game rules are read from field names or guessed
 
 ## How we measure
 
-**Alone on a dedicated server, with the relay recording.** Use the setup of [record-network.md](record-network.md) (sections 1–4), with the changes below. You have the map to yourself: no bots get in the way or change the tickets. The relay recording also carries your soldier's or vehicle's **position about 20 times a second** (the "control object" in [network.md](../formats/network.md#payload)). From it the agent computes distances and speeds, so for most measurements you only drive and note when each run starts. Without the relay, the measurements still work with a stopwatch, less exactly.
+**Alone on a dedicated server, with the relay recording.** Use the setup of [record-network.md](record-network.md) (sections 1–4), with the changes below. You have the map to yourself: no bots get in the way or change the tickets. The relay recording also carries your soldier's or vehicle's **position about 20 times a second** (the "control object" in [network.md](../formats/network.md#payload)). From it the agent computes distances and speeds with `tools/bfnet.py track` (position, speed and soldier / vehicle id per packet; `--from` / `--to` seconds give one run's path, straight distance, mean and top speed) and reads the tickets with `tools/bfnet.py tickets`, so for most measurements you only drive and note when each run starts. Without the relay, the measurements still work with a stopwatch, less exactly.
 
 Changes to the settings of [record-network.md](record-network.md):
 - `game.serverGameTime 60`: one long round;

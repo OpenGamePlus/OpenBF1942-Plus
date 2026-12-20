@@ -107,7 +107,7 @@ So the client's 11 constant bits are mask 1, count 3 and the sign of the first f
 
 The server tick counts at 30 Hz from the start of each round: it reached 9,001 at the end of each 5-minute round and restarted at 0.
 
-**Control object state** (the player's own soldier or vehicle): u12 bit length of the rest, s32, a flag, a compressed vector with scale 1 (mode 0 puts the full position at bit 94 of an ordinary update, the floats seen in the recording), then a u16 networkable id and its state (not walked; the length skips it).
+**Control object state** (the player's own soldier or vehicle): u12 bit length of the rest, s32, a flag, a compressed vector with scale 1 (mode 0 puts the full position at bit 94 of an ordinary update, the floats seen in the recording), then a u16 networkable id and its state (the state not walked; the length skips it). In the 2026-11-13 recording the id is always the player's soldier or a vehicle named by `SetDefaultVehicle` / `SetVehicle`, switching to the vehicle on `SetVehicle` and back to the soldier with no event (leaving a vehicle), and 2 (also sent by `SetDefaultVehicle`) before the first spawn and while the player has no soldier (death or round end; unverified which). `bfnet.py track` lists the position and id per packet with the horizontal speed, `bfnet.py tickets` the score manager's ticket changes; on that recording the soldier ran at up to 6.2 m/s (99th percentile) and the driven vehicles reached 12.8–13.9 m/s.
 
 **Ghost entries:** u2 kind, u16 networkable id. Kind 0: nothing more. Kind 1: a flag and a u11 bit length, then the object's update (read by its networkable; skipped by the length). Kind 3: the ghost is removed. Kind 2: invalid.
 

@@ -5,7 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-20 — Guides for the maintainer: network recording and measurements
 
 - `docs/guides/record-network.md`: a 20-minute E2 session through the WSL relay (Wake conquest with carrier aircraft and boats, then El Alamein co-op, whose bots fill the server; map change, ammunition notes, server XML event log; optional second player with their own key). `docs/guides/measure-original.md`: 10 phase-D measurements (Thompson, running, Sherman turn and speed, Willys, Spitfire take-off, capture time, ticket bleed) read from a relay recording plus 60 fps video, with a results table.
-- Open: `bfnet.py` has no command yet to print the control position over time or the tickets, which the measurement session needs.
+- `bfnet.py track` (control position, speed and id per server packet, with a distance / top-speed summary) and `bfnet.py tickets` (each score-manager change). On the 2026-11-13 recording: running soldiers top out at 6.1–6.2 m/s (99th percentile), driven tanks at 12.8–13.8 m/s.
 
 ## 2026-12-20 — UDP sockets of our own (ADR 0007)
 

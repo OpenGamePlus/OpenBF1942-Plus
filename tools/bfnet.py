@@ -12,6 +12,12 @@ Usage:
       packets per direction and type, sequence gaps, acknowledgement mismatches, payload sections (stream manager
       mask), how many fully decoded payloads end in their last byte, game events by name, client frame / server tick
       range, ghost ids
+  bfnet.py track <in.jsonl> [--from <s>] [--to <s>] [--csv]
+      the player's control object, one row per server packet: t (s, relay time), server tick (30 Hz), x, y (up), z,
+      horizontal speed (m/s over the last 0.5 s of ticks, same object; blank after a change), networkable id
+      (soldier or vehicle). Without --csv a last line sums the rows: path, straight distance, mean and top speed.
+  bfnet.py tickets <in.jsonl>
+      each score manager update that changes a value: t, tick, team 1 and team 2 tickets, the changed fields
 """
 import collections
 import json
@@ -446,6 +452,7 @@ def ghosts(r, classes=None):
         c = {"bits": size, "frame": r.s(32), "flag": r.u(1)}
         try:
             c["position"] = base = r.cvec(1.0, base)
+            c["id"] = r.u(16)
         except ValueError:
             pass
         r.pos = end
@@ -743,6 +750,68 @@ def summary(rows):
     return out
 
 
+def server_payloads(rows):
+    """(t, decoded payload) for each server data packet that decodes, with ghost classes tracked."""
+    classes = {}
+    for t, d, b in rows:
+        p = parse(b)
+        if d != "s2c" or p["kind"] == "connect" or p["type"] != DATA:
+            continue
+        try:
+            m = payload(d, p["payload"], classes)
+        except ValueError:
+            continue
+        track_classes(classes, m)
+        yield t, m
+
+
+def track(rows, start=-math.inf, stop=math.inf):
+    """Control object positions: [(t, tick, x, y, z, speed, id)]. speed: horizontal (x, z) m/s over the last 0.5 s
+    of server ticks (30 Hz) for the same object, None at the first row, after a round restart or an object change."""
+    out, back = [], collections.deque()
+    for t, m in server_payloads(rows):
+        c = m.get("ghosts", {}).get("control", {})
+        if "id" not in c:
+            continue
+        tick, (x, y, z) = m["ghosts"]["tick"], c["position"]
+        if back and (back[-1][0] > tick or back[-1][3] != c["id"]):
+            back.clear()
+        back.append((tick, x, z, c["id"]))
+        while tick - back[0][0] > 15:
+            back.popleft()
+        speed = math.hypot(x - back[0][1], z - back[0][2]) * 30 / (tick - back[0][0]) if tick > back[0][0] else None
+        if start <= t <= stop:
+            out.append((t, tick, x, y, z, speed, c["id"]))
+    return out
+
+
+def track_summary(rows):
+    """One line over `track` rows: horizontal path length (jumps at an object change or round restart left out),
+    straight distance first to last row, mean and top speed."""
+    path = sum(math.hypot(b[2] - a[2], b[4] - a[4]) for a, b in zip(rows, rows[1:]) if a[6] == b[6] and a[1] <= b[1])
+    top = max(rows, key=lambda r: r[5] or 0)
+    t = rows[-1][0] - rows[0][0]
+    return (f"{rows[0][0]:.2f}..{rows[-1][0]:.2f} s: path {path:.1f} m, straight "
+            f"{math.hypot(rows[-1][2] - rows[0][2], rows[-1][4] - rows[0][4]):.1f} m, mean {path / t if t else 0:.2f} m/s, "
+            f"top {top[5] or 0:.2f} m/s at {top[0]:.2f} s")
+
+
+def tickets(rows):
+    """Each score manager update that changes a value: [(t, tick, team 1 tickets, team 2 tickets, changes)]."""
+    out, state = [], [{}, {}]
+    for t, m in server_payloads(rows):
+        for e in m.get("ghosts", {}).get("entries", []):
+            if e.get("class") != "score_manager" or "update" not in e:
+                continue
+            changes = [f"team{i + 1}.{k}={v}" for i in (0, 1) for k, v in e["update"]["teams"][i].items() if state[i].get(k) != v]
+            changes += [f"{k}={v}" for k, v in e["update"].items() if k not in ("mask", "teams")]
+            for i in (0, 1):
+                state[i].update(e["update"]["teams"][i])
+            if changes:
+                out.append((t, m["ghosts"]["tick"], state[0].get("tickets"), state[1].get("tickets"), " ".join(changes)))
+    return out
+
+
 def record(listen_port, server_ip, server_port, path, seconds):
     front = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     front.bind(("", listen_port))  # all interfaces
@@ -774,6 +843,19 @@ def main(argv):
         record(int(argv[2]), argv[3], int(argv[4]), argv[5], float(argv[6]))
     elif len(argv) == 3 and argv[1] == "summary":
         print("\n".join(summary(load(argv[2]))))
+    elif len(argv) >= 3 and argv[1] == "track":
+        opt = lambda name, default: float(argv[argv.index(name) + 1]) if name in argv else default
+        rows = track(load(argv[2]), opt("--from", -math.inf), opt("--to", math.inf))
+        if "--csv" in argv:
+            print("t,tick,x,y,z,speed,id")
+            print("\n".join(",".join("" if v is None else str(v) for v in r) for r in rows))
+        else:
+            print("\n".join(f"{t:9.2f} {k:6} {x:8.2f} {y:7.2f} {z:8.2f} {'' if v is None else f'{v:6.2f}':>6} {i}"
+                            for t, k, x, y, z, v, i in rows))
+            if rows:
+                print(track_summary(rows))
+    elif len(argv) == 3 and argv[1] == "tickets":
+        print("\n".join(f"{t:9.2f} {k:6} {a} {b}  {c}" for t, k, a, b, c in tickets(load(argv[2]))))
     else:
         print(__doc__)
         return 1
