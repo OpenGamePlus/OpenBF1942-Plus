@@ -72,6 +72,7 @@ struct WeaponDef {
     bool heals = false;                 // magType 1: a medic pack ("healing type"), fires no projectile
     bool alt = false;                   // setInputFire c_PIAltFire: on the alternate trigger (bombs)
     std::string muzzle;                 // its EffectBundle child (e_MuzzGun): shown at the muzzle on each shot
+    int tracer_every = 0;               // setTracerTemplate <projectile> CRD_NONE/<n>/..: every n-th round glows (0 none)
     float muzzle_pos[3] = {};           // that child's setPosition on the weapon
     // Deviation (hand weapons; spec weapons.md): setFireDev max / per shot / decay, setMinDev, setDevMod by pose
     // (stand, crouch, lie), setSpeedDev and setTurnDev max / two inputs / decay, setMiscDev max / in the air / decay

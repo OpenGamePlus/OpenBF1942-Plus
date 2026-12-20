@@ -420,12 +420,26 @@ int Game::ground_material(float x, float z) const {
     return material_map[static_cast<size_t>(r) * static_cast<size_t>(n) + static_cast<size_t>(c)];
 }
 
+void Game::tracers(std::vector<float>& out) {
+    out.clear();
+    if (tracers_.empty()) return;
+    std::vector<int> ids;
+    std::vector<float> pv;
+    phys.projectile_ids(ids);
+    phys.projectiles(pv);
+    std::set<int> live;
+    for (size_t i = 0; i < ids.size() && 6 * i + 5 < pv.size(); ++i)
+        if (tracers_.count(ids[i])) live.insert(ids[i]), out.insert(out.end(), &pv[6 * i], &pv[6 * i] + 6);
+    tracers_ = std::move(live);  // forget rounds that ended
+}
+
 int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], int ignore_vehicle, int ignore_character, int tag) {
     // Fired from a vehicle: the shot keeps the vehicle's velocity (bombs have velocity 0). shortcut: unverified.
     float vel[3] = {vel_in[0], vel_in[1], vel_in[2]}, carried[3] = {};
     if (ignore_vehicle >= 0) phys.velocity(ignore_vehicle, carried);
     for (int i = 0; i < 3; ++i) vel[i] += carried[i];
     int id = phys.fire(pos, vel, w.material, w.material2, w.ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce);
+    if (w.tracer_every > 0 && ++tracer_rounds_[w.name] % w.tracer_every == 0) tracers_.insert(id);
     if (!w.end_effect.empty()) {
         if (end_effects.size() > 4096) end_effects.clear();  // shots that ended without a hit leave entries behind
         end_effects[id] = w.end_effect;

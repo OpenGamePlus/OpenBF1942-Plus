@@ -682,6 +682,7 @@ int main() {
                         "ObjectTemplate.hasCollisionEffect 1\n"
                         "ObjectTemplate.create Projectile Nade\nObjectTemplate.dieAfterColl 0\nObjectTemplate.hasCollisionEffect 0\n"
                         "ObjectTemplate.create FireArms Thrower\nObjectTemplate.projectileTemplate Nade\nObjectTemplate.velocity 10\n"
+                        "ObjectTemplate.setTracerTemplate Tracer_Projectile CRD_NONE/2/0/0\n"
                         "ObjectTemplate.create FireArms Rack\nObjectTemplate.projectileTemplate Bomb\nObjectTemplate.velocity 0\n"
                         "ObjectTemplate.setInputFire c_PIAltFire\nObjectTemplate.magSize 2\n"
                         "ObjectTemplate.create FireArms Dud\nObjectTemplate.projectileTemplate Bomb\nObjectTemplate.velocity 0\n";
@@ -690,7 +691,7 @@ int main() {
         con.run("w.con");
         WeaponDef rack = weapon_def(con, "Rack");
         assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230 && !rack.bounce);
-        assert(weapon_def(con, "Thrower").bounce);
+        assert(weapon_def(con, "Thrower").bounce && weapon_def(con, "Thrower").tracer_every == 2 && rack.tracer_every == 0);
         assert(weapon_def(con, "Dud").name.empty());
     }
 

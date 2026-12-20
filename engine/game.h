@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <set>
 #include <memory>
 #include <random>
 #include <string>
@@ -116,6 +117,7 @@ public:
     void pose();                                         // scene matrices, soldier views, camera
     std::vector<Sprite> effect_sprites() const { return effects.sprites(); }
     std::vector<MeshParticle> effect_meshes() const { return effects.meshes(); }
+    void tracers(std::vector<float>& out);  // live tracer rounds: position, velocity (6 floats each)
     bool controls_camera() const { return cur >= 0 || player >= 0; }
     // The ControlMap that applies: on foot, in a land or sea vehicle, in an aircraft
     const char* control_map() const;
@@ -333,6 +335,8 @@ private:
     int spawn_team(const SpawnPt& sp, int who) const;  // who: 1 the player, 2 a bot
     std::map<int, int> group_team_, group_only_;  // group_only_: 1 onlyForHuman, 2 onlyForAI
     std::vector<std::pair<size_t, size_t>> ctf_items_;  // per CTF flag: first scene item, count
+    std::map<std::string, int> tracer_rounds_;  // rounds fired, per weapon with a tracer template
+    std::set<int> tracers_;                     // projectile ids drawn as tracers
     struct FlagItem { size_t item, flag; Mat4 world; };
     std::vector<FlagItem> flag_items_;  // conquest flags' team variants (DrawItem::team): shown while that team owns it
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns

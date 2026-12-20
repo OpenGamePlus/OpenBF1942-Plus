@@ -345,7 +345,7 @@ int run(int argc, char** argv) {
         if (k[SDL_SCANCODE_Q]) cam.y -= speed;
 
         SDL_GL_GetDrawableSize(win, &W, &H);
-        game.phys.projectiles(projectiles);
+        game.tracers(projectiles);
         // shortcut: the .baf frame rate is a guess; --shot renders at t = 1 s so captures are repeatable.
         float seconds = shot.empty() ? static_cast<float>(SDL_GetTicks()) / 1000.0f : 1.0f;
         renderer.draw(scene, cam, W, H, seconds, show_collision, projectiles, game.soldiers, game.effect_sprites(), game.effect_meshes());

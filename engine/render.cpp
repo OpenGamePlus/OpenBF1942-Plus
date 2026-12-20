@@ -328,7 +328,7 @@ struct State {
 
 struct Renderer::Impl {
     std::unique_ptr<Textures> textures;
-    GLuint vao = 0, prog = 0, tracer_vao = 0, tracer_vbo = 0;
+    GLuint vao = 0, prog = 0;
     GLuint hud_prog = 0, hud_vao = 0, hud_vbo = 0, hud_tex = 0;
     std::string hud_font;
     GLsizei terrain_count = 0;
@@ -720,16 +720,6 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
             ++anim_errors;
         }
     }
-    glGenVertexArrays(1, &tracer_vao);
-    glBindVertexArray(tracer_vao);
-    glGenBuffers(1, &tracer_vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, tracer_vbo);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 40, nullptr);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 40, reinterpret_cast<void*>(12));
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 40, reinterpret_cast<void*>(24));
-    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, 40, reinterpret_cast<void*>(32));
-    for (GLuint a = 0; a < 4; ++a) glEnableVertexAttribArray(a);
-    glBindVertexArray(0);
     int mesh_errors = 0;
     for (auto& item : scene) {
         if (!item.skin.empty() || meshes.count(item.mesh)) continue;
@@ -990,19 +980,25 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glUniform1i(u_mode, 1);
         glDrawArrays(GL_TRIANGLES, static_cast<GLint>(water_first), 6);
         glDisable(GL_BLEND);
-        {  // tracers: a 3 cm-per-m/s streak behind each projectile, collision-line colour
-            const std::vector<float>& live = projectiles;
-            std::vector<float> lines;
-            for (size_t i = 0; i + 5 < live.size(); i += 6)
-                for (float back : {0.0f, 0.03f})
-                    lines.insert(lines.end(), {live[i] - live[i + 3] * back, live[i + 1] - live[i + 4] * back, live[i + 2] - live[i + 5] * back, 0, 1, 0, 0, 0, 0, 0});
-            if (!lines.empty()) {
-                glBindVertexArray(tracer_vao);
-                glBindBuffer(GL_ARRAY_BUFFER, tracer_vbo);
-                glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(lines.size() * 4), lines.data(), GL_STREAM_DRAW);
-                glUniform1i(u_mode, 5);
-                glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.size() / 10));
+        {  // tracers (setTracerTemplate rounds): Tracer_Projectile's TLight_m1, a 1 m glowing rod along z, trailing the
+            // round, scaled by its tracerScaler 50 (shortcut: scaled whole; how the original applies the scaler is unread)
+            static const std::string rod = "standardmesh/tlight_m1.sm";
+            std::vector<MeshParticle> rods;
+            for (size_t i = 0; i + 5 < projectiles.size(); i += 6) {
+                const float* q = &projectiles[i];
+                float sp = std::sqrt(q[3] * q[3] + q[4] * q[4] + q[5] * q[5]);
+                if (sp < 1) continue;
+                float z[3] = {-q[3] / sp, -q[4] / sp, -q[5] / sp}, up[3] = {0, 1, 0};
+                if (std::fabs(z[1]) > 0.9f) up[0] = 1, up[1] = 0;
+                float x[3] = {up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2], up[0] * z[1] - up[1] * z[0]};
+                float xl = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+                for (float& c : x) c /= xl;
+                float y[3] = {z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]};
+                MeshParticle mp{Mat4::identity(), &rod, {1, 1, 1, 1}};
+                for (int k = 0; k < 3; ++k) mp.world.m[k] = x[k] * 50, mp.world.m[4 + k] = y[k] * 50, mp.world.m[8 + k] = z[k] * 50, mp.world.m[12 + k] = q[k];
+                rods.push_back(mp);
             }
+            draw_meshes(rods);
         }
         draw_meshes(fx_meshes);
         draw_sprites(sprites, cam, vp);

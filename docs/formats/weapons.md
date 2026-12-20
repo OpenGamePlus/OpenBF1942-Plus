@@ -25,6 +25,8 @@ Supply depots (`SupplyDepot`, under placed objects such as `Ammobox`, `mediclock
 
 Medic pack (`MedPack`, a `HandFireArms` with `magType 1`, "healing type"; `magSize 1800`, `numOfMag 1`, `roundOfFire 10`, no projectile): each round heals the first hurt teammate within the soldier's `healDistance` (10 m, 3D, CommonSoldierData.inc) by `healFactor` (0.25), else the medic itself by `selfHealFactor` (0.15) (Mac client `BFSoldier::useMedPack`, applied as negative damage; hit points per round inferred). A 30 hit-point soldier heals itself 10 → 24 in 10 s. With nobody hurt the pack is not used. Kits list it among their weapons; bots keep their first weapon with a projectile.
 
+Tracers: only 27 `FireArms` set `setTracerTemplate Tracer_Projectile CRD_NONE/2/0/0` (aircraft guns, MG42 / Browning nests and coaxials, Oerlikon); hand weapons have none. Every second round of those is drawn as `Tracer_Projectile`'s `TLight_m1` (a 1 m rod, additive `tracklight_s`) trailing it, scaled by its `tracerScaler 50` (applied to the whole rod: unverified). Before, every round was drawn as a red line.
+
 `Projectile`: `material` (hit), `material2` (explosion; the damage file calls it splash damage), `timeToLive CRD_NONE/<s>/…`, `damageType`.
 
 The engine fires a vehicle's first `FireArms` with a projectile from that part's posed transform (turret and gun pitch included), along its local +z. Projectiles fly with full gravity and no drag (unverified).

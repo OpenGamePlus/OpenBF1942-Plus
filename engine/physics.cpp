@@ -324,6 +324,8 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "numofmag") wd.mags = std::max(0, std::atoi(a[0].c_str()));
         else if (k == "reloadtime") wd.reload = std::clamp(num(a), 0.0f, 30.0f);
         else if (k == "fireonce") wd.fire_once = std::atoi(a[0].c_str()) != 0;
+        else if (k == "settracertemplate" && a.size() >= 2 && a[1].find('/') != std::string::npos)
+            wd.tracer_every = std::clamp(std::atoi(a[1].c_str() + a[1].find('/') + 1), 0, 100);
         else if (k == "ammotype") wd.ammo_type = std::atoi(a[0].c_str());
         else if (k == "magtype") wd.heals = std::atoi(a[0].c_str()) == 1;
         else if (k == "setinputfire") wd.alt = lower(a[0]) == "c_pialtfire";

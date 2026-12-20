@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Tracers as the original's
+
+- Maintainer saw red tracers: every round was a red debug line. Now only `setTracerTemplate` weapons (27 vehicle and emplaced guns; no hand weapon) glow, every n-th round, with `TLight_m1` scaled by `tracerScaler` (seen on a forced shot; scaling unverified).
+
 ## 2026-12-19 — Terrain tile seams
 
 - Maintainer saw a light line where colour tiles meet. Tiles share 2 texels with their neighbours (measured); the shader now spans n − 2 texels per tile and takes gradients from the continuous coordinate. The line showed on the Windows GPU only (WSL's driver hides it): confirmed gone there by a `--shot` before and after (Omaha cliff, seam z = 1024). Windows shots: `shot.ps1` next to `play.bat` (arguments as one string, or PowerShell eats negative numbers).
