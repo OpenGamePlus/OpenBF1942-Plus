@@ -12,5 +12,6 @@ Clean-room reimplementation of the Refractor 1 engine that runs Battlefield 1942
 | Module boundaries | [architecture/boundaries.md](architecture/boundaries.md) |
 | Roadmap (order, exit checks) | [roadmap/roadmap.md](roadmap/roadmap.md) |
 | Debt, risks, open questions | [roadmap/debt.md](roadmap/debt.md) |
+| Maintainer guides (captures, measurements) | [guides/](guides/README.md) |
 | Third-party research we use | [references.md](references.md) |
 | AI memory layer | [ai/README_AI.md](ai/README_AI.md) |

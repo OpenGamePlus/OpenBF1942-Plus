@@ -38,7 +38,7 @@ Third-party research feeds several steps ([references.md](../references.md)). Pl
 
 ## Maintainer actions needed
 
-- **E0, D:** run the original game (client and dedicated server) for captures and measurements; the agent prepares exact scripts of what to record.
+- **E0, D:** run the original game (client and dedicated server) for captures and measurements; the agent prepares exact scripts of what to record: [record-network.md](../guides/record-network.md) (E2 recording session) and [measure-original.md](../guides/measure-original.md) (D measurements).
 - Decisions along the way: library choices for audio and networking (ADRs), whether to rebuild or decode menus.
 
 ## Risks
