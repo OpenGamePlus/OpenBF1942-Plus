@@ -45,19 +45,35 @@ Our vehicle camera: first person by default, as the original (maintainer capture
 
 All physical parts carry `hasMobilePhysics`, `hasCollisionPhysics`, `hasResponsePhysics` flags. Collision shapes come from the meshes' collision blocks ([sm.md](sm.md#collision-block)); surface behaviour from `MaterialManager` ids ([terrain.md](terrain.md#material-map-materialmapraw)).
 
-## Engine model (implemented, unverified)
+## Engine model (implemented, partly verified)
 
-`engine/physics.cpp` reads a vehicle tree into wheels + hull ([ADR 0004](../architecture/adr/0004-jolt-physics.md)). Every interpretation below is a working assumption; none is measured against the original yet.
+`engine/physics.cpp` reads a vehicle tree into wheels + hull ([ADR 0004](../architecture/adr/0004-jolt-physics.md)). Every interpretation below is a working assumption, except land top speed and tank power: those are checked against the original ([Measured](#measured-on-the-original), Omaha climb).
 
 | Part | Reading |
 |---|---|
-| Root `PlayerControlObject` | `mass` in kg; `drag`: force = drag · mass · v² / 150 (placeholder: Willys tops out near 70 km/h) |
+| Root `PlayerControlObject` | `mass` in kg; `drag`: force = drag · mass · v² / 150 for boats and amphibians (placeholder). Cars and tanks: quadratic drag scaled so the top-gear push balances it at the gear-table top speed (below); their template `drag` is unused. The original's simple drag (`PhysicsNode::updatePositionalDragSimple`) is linear and divided by the mass, so it hardly slows a vehicle; the box-shaped advanced drag is unread |
 | Hull | convex hull of the collision vertices of every mesh except running gear (bounding boxes only if no part has a collision block). Running gear = an `AnimatedBundle` / `RotationalBundle` / `Engine` with `Spring` children, and everything below it: tank track meshes reach the wheel bottoms and would scrape. Centre of mass lowered to wheel-centre height (arcade stability) |
 | `Spring` | a ray-cast wheel at the spring's position; radius = half the wheel mesh height; `setStrength` / `setDamping` per unit of the mass each wheel carries (s⁻², s⁻¹), pushing along the ground normal. A Willys (25, 5) then rests with its wheels at the model position, at 0.8 Hz and damping ratio 0.5, which is why this reading was chosen. Springs with strength 0 (tank "dummy" rollers, grip `c_PGFEngineDummyGrip`) carry nothing |
-| Under `Engine` | driven wheel; drive acceleration = torque · differential / 20 m/s² at top speed (placeholder), split over driven wheels. Gears: below top speed the push follows a constant power, up to first gear = (`setGearUp` / `setGearDown`)^(`setNumberOfGears` − 1) times (Sherman 0.95 / 0.45, 5 gears: 20×; Willys 32×); wheel grip caps it; from 90 % of top speed it fades to the top-gear push, so top speed stays where drive = drag. Power: tanks 3.33 × (top-gear push × top speed), measured: a Sherman climbs the Omaha draw to the bunker in 17.2 s in the original (maintainer's stopwatch) and took 57.4 s with 1 ×; cars 1 × (uncalibrated). Without gears a Sherman (0.8 m/s²) could not climb more than 3° under the world gravity of 14.73. `setMaxSpeed` 55000 not used |
+| Under `Engine` | driven wheel; drive acceleration = torque · differential / 20 m/s² at top speed (placeholder), split over driven wheels. **Top speed (cars and tanks) = 3.5 × `setDifferential` / 0.94 m/s**, see [Measured](#measured-on-the-original). Gears: below top speed the push follows a constant power, up to first gear = (`setGearUp` / `setGearDown`)^(`setNumberOfGears` − 1) times (Sherman 0.95 / 0.45, 5 gears: 20×; Willys 32×); wheel grip caps it; from 90 % of top speed it fades to the top-gear push. Power: tanks 1.64 × (top-gear push × top speed), from a measured climb: a Sherman climbs the Omaha draw to the bunker in 17.2 s in the original (maintainer's stopwatch) and took 57.4 s with 1 ×; calibrated as 3.33 × while the Sherman's top speed was 7.7 m/s, and 1.64 × keeps its climb on 12–20° slopes within 5 % (probe, 2026-12-20). Cars 1 × (uncalibrated). Without gears a Sherman (0.8 m/s²) could not climb more than 3° under the world gravity of 14.73. `setMaxSpeed` 55000 not used |
 | `RotationalBundle` with `setInputToYaw c_PIYaw` | steering: ± `setMaxRotation` yaw at `setMaxSpeed` °/s |
 | `Engine` `c_ETTank` with `setInputToYaw c_PIYaw` | tracked: turns the hull on the spot at yaw `setMaxSpeed` × 8 °/s (placeholder; 4 for tanks, 1 for Priest and Sexton); side grip ignores the commanded turn |
 | Grip | friction coefficient 1 for every wheel, sideways slip cancelled within the friction circle, applied at 80 % of the centre-of-mass height so cornering rarely rolls a vehicle; idle wheels brake and hold |
+
+### Measured on the original
+
+Method: the 2026-11-13 Berlin recording (three conquest rounds, the player on the Soviet side) read with `bfnet.py track`: the player's control object, its horizontal speed over 0.5 s of server ticks. Ids map to templates by `CreateObject`: 531 is template 2982 placed by the heavy-tank spawner at the Soviet T34's position (T34), 532 template 2949 (T34-85), 519 template 2827 at a light-tank spawner that places a T34-85 or a Panzer IV (same engine values, 4 × 4, 5 gears). Streets are short, so top speeds come from the best few seconds on flat ground (height constant to 0.1 m); 0.5 s averages lag about 0.25 s. Ours: full throttle from a standstill on flat ground, same averaging (scratch probe on `vehicle_def`, `add_vehicle`, `drive`).
+
+| Object | Original | Ours before | Ours now |
+|---|---|---|---|
+| Soldier running | 6.13 m/s: a flat plateau over thousands of samples (3 lives; 99th percentile 6.14–6.20) | 5 m/s | 6.13 |
+| T34 (3.5 × 3.5) top | 12.9 m/s (12.6–12.9 for 3 s, still rising 0.2 m/s a second) | 6.8 | 13.0 |
+| T34-85 / Panzer IV (4 × 4) top | ≥ 13.9 m/s: three runs peaked at 13.6–13.9, each still accelerating when braked | 7.7 | 14.9 |
+| T34, 0 → 5 / 0 → 10 m/s | 1.7 / 3.2 s (one clean start) | never reached 10 | 1.25 / 4.6 s |
+| T34-85, 0 → 5 / 0 → 10 m/s | 1.3 / 2.5 s (one clean start; others 1.2–2.0 / 4.9–6.1 s in traffic) | never reached 10 | 0.9 / 3.05 s |
+
+Where the top speed comes from (Mac client decompilation, facts only; `PhysicsEngine::getCurrentRatio`, `ResponsePhysics::addFriction`, `Engine::handleUpdate`, `EngineTemplate` constructor): a wheel with engine grip pulls its contact point towards (engine state) × `setDifferential` × 3.5 / G, where G is a gear table indexed by gear / `setNumberOfGears`: 3.5, 2.2, 1.5, 1.1, 0.94 at 20 / 40 / 60 / 80 / 100 % (linear between; no retail script changes it). Top gear is always 0.94, so top speed ∝ the differential only; `setTorque` (× a throttle curve 0.7 → 1.0 → 0.7) enters through the load feedback and sets the pull. The engine state follows throttle minus load (up to 1.2); gears shift up above `setGearUp` and down below `setGearDown` of it. The T34 settles at state ≈ 1 (12.9 against 13.0), so ours uses 1. Verified on two tanks; cars and half-tracks follow the same code but are unmeasured (Willys now 24 m/s, Hanomag 17.6; both reach 93–95 % of the formula because their wheels lose some grip at speed). Soldier speeds are the defaults of `BFSoldierTemplate::setForwardSpeed` / `setStrafeSpeed` / `setWalkSpeedFactor` (per pose); no script sets them and their values are static data the decompilation does not show, so only running is measured.
+
+Open: acceleration. Ours starts faster (the original's engine state builds up over about a second) and is slower from 5 to 10 m/s (constant power; the original pulls ~4–5 m/s² there, gear by gear). Raising the power to match would break the measured Omaha climb, so the original's per-gear pull needs reading first. Crouch, prone, strafe and walk speeds are not identifiable in the recording (a second speed cluster near 4.0 m/s is unexplained; the client's action values are not decoded); bots drove the vehicles too little for their own speeds.
 
 All 122 / 142 / 172 `PlayerControlObject`s of bf1942 / XPack1 / XPack2 build and simulate without error, except passenger seats and `Destroyable_Bridge`, which have no geometry of their own. On flat ground every `setVehicleCategory VCLand` vehicle with wheels (7 cars, 13 tracked; Sherman and others declare their category elsewhere and were checked separately) settles upright and drives; the M3A1 half-track and the Sexton still touch the ground with their hull and accelerate at about two thirds of the others.
 
@@ -127,7 +143,7 @@ Not moved: `Engine` rotation (a car's wheels hang under it), `AnimatedBundle` (t
 
 ## Soldiers on foot (implemented, unverified)
 
-`--play 1|2` plays a team (soldier and kit from the level, see [weapons.md](weapons.md#teams-kits-and-soldiers)). `BFSoldier` templates (e.g. `USSoldier`: `mass 100`, `speedmod 0.5`, `setAnimationState 0 Lb_Stand`) carry no walking speeds. The engine uses a 1.8 × 0.3 m capsule (Jolt `CharacterVirtual`): runs at 5 m/s, walks at 2.5 m/s, jumps at 4.5 m/s, climbs 0.4 m steps and 50° slopes, and swims with the feet 1.4 m under the surface; all guessed. The lower-body state follows the movement (`Lb_Stand`, `Lb_RunForward/Backward`, `Lb_StrafeLeft/Right`).
+`--play 1|2` plays a team (soldier and kit from the level, see [weapons.md](weapons.md#teams-kits-and-soldiers)). `BFSoldier` templates (e.g. `USSoldier`: `mass 100`, `speedmod 0.5`, `setAnimationState 0 Lb_Stand`) carry no walking speeds. The engine uses a 1.8 × 0.3 m capsule (Jolt `CharacterVirtual`): runs at 6.13 m/s (players and bots; measured, [above](#measured-on-the-original)), walks at 2.5 m/s, jumps at 4.5 m/s, climbs 0.4 m steps and 50° slopes, and swims with the feet 1.4 m under the surface; all but the run guessed. The lower-body state follows the movement (`Lb_Stand`, `Lb_RunForward/Backward`, `Lb_StrafeLeft/Right`).
 
 Postures (left ctrl held crouches, Z toggles prone):
 - The capsule shrinks to 1.2 m crouching and 0.7 m prone. It stays upright when prone, not lying along the body.
@@ -190,7 +206,7 @@ Settling sweep, all 78 levels, 1,546 parked vehicles, 5 s: none tipped; 103 only
 
 ## Open questions
 
-- Units of `setTorque`, `setDifferential`, `drag`, the 55000 engine speed; gear changes (`setGearUp/Down`).
+- How `setTorque` sets the pull (load feedback, throttle curve) and the gear shifts in time; the advanced drag; the 55000 engine speed.
 - `c_PGFRollGrip` vs `c_PGFEngineGrip`, combined with `materialFriction`.
 - Wings: `setPitchOffset`, `setWingToRegulatorRatio`, `rememberExcessInput`, `setNoPropellerEffectAtSpeed`, `inertiaModifier`; jets and rockets; landing gear retraction.
 - Boats: big ships turn very slowly (0.2–1.4 °/s; the original is unmeasured; inertia from the full hull?); submarine diving (`FloatingBundle` with `setInputToPitch`); the unused float settings.

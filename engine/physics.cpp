@@ -766,15 +766,22 @@ void Physics::Impl::forces(Vehicle& v) {
     float mw = d.mass / static_cast<float>(std::max(carrying, 1));
     float yaw_rate = ang.Dot(up);
     int contacts = 0;
-    // shortcut: drive and drag scales are placeholders (Willys: 3.7 m/s^2, ~70 km/h); calibrate against the original.
-    float a_drive = d.torque * d.differential / 20.0f;
+    // shortcut: the top-gear push is a placeholder (Willys: 3.7 m/s^2); calibrate against the original.
+    float a_drive = d.torque * d.differential / 20.0f, k_drag = d.drag / 150.0f;
+    // Land top speed (vehicles.md): the original's driven wheels chase differential x 3.5 / gear table, 0.94 in top
+    // gear (Mac client PhysicsEngine::getCurrentRatio, EngineTemplate defaults); Berlin recording: T34 12.9 m/s (13.0
+    // here), T34-85 13.9 still accelerating (14.9). Hull drag is scaled so the top-gear push balances it there; the
+    // template drag only sets boats' and amphibians' top speed.
+    bool land = !d.plane && !d.ship;
     // Gears: constant power below top speed, so the push grows as speed drops, up to first gear (low_gear x); grip
-    // caps it below. Tanks get 3.33 x the power of the top-speed push: a Sherman climbed the Omaha draw to the bunker in
-    // 17.2 s in the original and 57.4 s with 1 x (maintainer's stopwatch). Top speed stays where drive = drag: from
-    // 90 % of it the push fades to the top-gear value (a rev limit). shortcut: cars uncalibrated (1 x).
-    if (d.drag > 0 && a_drive > 0) {
-        float top = std::sqrt(150.0f * a_drive / d.drag), v_f = std::fabs(lin.Dot(T.GetAxisZ()));
-        float power = (d.tracked ? 3.33f : 1.0f) * a_drive * top;
+    // caps it below. Tanks get 1.64 x the power of the top-speed push: a Sherman climbed the Omaha draw to the bunker in
+    // 17.2 s in the original and 57.4 s with 1 x (maintainer's stopwatch), calibrated as 3.33 x when the Sherman's top
+    // speed was 7.7 m/s; 1.64 x keeps its climb on 12-20 degree slopes within 5 % of that.
+    // From 90 % of top speed the push fades to the top-gear value (a rev limit). shortcut: cars uncalibrated (1 x).
+    if (a_drive > 0 && (land || d.drag > 0)) {
+        float top = land ? 3.5f * d.differential / 0.94f : std::sqrt(a_drive / k_drag), v_f = std::fabs(lin.Dot(T.GetAxisZ()));
+        if (land) k_drag = a_drive / (top * top);
+        float power = (d.tracked ? 1.64f : 1.0f) * a_drive * top;
         float geared = std::min(d.low_gear * a_drive, power / std::max(v_f, 0.01f));
         float fade = std::clamp((v_f - 0.9f * top) / (0.1f * top), 0.0f, 1.0f);
         a_drive = std::max(a_drive, geared + (a_drive - geared) * fade);
@@ -843,7 +850,7 @@ void Physics::Impl::forces(Vehicle& v) {
     float th = d.ship && !d.plane ? (v.throttle < 0 ? 0.5f * v.throttle : v.throttle) : std::max(0.0f, v.throttle);
     if (d.plane || (d.ship && wet)) bi.AddForce(v.id, T.GetAxisZ() * (th * d.thrust * d.mass));
     float sp = lin.Length();
-    bi.AddForce(v.id, -lin * (d.drag * d.mass * sp / 150.0f));
+    bi.AddForce(v.id, -lin * (k_drag * d.mass * sp));
 }
 
 // Wings (unverified, docs/formats/vehicles.md): per wing, as acceleration x mass along the wing normal:

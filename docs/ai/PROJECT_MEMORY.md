@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Speeds calibrated on the Berlin recording (phase D)
+
+- Measured with `bfnet.py track`: running soldier 6.13 m/s (ours 5, bots 4), T34 12.9 m/s (ours 6.8), T34-85 ≥ 13.9 (ours 7.7). From the Mac client: land top speed = differential × 3.5 / 0.94 (top-gear ratio); hull drag now balances the top-gear push there; tank power 3.33 → 1.64 × keeps the Omaha climb (17.22 s). Now soldier 6.13, T34 13.0, T34-85 14.9; every land vehicle still drives (Willys 24, Hanomag 17.6, unmeasured).
+- Sweep: clean; kills 653 → 986, captures 89 → 105, stuck sidesteps 3,398 → 3,929 (faster bots cover ~50 % more ground). Open: acceleration (ours pulls harder off the line, 1.5–2 × slower from 5 to 10 m/s), car and half-track speeds, crouch / prone speeds.
+
 ## 2026-12-20 — Menus: every MemeFile class decoded (C4)
 
 - Field layouts of all 96 classes in the menu files taken from the Mac client's `onStream` (base class first) and checked: every one of the 63,730 objects of the 94 files reads to its exact record size (the old 63,761 counted 31 float runs as records). `meme.py tree` / `stats`; layouts per class in meme.md.

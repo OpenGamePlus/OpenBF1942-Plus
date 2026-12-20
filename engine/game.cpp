@@ -19,6 +19,10 @@ namespace {
 bool hide_1p(const std::string& t) { return t == "parachute" || t.rfind("1p", 0) == 0 || t.find("1pbody") != std::string::npos; }
 bool hide_3p(const std::string& t) { return t == "parachute" || !(t.rfind("1p", 0) == 0 || t.find("1pbody") != std::string::npos); }
 
+// Running soldier, m/s: the 2026-11-13 Berlin recording's plateau (vehicles.md); the original's default
+// BFSoldierTemplate speeds are static data, not in any script.
+constexpr float kRunSpeed = 6.13f;
+
 }  // namespace
 
 Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& info_, std::vector<DrawItem>& scene_,
@@ -956,13 +960,13 @@ void Game::take_seat(int s) {
     std::printf("seat %d of %zu\n", seat + 1, v.seats.size());
 }
 
-// On foot: run (5 m/s) or walk with shift (2.5 m/s) relative to the camera; shortcut: speeds guessed.
+// On foot: run (kRunSpeed, measured) or walk with shift (2.5 m/s, guessed) relative to the camera.
 void Game::walk(float forward, float right, bool jump, bool slow) {
     move_f = forward, move_r = right;
     if (player < 0) return;
     // shortcut: crouching at half speed, crawling at a quarter (no soldier speeds in the templates)
     float l = std::sqrt(forward * forward + right * right),
-          sp = (slow ? 2.5f : 5.0f) * (posture == 2 ? 0.25f : posture == 1 ? 0.5f : 1.0f) / std::max(l, 1.0f);
+          sp = (slow ? 2.5f : kRunSpeed) * (posture == 2 ? 0.25f : posture == 1 ? 0.5f : 1.0f) / std::max(l, 1.0f);
     jump = jump && posture == 0;
     float fx = std::sin(cam.yaw), fz = std::cos(cam.yaw);
     phys.walk(player, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump);
@@ -1617,7 +1621,7 @@ void Game::apply_hits() {
 
 // AI (shortcut: no path finding, no squads, no vehicles; numbers guessed). Every 0.3 s a bot picks the nearest
 // opponent (bot or player) it can see within 120 m; with one it turns, waits 0.7 s and fires its kit weapon at
-// half the weapon's rate with ~2 deg of aim error plus the weapon's deviation. Otherwise it runs at 4 m/s straight
+// half the weapon's rate with ~2 deg of aim error plus the weapon's deviation. Otherwise it runs (kRunSpeed) straight
 // for the nearest flag its team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
 // player after 3) on a spawn point their team owns. Then the flags and tickets move on. t: game time.
 // Bots as crew. shortcut: all numbers guessed; large ships only manned, never sailed; seats by order, not EntryPoint.
@@ -2274,7 +2278,7 @@ void Game::think(float t, float step) {
             ++detours, b.detour_until = t + 1.5f, b.detour_side = std::uniform_int_distribution<int>(0, 1)(rng) ? 1.0f : -1.0f;
         if (t < b.detour_until) std::tie(gx, gz) = std::make_pair(gz * b.detour_side, -gx * b.detour_side);
         b.yaw = std::atan2(gx, gz) * 57.29578f;
-        phys.walk(b.ch, gx * 4, gz * 4, t < b.detour_until);  // jumping while stuck helps over low walls
+        phys.walk(b.ch, gx * kRunSpeed, gz * kRunSpeed, t < b.detour_until);  // jumping while stuck helps over low walls
     }
     for (Veh& v : vehicles)
         for (Seat& st : v.seats) {

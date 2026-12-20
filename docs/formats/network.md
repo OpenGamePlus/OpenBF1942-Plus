@@ -223,7 +223,7 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 61 | RemoteCommand | 9 bytes, 64 bytes | |
 | 62 | ChangeKit | u8 | |
 
-Ids 3 (Debug, s32) and 18 (Vote) are registered too. Networkable ids of the level's objects and vehicles start above 512; the template numbers are indexes into the server's template list (1741 the Soviet soldier, 2949 the T34-85 on Berlin).
+Ids 3 (Debug, s32) and 18 (Vote) are registered too. Networkable ids of the level's objects and vehicles start above 512; the template numbers are indexes into the server's template list (1741 the Soviet soldier, 2949 the T34-85 on Berlin; by spawner position 2982 the T34 and 2544 the Hanomag, while 2827 sits at a light-tank spawner and, differing from 2949, is probably its Axis Panzer IV, unverified). The player's own vehicle is not among the ghost entries while driven (its position comes in the control object), and the engine's gear field of the other tanks stayed at 1 on this recording (bots hardly drove them).
 
 A second client with the same CD key gets 20 packets of handshake and no more until the server restarts (confirmed).
 

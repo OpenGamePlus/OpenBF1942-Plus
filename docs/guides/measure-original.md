@@ -1,6 +1,6 @@
 # Measuring the original game (roadmap D)
 
-Our vehicle handling and several game rules are read from field names or guessed ([debt.md](../roadmap/debt.md)). One timed climb has already fixed tank power: a Sherman up the Omaha Beach draw to the bunker takes 17.2 s in the original, and took 57.4 s here ([vehicles.md](../formats/vehicles.md#engine-model-implemented-unverified)). This page lists the measurements that fix the most per minute of your time. All of them run in **one El Alamein session of about 40 minutes**, alone on your own server.
+Our vehicle handling and several game rules are read from field names or guessed ([debt.md](../roadmap/debt.md)). One timed climb has already fixed tank power: a Sherman up the Omaha Beach draw to the bunker takes 17.2 s in the original, and took 57.4 s here ([vehicles.md](../formats/vehicles.md#engine-model-implemented-partly-verified)). This page lists the measurements that fix the most per minute of your time. All of them run in **one El Alamein session of about 40 minutes**, alone on your own server.
 
 ## How we measure
 
@@ -50,7 +50,7 @@ Record: the ammo display at spawn, time to empty (×2), reload time (×3), the t
 
 ### 2. Soldier running speed (2 min)
 
-Ours: 5 m/s, guessed. On flat ground at the base, run straight ahead for 15 s, ×3, with a short stop between runs. No crouching, no jumping.
+Ours: 6.13 m/s, measured on the Berlin recording ([vehicles.md](../formats/vehicles.md#measured-on-the-original)); this run checks it on open ground. On flat ground at the base, run straight ahead for 15 s, ×3, with a short stop between runs. No crouching, no jumping.
 
 Record: start of each run. Without the relay, run between two things whose distance you can pace out, or skip this one.
 
@@ -134,10 +134,10 @@ Fill it in and paste it to the agent together with the paths of the recording, t
 | 1 | Thompson: reload time | | | | 4.8 s |
 | 1 | Thompson: full magazines fired in total | | | | |
 | 1 | Thompson: half magazine on R: kept or lost? | | | | lost |
-| 2 | Soldier run, 15 s ×3 | | | | 5 m/s |
+| 2 | Soldier run, 15 s ×3 | | | | 6.13 m/s |
 | 3 | Sherman on-the-spot turn, left ×3 / right ×3 | | | | |
-| 4 | Sherman top speed, 40 s ×2 | | | | 7.7 m/s |
-| 5 | Willys from standstill, 30 s ×2; time it stops gaining | | | | |
+| 4 | Sherman top speed, 40 s ×2 | | | | 14.9 m/s |
+| 5 | Willys from standstill, 30 s ×2; time it stops gaining | | | | 24 m/s after ~15 s |
 | 6 | Spitfire hands-off take-off ×2: lift-off time | | | | |
 | 6 | Spitfire level top speed, 30 s | | | | |
 | 6 | Spitfire base flag to base flag (1,327 m) | | | | |
