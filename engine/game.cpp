@@ -2305,7 +2305,8 @@ void Game::step(float t, float dt, const GameInput& in) {
             hand_dev.update(hand, posture, in.forward != 0, in.right != 0, !phys.character_on_ground(player), dt * 30);
         if (in.select >= 0 && cur < 0) select(static_cast<size_t>(in.select));
         if (in.prone) lying = !lying;
-        if (in.view && fp_parts) first_person = !first_person;
+        if (in.view && cur >= 0) gunner_view = !gunner_view;
+        else if (in.view && fp_parts) first_person = !first_person;
         // Space while falling opens the parachute (shortcut: the original's key and opening rules unread).
         if (in.jump && cur < 0 && !player_dead && !phys.character_on_ground(player) && chute_k > 0) phys.open_parachute(player, chute_k);
         if (float d = fall_damage(player, hitpoints(soldier_tmpl)); d > 0 && !player_dead) {
@@ -2537,6 +2538,23 @@ void Game::pose() {
         float back = v.plane ? 16.0f : std::max(9.0f, v.len * 1.2f);
         cam.x = t.m[12] - hx * back, cam.y = t.m[13] + (v.plane ? 4.5f : std::max(3.5f, back * 0.35f)), cam.z = t.m[14] - hz * back;
         cam.yaw = std::atan2(hx, hz), cam.pitch = -0.25f;
+        // A seat with an aimed weapon (turret, gunner MG): the camera looks along it, so the crosshair is where it
+        // fires; V puts it on the weapon itself. Aircraft keep the hull view (their guns are fixed forward).
+        // shortcut: the original's per-vehicle camera positions (setCameraOffset etc.) are not read.
+        const Seat* st = seat >= 0 && static_cast<size_t>(seat) < v.seats.size() ? &v.seats[static_cast<size_t>(seat)] : nullptr;
+        if (st && st->has_muzzle && !v.plane) {
+            const Mat4& m = st->muzzle;
+            float d[3] = {m.m[8], m.m[9], m.m[10]}, dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (dl > 1e-3f) {
+                for (float& c : d) c /= dl;
+                float flat = std::sqrt(d[0] * d[0] + d[2] * d[2]);
+                cam.yaw = std::atan2(d[0], d[2]), cam.pitch = std::atan2(d[1], flat);
+                float b = gunner_view ? 0.3f : back, up = gunner_view ? 0.4f : std::max(2.5f, back * 0.25f);
+                float fx = flat > 1e-3f ? d[0] / flat : 0, fz = flat > 1e-3f ? d[2] / flat : 1;  // behind at a fixed height
+                cam.x = m.m[12] - fx * b, cam.y = m.m[13] + up, cam.z = m.m[14] - fz * b;
+                cam.pitch -= std::atan2(up, 60.0f);  // from above the barrel: its line crosses the screen centre 60 m out
+            }
+        }
     }
     soldiers.clear();
     if (player >= 0) {

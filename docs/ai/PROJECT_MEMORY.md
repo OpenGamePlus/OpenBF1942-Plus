@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Vehicle camera follows the gun
+
+- Maintainer could not aim from a tank: the chase camera was locked behind the hull while the mouse turned the turret. It now follows the seat's weapon (yaw and elevation; the crosshair crosses the barrel line 60 m out); V gives a view from the weapon. `Camera` templates still unread.
+
 ## 2026-12-19 — Gears: tanks climb
 
 - Maintainer's Sherman could not climb an Omaha beach rise: the fixed top-gear push (0.8 m/s²) held only 3° slopes. Drive now grows as top speed / speed up to a first-gear ratio from `setGearUp` / `setGearDown` / `setNumberOfGears`, grip-capped; top speeds unchanged. Test: a Sherman climbs 20° (rolled back before). Sweep 78/78.

@@ -37,6 +37,8 @@ Reading of the tree (unverified): driven wheels hang under the `Engine`; front w
 | `LandingGear` | 39 | aircraft gear |
 | `FloatingBundle` | 20 | boats |
 | `SeatObject`, `EntryPoint`, `Camera` | 62 / 69 / 90 | crew positions, entry radius, camera limits |
+
+Our vehicle camera (the `Camera` templates are not read yet): a chase view behind the hull; in a seat with an aimed weapon (turret, gunner MG) it sits behind and above that weapon, along its horizontal direction, and pitches with its elevation, tilted so the barrel's line crosses the screen centre 60 m out. V puts it on the weapon (gunner view). Aircraft keep the hull view.
 | `LodObject` | 176 | detail levels as children, chosen by a `lodSelector`; the viewer draws the first child |
 
 All physical parts carry `hasMobilePhysics`, `hasCollisionPhysics`, `hasResponsePhysics` flags. Collision shapes come from the meshes' collision blocks ([sm.md](sm.md#collision-block)); surface behaviour from `MaterialManager` ids ([terrain.md](terrain.md#material-map-materialmapraw)).
