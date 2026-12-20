@@ -846,6 +846,25 @@ int main() {
         assert(outside_world(250, 150, 400, area, mat, 2) && !outside_world(250, 250, 400, area, mat, 2) && !outside_world(50, 50, 400, whole, {}, 0));
     }
 
+    // Zoom: zoomFov, and a scope only with useScope 1 (K98Sniper values)
+    {
+        Vfs vfs;
+        std::string w = "ObjectTemplate.create Projectile B\nObjectTemplate.create HandFireArms Sniper\nObjectTemplate.projectileTemplate B\nObjectTemplate.velocity 800\nObjectTemplate.zoomFov 0.1\nObjectTemplate.unZoomBetweenFireTime 3.0\n"
+                        "ObjectTemplate.useScope 1\nObjectTemplate.setScopeIcon \"Sniper.tga\"\n"
+                        "ObjectTemplate.create HandFireArms Rifle\nObjectTemplate.projectileTemplate B\nObjectTemplate.velocity 800\nObjectTemplate.zoomFov 0.4\nObjectTemplate.setScopeIcon \"sniper.tga\"\n";
+        vfs.add("z.con", std::vector<uint8_t>(w.begin(), w.end()));
+        Con con(vfs);
+        con.run("z.con");
+        WeaponDef s = weapon_def(con, "Sniper"), r = weapon_def(con, "Rifle");
+        assert(s.zoom_fov == 0.1f && s.unzoom == 3.0f && s.scope == "menu/texture/sniper" && r.zoom_fov == 0.4f && r.scope.empty());
+        HudInfo h;
+        h.on = true, h.scope = s.scope;
+        Font f;
+        f.height = 8, f.tex_w = f.tex_h = 64;
+        std::vector<HudQuad> q = hud_layout(f, h, 1280, 720);
+        assert(!q.empty() && q[0].tex == s.scope && q[0].x == 0 && q[0].w == 1280 && q[0].h == 720);  // first: under the rest
+    }
+
     // Deviation (HandFireArms::updateDeviation), BAR values: shots build to setFireDev's max and decay per tick;
     // moving grows to setSpeedDev's max x the pose's setDevMod; the air adds setMiscDev at once; setMinDev always.
     {

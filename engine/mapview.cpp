@@ -284,7 +284,8 @@ int run(int argc, char** argv) {
             in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
             in.look_x = axis("c_pimouselookx"), in.look_y = axis("c_pimouselooky");  // mouse right / down = +
             if (!play.empty()) {  // view on foot: 0.004 rad per count at the default sensitivity (shortcut: ours, the original's degrees per count unread)
-                const float turn = 0.004f / 1.35f * controls.scale(map), moved[2] = {mouse_x * turn, mouse_y * turn};
+                // zoomed, slower by the field of view (shortcut: the original's zoomed sensitivity unread)
+                const float turn = 0.004f / 1.35f * controls.scale(map) * cam.fov, moved[2] = {mouse_x * turn, mouse_y * turn};
                 Controls::Down none = [](const std::string&) { return false; };
                 cam.yaw += controls.axis(map, "c_pimouselookx", none, moved);
                 cam.pitch = std::clamp(cam.pitch - controls.axis(map, "c_pimouselooky", none, moved), -1.5f, 1.5f);

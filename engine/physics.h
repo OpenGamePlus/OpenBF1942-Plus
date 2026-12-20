@@ -74,6 +74,9 @@ struct WeaponDef {
     std::string muzzle;                 // its EffectBundle child (e_MuzzGun): shown at the muzzle on each shot
     int tracer_every = 0;               // setTracerTemplate <projectile> CRD_NONE/<n>/..: every n-th round glows (0 none)
     float muzzle_pos[3] = {};           // that child's setPosition on the weapon
+    float zoom_fov = 0;                 // zoomFov: the view's field of view zoomed (radians, as the unzoomed 1.0); 0: no zoom
+    std::string scope;                  // setScopeIcon with useScope 1: the overlay seen through it (menu/texture/..., no extension)
+    float unzoom = 0;                   // unZoomBetweenFireTime: zoom dropped this long after a shot (bolt action)
     // Deviation (hand weapons; spec weapons.md): setFireDev max / per shot / decay, setMinDev, setDevMod by pose
     // (stand, crouch, lie), setSpeedDev and setTurnDev max / two inputs / decay, setMiscDev max / in the air / decay
     float fire_dev[3] = {}, min_dev = 0, dev_mod[3] = {1, 1, 1}, speed_dev[4] = {}, turn_dev[4] = {}, misc_dev[3] = {};

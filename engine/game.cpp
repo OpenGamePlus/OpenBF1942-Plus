@@ -834,6 +834,7 @@ void Game::select(size_t i) {
     loadout[slot].second = hand_ammo;
     hand_ammo.reload_until = -1;  // switching away cancels a reload (shortcut: no switch time)
     slot = i, hand = loadout[i].first, hand_ammo = loadout[i].second, hand_next = now + 0.3f;
+    zoomed = false;
 }
 
 void Game::refill_loadout() {
@@ -1147,6 +1148,7 @@ void Game::fire(float t) {
         for (int i = 0; i < 3; ++i) pos[i] = p[i] + (i == 1 ? eye_height() : 0.0f) + d[i] * 0.6f, vel[i] = d[i] * hand.velocity;
         deviate(vel, hand_dev.total, rng);
         hand_dev.shot(hand);
+        if (hand.unzoom > 0) unzoomed_until_ = t + hand.unzoom;
         int id = fire(hand, pos, vel, -1, player, team);
         last_shot = t;
         if (!first_person) effect(hand.muzzle, pos, d, false);  // shortcut: none in first person (the 1p gun is drawn apart)
@@ -2467,6 +2469,12 @@ void Game::step(float t, float dt, const GameInput& in) {
     fire_held = in.fire;
     if (pull && !player_dead) fire(t);
     if (in.alt_fire && !player_dead) fire_alt(t);
+    // On foot the alternate trigger (right mouse) toggles the weapon's zoom (zoomFov); a vehicle, death, a reload
+    // or another weapon drops it. shortcut: toggled, not held (the original's behaviour unread).
+    if (cur < 0 && in.alt_fire && !alt_held_ && hand.zoom_fov > 0) zoomed = !zoomed;
+    alt_held_ = in.alt_fire;
+    if (cur >= 0 || player_dead || hand_ammo.reloading(t)) zoomed = false;
+    cam.fov = zoom_view() ? hand.zoom_fov : 1.0f;
     if (cur >= 0 && !vehicles[static_cast<size_t>(cur)].wrecked) {
         Veh& v = vehicles[static_cast<size_t>(cur)];
         float th = in.throttle;
@@ -2773,7 +2781,8 @@ void Game::pose() {
         Mat4 eye = translate(p[0], p[1] + eye_height(), p[2]) * rotation_ypr(cam.yaw * 57.29578f, -cam.pitch * 57.29578f, 0);
         // shortcut: center1pHands' x (-0.12) is left out and the arms' field of view is 0.75 rad, both fitted by eye to
         // an original-client screenshot (El Alamein, Thompson); set1pFov (0.47) drew them nearly twice as large.
-        Mat4 rig = fp ? eye * translate(0, hands[1], hands[2]) : translate(0, -10000, 0);
+        // through a scope the arms and weapon are not drawn (shortcut: soldierZoomPosition, the zoomed weapon's offset, is not applied)
+        Mat4 rig = fp && !(zoom_view() && !hand.scope.empty()) ? eye * translate(0, hands[1], hands[2]) : translate(0, -10000, 0);
         std::vector<DrawItem> fparts = build_object(con, vfs, soldier_tmpl, rig, skipped, nullptr, hide_3p);
         for (size_t i = 0; i < fparts.size() && i < fp_parts; ++i) scene[fp_first + i].world = fparts[i].world;
         if (fp) {
@@ -2851,7 +2860,7 @@ HudInfo Game::hud_info() const {
     h.winner = game.winner;
     // teammates in sight within 100 m (range guessed), named above the head (2 m)
     if (!player_dead || cur >= 0) {
-        Mat4 vp = perspective(1.0f, 1.0f, 0.5f, 4000.0f) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+        Mat4 vp = perspective(cam.fov, 1.0f, 0.5f, 4000.0f) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
         const float eye[3] = {cam.x, cam.y, cam.z};
         for (const Bot& b : bots) {
             if (b.dead || b.team != team || b.ch < 0) continue;
@@ -2872,7 +2881,8 @@ HudInfo Game::hud_info() const {
         h.tickets[t] = game.tickets_count() || game.mode == 5 ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
         h.flags[t] = game.owned(t + 1);
     h.weapon = hand.name;
-    if (cur < 0) h.spread = hand_dev.total / 100 / std::tan(0.5f);  // cm per m over the view's half height (fov 1 rad)
+    if (cur < 0) h.spread = hand_dev.total / 100 / std::tan(cam.fov / 2);  // cm per m over the view's half height
+    if (zoom_view()) h.scope = hand.scope;
     if (!hand_ammo.unlimited) h.rounds = hand_ammo.rounds, h.spare = hand_ammo.spare, h.reloading = hand_ammo.reloading(now);
     // HUD textures: the kit's health bar (by its name: GB_Assault -> assault), the weapon's magazine
     if (auto k = kits.find({team, opt.kit}); k != kits.end()) {

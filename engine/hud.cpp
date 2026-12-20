@@ -109,6 +109,9 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     auto solid = [&](float x, float y, float bw, float bh, const float c[4]) { q.push_back({x, y, bw, bh, -1, 0, 0, 0, {c[0], c[1], c[2], c[3]}}); };
     auto text = [&](const std::string& t, float x, float y, const float c[4]) { hud_text(f, t, x, y, s, c, q); };
     const float lh = static_cast<float>(f.height + 2) * s;
+    // a scope's overlay first, under the rest of the HUD: the 256 x 256 texture holds an oval window that the 4:3
+    // screen stretches round; stretched over the whole screen here as the HUD is
+    if (!in.scope.empty()) q.push_back({0, 0, W, H, 0, 0, 1, 1, {1, 1, 1, 1}, in.scope});
 
     // crosshair, as measured on maintainer captures (1920 x 1080): opaque yellow (254, 254, 0) ticks 2 px thick, 10
     // units long, 4 from the centre, in the 800 x 600 layout stretched per axis (24 x 18 px), and a 3 x 2 px centre dot.

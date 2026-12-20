@@ -803,7 +803,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glViewport(0, 0, W, H);
         glClearColor(fogc[0], fogc[1], fogc[2], 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        Mat4 vp = perspective(1.0f, static_cast<float>(W) / static_cast<float>(H), 0.5f, std::max(ws * 2, 4000.0f)) *
+        Mat4 vp = perspective(cam.fov, static_cast<float>(W) / static_cast<float>(H), 0.5f, std::max(ws * 2, 4000.0f)) *
                   view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         glUniform3f(u_cam, cam.x, cam.y, cam.z);

@@ -105,6 +105,7 @@ struct Deviation {
 
 struct Camera {
     float x = -1, y = 0, z = 0, yaw = 0.6f, pitch = -0.5f;  // x < 0: not set (default corner)
+    float fov = 1.0f;  // vertical field of view (radians); the hand weapon's zoomFov when zoomed
 };
 
 class Game {
@@ -443,6 +444,9 @@ private:
     void select(size_t i);
     void refill_loadout();
     bool fire_held = false;  // trigger held last step (fireOnce weapons)
+    bool zoomed = false, alt_held_ = false;  // on foot: zoom toggled by the alternate trigger
+    float unzoomed_until_ = 0;              // a bolt-action shot drops the zoom until then (unZoomBetweenFireTime)
+    bool zoom_view() const { return zoomed && cur < 0 && !player_dead && hand.zoom_fov > 0 && now >= unzoomed_until_; }
     float last_shot = -10;   // the player's, game time
     bool was_reloading = false;
     // Upper-body and weapon states for a soldier holding `w`: firing (shot within the last moment), reloading.

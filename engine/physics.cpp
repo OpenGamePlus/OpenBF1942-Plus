@@ -321,10 +321,21 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     if (!t) return wd;
     std::string proj;
     bool muzzle_next = false;  // the last addTemplate was the muzzle effect: its setPosition follows
+    bool use_scope = false;
     for (auto& [k, a] : t->props) {
         if (a.empty()) continue;
         if (k == "projectiletemplate") proj = a[0];
         else if (k == "velocity") wd.velocity = num(a);
+        else if (k == "zoomfov") wd.zoom_fov = std::clamp(num(a), 0.0f, 1.0f);
+        else if (k == "unzoombetweenfiretime") wd.unzoom = std::max(0.0f, num(a));
+        else if (k == "usescope") use_scope = num(a) != 0;
+        else if (k == "setscopeicon") {
+            std::string f = a[0];
+            f.erase(std::remove(f.begin(), f.end(), '"'), f.end());
+            for (char& c : f) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (size_t dot = f.rfind('.'); dot != std::string::npos) f.erase(dot);
+            wd.scope = "menu/texture/" + f;
+        }
         else if (k == "roundoffire" && num(a) > 0) wd.interval = 1.0f / std::min(num(a), 50.0f);  // rounds per second
         else if (k == "magsize") wd.mag_size = std::max(0, std::atoi(a[0].c_str()));
         else if (k == "numofmag") wd.mags = std::max(0, std::atoi(a[0].c_str()));
@@ -369,6 +380,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     }
     // Grenades, mines and packs (no collision effect) bounce and rest until their fuse; bombs (dieAfterColl 0 too) burst on contact.
     wd.bounce = !die_after && !collision_effect;
+    if (!use_scope) wd.scope.clear();
     return wd;
 }
 

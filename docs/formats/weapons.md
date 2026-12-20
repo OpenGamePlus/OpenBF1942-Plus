@@ -27,6 +27,8 @@ Medic pack (`MedPack`, a `HandFireArms` with `magType 1`, "healing type"; `magSi
 
 Tracers: only 27 `FireArms` set `setTracerTemplate Tracer_Projectile CRD_NONE/2/0/0` (aircraft guns, MG42 / Browning nests and coaxials, Oerlikon); hand weapons have none. Every second round of those is drawn as `Tracer_Projectile`'s `TLight_m1` (a 1 m rod, additive `tracklight_s`) trailing it, scaled by its `tracerScaler 50` (applied to the whole rod: unverified). Before, every round was drawn as a red line.
 
+Zoom (`HandFireArms`): `zoomFov` is the view's vertical field of view zoomed (radians against the unzoomed 1.0: rifles and machine guns 0.4–0.6, Colt 0.7, binoculars 0.2, sniper rifles 0.1); `useScope 1` with `setScopeIcon "sniper.tga"` (`menu/texture/`, a 256 × 256 black frame round an oval window) looks through a scope; `unZoomBetweenFireTime 3.0` (sniper rifles) drops the zoom for that long after a shot. The engine toggles the zoom with the alternate trigger on foot (right mouse in the default profile's `c_PIAltFire`; toggle or hold is unverified), drops it in a vehicle, when dead, reloading or switching weapon, turns the mouse slower by the field of view, and through a scope draws the overlay over the screen and hides the first-person weapon. Not read: `soldierZoomFov` / `soldierZoomPosition` (the first-person weapon's view and offset zoomed: it stays where it is), `setSniperSight`, `setSightIcon`.
+
 `Projectile`: `material` (hit), `material2` (explosion; the damage file calls it splash damage), `timeToLive CRD_NONE/<s>/…`, `damageType`.
 
 The engine fires a vehicle's first `FireArms` with a projectile from that part's posed transform (turret and gun pitch included), along its local +z. Projectiles fly with full gravity and no drag (unverified).

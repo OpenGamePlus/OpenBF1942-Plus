@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Weapon zoom
+
+- Right mouse on foot toggles the weapon's `zoomFov` (camera field of view now variable); scopes (`useScope`, `setScopeIcon`) draw their overlay and hide the 1p weapon; bolt-action `unZoomBetweenFireTime`. The zoomed 1p weapon offset (`soldierZoomPosition`) is not applied.
+
 ## 2026-12-20 — Soldier figure, out-of-bounds hatching, starting in a vehicle
 
 - The soldier's figure (`setSoldier*Icon` by posture) right of the health bar; the minimap hatches ground outside the world (combat area or material 7) red in screen space.
