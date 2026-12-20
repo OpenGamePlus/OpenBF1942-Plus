@@ -43,7 +43,7 @@
 - **Recherche réseau** : deux sessions entre un client et un serveur originaux enregistrées ; transport, requête serveur, serveur maître, 51 événements de jeu et 97 % des mises à jour d'objets décodés ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Prototype précoce.** Seules des parties ont été essayées par une personne et beaucoup de valeurs restent des suppositions : le maniement des véhicules, surtout, n'est pas calibré sur l'original. Il n'y a encore ni menus, ni multijoueur, les bots se bloquent encore (certains véhicules tombent des ponts), et les rues de Berlin restent plus sombres que dans l'original.
+> **Prototype précoce.** Seules des parties ont été essayées par une personne et beaucoup de valeurs restent des suppositions. Le menu principal d'origine fonctionne jusqu'à une escarmouche contre des bots ; la vitesse maximale et les rapports des chars ainsi que la course du soldat sont calibrés sur un enregistrement de l'original, les voitures pas encore. Il n'y a pas encore de multijoueur, les bots se bloquent encore par endroits, et les rues de Berlin restent plus sombres que dans l'original.
 
 > [!IMPORTANT]
 > **Aucun contenu du jeu n'est inclus — apportez vos propres données.** Ce dépôt ne contient que du code source : pas d'exécutables, d'archives, de cartes, de modèles, de textures ni de sons. Le moteur les lit depuis une copie de Battlefield 1942 que **vous possédez légalement**, désignée ici par `<BF1942_DIR>`.

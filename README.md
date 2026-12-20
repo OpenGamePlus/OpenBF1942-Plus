@@ -43,7 +43,7 @@
 - **Network research**: two sessions between an original client and server recorded; transport, server query, master server, 51 game events and 97 % of object updates decoded ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Early prototype.** Only parts have been tried by a person and many values are still guesses: vehicle handling in particular is not calibrated against the original. There are no menus, no multiplayer yet, bots still get stuck (some vehicles fall off bridges), and Berlin's streets are still darker than in the original.
+> **Early prototype.** Only parts have been tried by a person and many values are still guesses. The original main menu works up to a skirmish against bots; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. There is no multiplayer yet, bots still get stuck in places, and Berlin's streets are still darker than in the original.
 
 > [!IMPORTANT]
 > **No game content is included — bring your own data.** This repository is source code only: no executables, archives, maps, models, textures or sounds. The engine reads them from a copy of Battlefield 1942 that **you legally own**, referred to here as `<BF1942_DIR>`.

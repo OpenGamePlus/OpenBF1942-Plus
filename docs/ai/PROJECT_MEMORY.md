@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Release v0.2.0: the menu as the way in
+
+- `play.bat` with no arguments opens the original main menu (`--menu`); README.txt, the release notes and the six READMEs' prototype notes say what works (menu to a skirmish, calibrated tanks and soldiers) and what does not (campaign, multiplayer, options, return to the menu, cars). Checked on Windows: play.bat opens the menu.
+
 ## 2026-12-20 — Menu profiles and typing in edit boxes (C4)
 
 - Profiles read from `Mods/<mod>/Settings/` (profiles.md): the current profile, the list, the player name; USE / NEW / DELETE bound. Writes go to the install through a temp file and rename; DELETE only removes a listed folder under `Profiles/` (never Custom, Default or the current one, no links). The profile panel opening first is the original's behaviour (Mac client: `ShowMainProfile` starts at 1, only USE clears it); USE now closes it. `--profiles <dir>` points at a copy.

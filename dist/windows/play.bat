@@ -1,6 +1,6 @@
 @echo off
 rem OpenBF1942-Plus launcher.
-rem   play.bat                       El_Alamein, conquest on team 2
+rem   play.bat                       the original main menu (Singleplay, Instant battle: a skirmish)
 rem   play.bat <level> [options]     e.g. play.bat Wake --play 1, play.bat Market_Garden --play 2 --drive Sherman
 rem The Battlefield 1942 folder (the one with Mods\) is asked once and kept in bf1942_dir.txt.
 rem Console output is also written to play.log: attach it to bug reports.
@@ -20,6 +20,6 @@ if not exist "%BF1942_DIR%\Mods\bf1942" (
     goto ask
 )
 > bf1942_dir.txt echo %BF1942_DIR%
-if "%~1"=="" (set "ARGS=El_Alamein --play 2") else (set ARGS=%*)
+if "%~1"=="" (set "ARGS=--menu") else (set ARGS=%*)
 obf_mapview.exe "%BF1942_DIR%" bf1942 %ARGS% 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -FilePath play.log"
 pause

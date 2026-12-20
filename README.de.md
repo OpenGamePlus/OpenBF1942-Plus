@@ -43,7 +43,7 @@
 - **Netzwerkforschung**: zwei Sitzungen zwischen Originalclient und -server aufgezeichnet; Transport, Serverabfrage, Masterserver, 51 Spielereignisse und 97 % der Objektaktualisierungen entschlüsselt ([network.md](docs/formats/network.md)).
 
 > [!NOTE]
-> **Früher Prototyp.** Nur Teile wurden von einem Menschen ausprobiert, und viele Werte sind noch Vermutungen: Vor allem das Fahrverhalten ist nicht am Original kalibriert. Es gibt noch keine Menüs, keinen Mehrspielermodus, Bots bleiben noch stecken (manche Fahrzeuge fallen von Brücken), und Berlins Straßen sind immer noch dunkler als im Original.
+> **Früher Prototyp.** Nur Teile wurden von einem Menschen ausprobiert, und viele Werte sind noch Vermutungen. Das originale Hauptmenü funktioniert bis zu einem Gefecht gegen Bots; Höchstgeschwindigkeit und Gänge der Panzer sowie das Laufen des Soldaten sind an einer Aufnahme des Originals kalibriert, Autos noch nicht. Es gibt noch keinen Mehrspielermodus, Bots bleiben stellenweise noch stecken, und Berlins Straßen sind immer noch dunkler als im Original.
 
 > [!IMPORTANT]
 > **Es sind keine Spielinhalte enthalten — bring deine eigenen Daten mit.** Dieses Repository enthält nur Quellcode: keine ausführbaren Dateien, Archive, Karten, Modelle, Texturen oder Sounds. Die Engine liest sie aus einer Kopie von Battlefield 1942, die **du rechtmäßig besitzt**, hier als `<BF1942_DIR>` bezeichnet.

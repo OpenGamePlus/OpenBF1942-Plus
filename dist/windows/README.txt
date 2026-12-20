@@ -13,8 +13,12 @@ Playing
 1. Unzip anywhere (or into your Battlefield 1942 folder).
 2. Run play.bat. The first time it asks for your Battlefield 1942 folder,
    the one that holds Mods\.
-3. With no arguments it starts El_Alamein, conquest against bots, on team 2.
-   Other levels and options, from a command prompt in this folder:
+3. With no arguments it opens the original main menu. Choose SINGLEPLAY,
+   INSTANT BATTLE, a level and a team, then START: conquest against bots.
+   The profile panel (USE, NEW, DELETE) saves to your game's
+   Mods\bf1942\Settings, as the original does. Esc in the game quits (it does
+   not go back to the menu yet).
+   To start a level directly, from a command prompt in this folder:
 
      play.bat Wake --play 1
      play.bat Omaha_Beach --play 2 --mode coop
@@ -32,9 +36,10 @@ Controls (your game profile's keys are used when it has them)
   F1-F7 radio, F10 frees the mouse, Esc quits.
 
 What to expect
-  An early prototype. There are no menus yet, no online play, and vehicle
-  handling is not yet calibrated against the original. Bots still get stuck
-  in places.
+  An early prototype. The menu reaches a skirmish; campaign, multiplayer and
+  the options screens do nothing yet, nor do the skirmish sliders. There is
+  no online play. Tanks and soldiers move at the original's speeds; cars are
+  not yet calibrated. Bots still get stuck in places.
 
 Reporting a problem
 -------------------
