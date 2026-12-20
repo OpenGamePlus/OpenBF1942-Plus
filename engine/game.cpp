@@ -1454,6 +1454,45 @@ void Game::apply_hits() {
             float hit = damage.damage(ground, v.material) * c.speed * c.speed * std::pow(c.cos, c.water ? 2.0f : 3.0f) * (d ? d->speed_mod : 0.05f);
             if (c.water ? hit > 0 : hit > 1) hurt_vehicle(i, hit, v.material, 0);
         }
+    // Run over: a soldier on foot inside a moving vehicle's hull box (grown 0.4 m), ahead of its motion, takes
+    // (speed relative to it - 3 m/s) x 15, once a second; credited to the crew's team. The original uses the collision rule (relative
+    // speed minus a threshold, x material damage x speedDamageMod; the table has no vehicle-soldier pairs).
+    // shortcut: threshold and scale guessed (a soldier's 30 hp go at 5 m/s), boxes instead of the hull shape.
+    std::vector<std::pair<int, Bot*>> walkers;  // character ids on foot; nullptr: the player
+    if (player >= 0 && cur < 0 && !player_dead) walkers.push_back({player, nullptr});
+    for (Bot& b : bots)
+        if (!b.dead && b.veh < 0) walkers.push_back({b.ch, &b});
+    for (const Veh& v : vehicles) {
+        if (v.wrecked) continue;
+        float vel[3];
+        phys.velocity(v.id, vel);
+        if (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2] < 9) continue;
+        const VehicleDef* d = def_for(v.name);
+        if (!d || d->hull.size() < 3) continue;
+        float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+        for (size_t k = 0; k + 2 < d->hull.size(); k += 3)
+            for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], d->hull[k + a]), hi[a] = std::max(hi[a], d->hull[k + a]);
+        Mat4 m = phys.transform(v.id);
+        for (auto& [ch, bot] : walkers) {
+            float p[3], cv[3];
+            phys.character_position(ch, p);
+            phys.character_velocity(ch, cv);  // riders on a deck or in a landing craft move with it: no hit
+            float rv[3] = {vel[0] - cv[0], vel[1] - cv[1], vel[2] - cv[2]};
+            float sp = std::sqrt(rv[0] * rv[0] + rv[1] * rv[1] + rv[2] * rv[2]);
+            if (sp < 3) continue;
+            float r[3] = {p[0] - m.m[12], p[1] - m.m[13], p[2] - m.m[14]}, l[3];
+            for (int a = 0; a < 3; ++a) l[a] = m.m[4 * a] * r[0] + m.m[4 * a + 1] * r[1] + m.m[4 * a + 2] * r[2];  // into the hull frame
+            bool inside = l[0] > lo[0] - 0.4f && l[0] < hi[0] + 0.4f && l[2] > lo[2] - 0.4f && l[2] < hi[2] + 0.4f && l[1] > lo[1] - 1.8f && l[1] < hi[1] + 0.4f;
+            if (!inside || r[0] * rv[0] + r[1] * rv[1] + r[2] * rv[2] <= 0) continue;
+            auto last = run_over_at_.find(ch);
+            if (last != run_over_at_.end() && now - last->second < 1) continue;
+            run_over_at_[ch] = now;
+            float hit = (sp - 3) * 15;
+            std::printf("run over by %s at %.1f m/s: %.0f damage\n", v.name.c_str(), sp, hit);
+            if (bot) hurt_bot(*bot, hit * ff(v.team, bot->team), v.team);
+            else hurt_player(hit * ff(v.team, team), v.team);
+        }
+    }
 }
 
 // AI (shortcut: no path finding, no squads, no vehicles; numbers guessed). Every 0.3 s a bot picks the nearest

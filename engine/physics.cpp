@@ -1234,6 +1234,11 @@ void Physics::character_position(int character, float out[3]) const {
     out[0] = static_cast<float>(p.GetX()), out[1] = static_cast<float>(p.GetY()), out[2] = static_cast<float>(p.GetZ());
 }
 
+void Physics::character_velocity(int character, float out[3]) const {
+    Vec3 v = p_->soldiers.at(static_cast<size_t>(character)).ch->GetLinearVelocity();
+    out[0] = v.GetX(), out[1] = v.GetY(), out[2] = v.GetZ();
+}
+
 bool Physics::character_on_ground(int character) const { return p_->soldiers.at(static_cast<size_t>(character)).ch->IsSupported(); }
 
 void Physics::step(float dt) {

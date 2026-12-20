@@ -2,9 +2,13 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Run over
+
+- Maintainer noticed tanks did not crush soldiers. The damage table has no vehicle-vs-soldier pairs (the original uses its collision rule, thresholds unread), so ours: inside the hull box, ahead of the relative motion, (relative speed − 3) × 15 once a second, crew's team credited. Relative speed keeps landing-craft riders safe (first try killed them).
+
 ## 2026-12-20 — Tank power measured
 
-- Maintainer timed a Sherman up the Omaha draw to the bunker: 17.2 s in the original, 57.4 s here. Tank power is now 3.33 × the top-gear push × top speed, with a rev limit from 90 % of top speed so flat speed (7.7 m/s) is unchanged; cars stay uncalibrated. First calibration against the original's behaviour; flat top speed itself still unmeasured.
+- Maintainer timed a Sherman up the Omaha draw to the bunker: 17.2 s in the original, 57.4 s here. Tank power is now 3.33 × the top-gear push × top speed, with a rev limit from 90 % of top speed so flat speed (7.7 m/s) is unchanged; cars stay uncalibrated. First calibration against the original's behaviour; re-timed here by the maintainer: ~18 s. Flat top speed itself still unmeasured.
 
 ## 2026-12-19 — No weapon while swimming
 

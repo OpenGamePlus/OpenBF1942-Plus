@@ -52,6 +52,8 @@ The target material is the **armour face** hit: collision meshes carry a materia
 | M10 | 53 | 25 | 4 |
 | Tiger front | 54 | 10 | 13 |
 
+Run over (our rule): the damage table has no pair of a vehicle material (attack groups 43–50) against a soldier, so the original's run-over comes from its collision rule (relative speed minus a threshold, × material damage × `speedDamageMod`; thresholds unread). Ours: a soldier on foot inside a vehicle's hull box (grown 0.4 m) and ahead of its motion relative to him takes (relative speed − 3 m/s) × 15, at most once a second, credited to the crew's team (friendly-fire ratio applies). A soldier's 30 hp go at 5 m/s; riders in a landing craft or on a deck move with it and take nothing. Threshold and scale guessed. A 78-level sweep logged 210 run-overs (LCVPs at full speed into swimmers, tanks, cars, taxiing aircraft).
+
 Where no face is found the `PlayerControlObject`'s `material` is used. An M1 Garand bullet (220) does 37.5 to a soldier (material 40, 30 hit points) and nothing to tank armour.
 
 At 0 `hitpoints` a vehicle is destroyed: it shows the last child of its `LodObject` when that is a wreck (`WillyWreck`), cannot be driven, and its driver is put out. It comes back at its spawner, whole and refilled, `MinSpawnDelay` + (`MaxSpawnDelay` − `MinSpawnDelay`) × (1 − players / maximum) seconds after (the server's `ObjectSpawner::calcSpawnDelay`: fewer players, longer waits; `SpawnDelay` when only that is set; retail mostly 40–80 s). Counted from the destruction, the maximum `--max-players`; abandoned vehicles (`TimeToLive`, `Distance`) are not sent back. 78 levels, 5 min: 78 vehicles came back.
