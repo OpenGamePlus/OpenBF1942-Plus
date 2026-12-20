@@ -341,8 +341,8 @@ int main() {
         assert(heading > 45 && heading < 75 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
     }
 
-    // Gears: a Sherman (25 t, torque 4 x 4, drag 2, 5 gears 0.95 / 0.45) climbs a 20-degree slope; in top gear alone
-    // (0.8 m/s^2 against 5 m/s^2 of gravity along it) it rolled back.
+    // Gears: a Sherman (25 t, torque 4 x 4, drag 2, 5 gears 0.95 / 0.45) climbs a 20-degree slope at ~3 m/s; in top
+    // gear alone (0.8 m/s^2 against 5 m/s^2 of gravity along it) it rolled back.
     {
         Heightmap hm;
         hm.n = 32, hm.y_scale = 1, hm.h.resize(32 * 32);
@@ -364,7 +364,7 @@ int main() {
         float z0 = phys.transform(v).m[14];
         phys.drive(v, 1, 0);
         for (int i = 0; i < 300; ++i) phys.step(1.0f / 60);
-        assert(phys.transform(v).m[14] > z0 + 5);
+        assert(phys.transform(v).m[14] > z0 + 10);  // ~3 m/s up 20 degrees with the calibrated tank power
     }
     // Aircraft: regulated main wings hold 1 g at speed; controls move the nose the documented way.
     {

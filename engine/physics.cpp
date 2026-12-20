@@ -752,11 +752,16 @@ void Physics::Impl::forces(Vehicle& v) {
     int contacts = 0;
     // shortcut: drive and drag scales are placeholders (Willys: 3.7 m/s^2, ~70 km/h); calibrate against the original.
     float a_drive = d.torque * d.differential / 20.0f;
-    // Gears: constant power above the top speed's force, so the push grows as speed drops, up to first gear
-    // (low_gear x); grip caps it below. Top speed (drive = drag) is unchanged. shortcut: gear reading unverified.
+    // Gears: constant power below top speed, so the push grows as speed drops, up to first gear (low_gear x); grip
+    // caps it below. Tanks get 3.33 x the power of the top-speed push: a Sherman climbed the Omaha draw to the bunker in
+    // 17.2 s in the original and 57.4 s with 1 x (maintainer's stopwatch). Top speed stays where drive = drag: from
+    // 90 % of it the push fades to the top-gear value (a rev limit). shortcut: cars uncalibrated (1 x).
     if (d.drag > 0 && a_drive > 0) {
         float top = std::sqrt(150.0f * a_drive / d.drag), v_f = std::fabs(lin.Dot(T.GetAxisZ()));
-        a_drive *= std::clamp(top / std::max(v_f, 0.01f), 1.0f, d.low_gear);
+        float power = (d.tracked ? 3.33f : 1.0f) * a_drive * top;
+        float geared = std::min(d.low_gear * a_drive, power / std::max(v_f, 0.01f));
+        float fade = std::clamp((v_f - 0.9f * top) / (0.1f * top), 0.0f, 1.0f);
+        a_drive = std::max(a_drive, geared + (a_drive - geared) * fade);
     }
     const float mu = 1.0f;  // shortcut: c_PGF* grip models and materialFriction not applied yet
     IgnoreSingleBodyFilter self(v.id);

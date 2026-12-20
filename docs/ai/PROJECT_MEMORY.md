@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Tank power measured
+
+- Maintainer timed a Sherman up the Omaha draw to the bunker: 17.2 s in the original, 57.4 s here. Tank power is now 3.33 × the top-gear push × top speed, with a rev limit from 90 % of top speed so flat speed (7.7 m/s) is unchanged; cars stay uncalibrated. First calibration against the original's behaviour; flat top speed itself still unmeasured.
+
 ## 2026-12-19 — No weapon while swimming
 
 - Maintainer saw the rifle held across the screen while swimming: the player's held weapon was set after the swim / ladder / fall states hid it (bots had the right order). Now set before them.
