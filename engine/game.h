@@ -154,7 +154,8 @@ public:
         unsigned jumps = 0, landings = 0;  // physics counts last seen
         bool chute = false;  // parachute open
         bool swim = false;   // swimming
-        bool moving = false; // above 0.5 m/s last frame
+        bool moving = false; // above 0.5 m/s, and not still for 0.15 s since
+        float still = 0;     // seconds below 0.5 m/s
         float landed = -10;  // time of its last landing sound
         float jumped = -10;  // time of its last jump
         bool falling = false;  // free fall above 10 m/s, until ground, parachute or water: SoldierFallingHigh

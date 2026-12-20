@@ -476,7 +476,10 @@ void Game::footsteps(float t, float dt) {
         s.chute = chute;
         // Stopping: the original's animation states trigger SoldierStop entering Lb_Stand and SoldierSwimStand entering
         // Lb_Floating (animations/AnimationStates*.con setSoundTrigger); here when a soldier that moved stands still.
-        bool moving = v >= 0.5f && v <= 15, stopped = s.moving && !moving && !teleport;
+        // A frame drawn between two 60 Hz physics steps moves nobody: above 60 fps "stopped" fired every few frames
+        // (the stop sound as a machine gun), so it takes 0.15 s below 0.5 m/s.
+        s.still = v >= 0.5f && v <= 15 ? 0.0f : s.still + dt;
+        bool moving = s.still == 0 || (s.moving && s.still < 0.15f && v <= 15), stopped = s.moving && !moving && !teleport;
         s.moving = moving;
         // Swimming: SoldierToSwim's splash going in (coming out is SoldierFromSwim, which the archives lack), a
         // SoldierSwim stroke every setSwimFrequency (1 s) while moving.

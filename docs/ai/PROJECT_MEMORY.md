@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Stop sound as a machine gun
+
+- Maintainer's report: walking played a fast loop. Above 60 fps, frames between two 60 Hz physics steps move nobody, so `SoldierStop` fired every few frames (never in headless or slow WSL runs). Stopping now needs 0.15 s under 0.5 m/s; 120 fps walking 5 s: 299 → 1 stop sounds (temporary harness). Windows play.log: no hitch over 130 ms, preload 151 ms.
+
 ## 2026-12-19 — Sounds preloaded
 
 - With the timing split, live Omaha runs showed first-use sound loads as frame spikes: a weapon's first shot up to 196 ms, first impacts ~30 ms. Weapon, effect and vehicle part sounds now load with the level (520 files, 2.6 s under WSL, +25 MB); afterwards no sound phase over 25 ms. First-use texture loads (first frame ~500 ms) remain.
