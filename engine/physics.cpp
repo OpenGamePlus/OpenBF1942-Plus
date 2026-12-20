@@ -181,6 +181,7 @@ struct Walker {
             if (j.input[0] || j.input[1] || j.input[2]) def.joints[key] = j;
         }
         bool yaw_input = false;
+        float gears = 1, gear_up = 1, gear_down = 1;
         // Engine kinds: c_ETCar / c_ETTank drive wheels; c_ETPlane / c_ETShip push the hull (propellers). Amphibians
         // (Elco, LVT, Schwimmwagen) carry both kinds.
         std::string etype;
@@ -221,6 +222,9 @@ struct Walker {
             if (depth == 0 && k == "material") def.material = std::atoi(a[0].c_str());
             if (type == "engine" && !propeller && k == "settorque") def.torque = num(a);
             if (type == "engine" && !propeller && k == "setdifferential") def.differential = num(a);
+            if (type == "engine" && !propeller && k == "setnumberofgears") gears = num(a);
+            if (type == "engine" && !propeller && k == "setgearup") gear_up = num(a);
+            if (type == "engine" && !propeller && k == "setgeardown") gear_down = num(a);
             if ((type == "rotationalbundle" || type == "engine") && k == "setinputtoyaw" && lower(a[0]) == "c_piyaw") yaw_input = true;
             if (type == "engine" && k == "setenginetype" && lower(a[0]) == "c_ettank") def.tracked = true;
             if (k == "setmaxrotation" || k == "setmaxspeed") {
@@ -232,6 +236,8 @@ struct Walker {
             if (type == "spring" && k == "setdamping") ctx.damping = num(a);
         }
         // shortcut: tank turn rate = engine yaw setMaxSpeed x 8 deg/s (4 -> 32 deg/s, artillery 1 -> 8); unverified.
+        if (gears > 1 && gear_down > 0 && gear_up > gear_down)
+            def.low_gear = std::min(100.0f, std::pow(gear_up / gear_down, gears - 1));
         if (yaw_input && type == "engine") def.turn_rate = rate * 8;
         else if (yaw_input) ctx.steer_deg = max_yaw, ctx.steer_rate = rate;
         if (type == "spring") {
@@ -746,6 +752,12 @@ void Physics::Impl::forces(Vehicle& v) {
     int contacts = 0;
     // shortcut: drive and drag scales are placeholders (Willys: 3.7 m/s^2, ~70 km/h); calibrate against the original.
     float a_drive = d.torque * d.differential / 20.0f;
+    // Gears: constant power above the top speed's force, so the push grows as speed drops, up to first gear
+    // (low_gear x); grip caps it below. Top speed (drive = drag) is unchanged. shortcut: gear reading unverified.
+    if (d.drag > 0 && a_drive > 0) {
+        float top = std::sqrt(150.0f * a_drive / d.drag), v_f = std::fabs(lin.Dot(T.GetAxisZ()));
+        a_drive *= std::clamp(top / std::max(v_f, 0.01f), 1.0f, d.low_gear);
+    }
     const float mu = 1.0f;  // shortcut: c_PGF* grip models and materialFriction not applied yet
     IgnoreSingleBodyFilter self(v.id);
     RayCastSettings rs;

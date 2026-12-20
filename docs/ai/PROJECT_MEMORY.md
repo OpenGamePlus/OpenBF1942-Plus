@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-19 — Gears: tanks climb
+
+- Maintainer's Sherman could not climb an Omaha beach rise: the fixed top-gear push (0.8 m/s²) held only 3° slopes. Drive now grows as top speed / speed up to a first-gear ratio from `setGearUp` / `setGearDown` / `setNumberOfGears`, grip-capped; top speeds unchanged. Test: a Sherman climbs 20° (rolled back before). Sweep 78/78.
+
 ## 2026-12-19 — Tracers as the original's
 
 - Maintainer saw red tracers: every round was a red debug line. Now only `setTracerTemplate` weapons (27 vehicle and emplaced guns; no hand weapon) glow, every n-th round, with `TLight_m1` scaled by `tracerScaler` (seen on a forced shot; scaling unverified).

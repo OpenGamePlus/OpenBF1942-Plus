@@ -94,6 +94,7 @@ struct SeatDef {
 struct VehicleDef {
     float mass = 1000, drag = 0;
     float torque = 0, differential = 1;  // Engine setTorque / setDifferential
+    float low_gear = 1;                  // (setGearUp / setGearDown)^(setNumberOfGears - 1): first gear over top gear
     bool tracked = false;       // c_ETTank: the engine turns the hull (setInputToYaw) instead of steering wheels
     float turn_rate = 0;        // deg/s at full steer, tracked only
     bool plane = false;         // c_ETPlane: the engine is thrust, wheels roll freely

@@ -340,6 +340,32 @@ int main() {
         float heading = std::atan2(t.m[8], t.m[10]) * 57.29578f;  // +z forward, positive = turned right
         assert(heading > 45 && heading < 75 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
     }
+
+    // Gears: a Sherman (25 t, torque 4 x 4, drag 2, 5 gears 0.95 / 0.45) climbs a 20-degree slope; in top gear alone
+    // (0.8 m/s^2 against 5 m/s^2 of gravity along it) it rolled back.
+    {
+        Heightmap hm;
+        hm.n = 32, hm.y_scale = 1, hm.h.resize(32 * 32);
+        for (int r = 0; r < 32; ++r)
+            for (int c = 0; c < 32; ++c) hm.h[static_cast<size_t>(r * 32 + c)] = static_cast<uint16_t>(static_cast<float>(r) * 4 * 0.364f * 256);
+        Physics phys(hm, 128);
+        VehicleDef tank;
+        tank.mass = 25000, tank.drag = 2, tank.torque = 4, tank.differential = 4, tank.tracked = true;
+        tank.low_gear = std::pow(0.95f / 0.45f, 4.0f);
+        for (int i = 0; i < 6; ++i) {
+            WheelDef w;
+            w.pos[0] = i & 1 ? 1.2f : -1.2f, w.pos[1] = -0.8f, w.pos[2] = static_cast<float>(i / 2) * 2 - 2;
+            w.radius = 0.4f, w.driven = true;
+            tank.wheels.push_back(w);
+        }
+        for (int i = 0; i < 8; ++i) tank.hull.insert(tank.hull.end(), {i & 1 ? 1.5f : -1.5f, i & 2 ? 1.0f : -0.5f, i & 4 ? 3.0f : -3.0f});
+        int v = phys.add_vehicle(tank, translate(64, 40 * 0.364f + 2, 40));
+        for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
+        float z0 = phys.transform(v).m[14];
+        phys.drive(v, 1, 0);
+        for (int i = 0; i < 300; ++i) phys.step(1.0f / 60);
+        assert(phys.transform(v).m[14] > z0 + 5);
+    }
     // Aircraft: regulated main wings hold 1 g at speed; controls move the nose the documented way.
     {
         Heightmap hm;
