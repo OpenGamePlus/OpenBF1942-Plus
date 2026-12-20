@@ -32,6 +32,7 @@ Check: 57–90 % of placed objects per map sit within 0.5 m of the nearest sampl
 
 - DXT1, `1024²` with mipmaps on the maps checked.
 - `ntiles × ntiles` grid over the whole map; `AA` along x, `BB` along z; texture u along x, v along z. Verified visually: only this mapping is seamless.
+- Neighbouring tiles share 2 texels: a tile's rows 0 and 1 repeat the previous tile's last two rows, and the same for columns (measured on Omaha Beach: those pairs differ by 1.2–2.0 in mean brightness, against 2.8–5.4 between neighbouring rows inside a tile). So a tile of n texels spans n − 2 texels of the map; we sample texel centres 0 to n − 2 (which of the two shared texels the original uses is unverified). Mapping the whole tile over its square, plus mip selection from the jumping `fract()` coordinate, showed a light line along every seam on the maintainer's GPU.
 - Grids can be sparse (Battle of Britain, Tobruk): tiles over open sea are missing; the grid size is the highest index + 1.
 
 ## Sky, sun, fog, light (`Init.con`, `Init/SkyAndSun.con`)

@@ -94,7 +94,12 @@ void main() {
         ivec2 t = ivec2(floor(uv));
         // Tx<a>x<b>: a along x, b along z, texture u along x, v along z (checked visually: seamless only this way).
         int layer = t.x * ntiles + t.y;
-        base = ntiles > 0 ? texture(tiles, vec3(fract(uv), float(layer))) : vec4(0.6);
+        // Neighbouring tiles share 2 texels (a tile's rows 0 and 1 repeat the previous one's last two; measured on
+        // Omaha Beach): a tile of n texels spans n - 2 of the map, from texel centre 0 to centre n - 2. Gradients
+        // come from the continuous uv: fract() jumps at tile edges.
+        float n = float(textureSize(tiles, 0).x), span = (n - 2.0) / n;
+        vec2 tuv = (0.5 + fract(uv) * (n - 2.0)) / n;
+        base = ntiles > 0 ? textureGrad(tiles, vec3(tuv, float(layer)), dFdx(uv) * span, dFdy(uv) * span) : vec4(0.6);
     }
     // Skinned meshes: normals recomputed each frame from the posed triangles (smooth over welded seams).
     // Terrain colour tiles have lighting and shadows baked in: drawn unlit.
