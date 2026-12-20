@@ -17,7 +17,7 @@
 | `engine/damage.*` | MaterialManager damage table | std only |
 | `engine/conquest.*` | flags and tickets | `conscript` |
 | `engine/physics.*` | Jolt world, vehicle parts as forces ([ADR 0004](adr/0004-jolt-physics.md)) | `scene`, `sm`, `terrain`, `conscript`, `math`, Jolt |
-| `engine/nav.*` | path-finding maps, A* | std only |
+| `engine/nav.*` | path-finding maps, grids generated from terrain and collision meshes, A* | `terrain`, `sm` (types) |
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |
 | `engine/hud.*` | `.font`, HUD layout as quads | std only |
 | `engine/meme.*` | MemeFile 2.0 menus (port of `tools/meme.py`); a reference by name loads `menu/<name>` through a loader callback | std only |

@@ -4,6 +4,7 @@
 #include <functional>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
            const std::vector<SpawnPoint>& spawns, const GameOptions& opt_, Camera cam_, bool objects)
     : phys(hm_, info_.world_size, info_.water_level), cam(cam_), vfs(vfs_), con(con_), hm(hm_), info(info_), scene(scene_), opt(opt_) {
     effects.water_level = info_.water_level;
+    std::vector<std::pair<std::string, Mat4>> solid;  // the meshes static collision is built from, for a generated nav grid
     if (objects) {
         std::set<std::string> ladders;  // templates in collision group c_CGLadders
         if (auto ts = con.templates.find("objecttemplate"); ts != con.templates.end())
@@ -41,6 +43,9 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             if (d.spawned && d.spawn >= 0 && static_cast<size_t>(d.spawn) < spawns.size() && !def_for(spawns[static_cast<size_t>(d.spawn)].name))
                 fixed.push_back(d), fixed.back().spawned = false;
         bodies += phys.add_scene(fixed, vfs, ladders);
+        for (const auto* items : {&scene, &fixed})
+            for (const DrawItem& d : *items)
+                if (Physics::collides(d)) solid.push_back({d.mesh, d.world});
         std::printf("physics: %zu static bodies, %zu ladders\n", bodies, phys.ladders());
     }
     int drive_at = -1;  // the --drive vehicle
@@ -203,6 +208,13 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         for (DrawItem& item : build_object(con, vfs, f.tmpl, Mat4::identity(), skipped)) scene.push_back(std::move(item));
         ctf_items_.push_back({first, scene.size() - first});
     }
+    if (!info.material_map.empty() && info.material_size > 0 && vfs.has(Vfs::key(info.material_map) + ".raw")) {
+        material_map = vfs.read(Vfs::key(info.material_map) + ".raw");
+        if (material_map.size() != static_cast<size_t>(info.material_size) * static_cast<size_t>(info.material_size)) material_map.clear();
+    }
+    for (auto& [m, a] : con.settings["game"])
+        if (m == "setactivecombatarea" && a.size() >= 4)
+            for (int k = 0; k < 4; ++k) combat_area_[k] = static_cast<float>(std::atof(a[static_cast<size_t>(k)].c_str()));
     if (player >= 0) {
         // Infantry navigation: the level's <Map>/Pathfinding/*infantr*level0map.raw (the name varies by level).
         for (const std::string& p : vfs.paths(con.level_dir + "/pathfinding/")) {
@@ -215,6 +227,52 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 std::printf("navigation %s: %s\n", p.c_str(), e.what());
             }
             break;
+        }
+        // No infantry map (13 retail levels): build one from the terrain and the static collision meshes. --nav-check
+        // builds it on levels that have one too and prints how far the two agree.
+        if (nav.n == 0 || opt.nav_check) {
+            auto t0 = std::chrono::steady_clock::now();
+            std::map<std::string, CollisionMesh> meshes;
+            std::vector<std::pair<const CollisionMesh*, const float*>> placed;
+            for (const auto& [mesh, world] : solid) {
+                auto it = meshes.find(mesh);
+                if (it == meshes.end()) {
+                    CollisionMesh c;
+                    try {
+                        SmMesh m = sm_parse(vfs.read(mesh));
+                        if (!m.collision.empty()) c = std::move(m.collision.back());  // the block physics uses
+                    } catch (const std::exception&) {
+                    }
+                    it = meshes.emplace(mesh, std::move(c)).first;
+                }
+                placed.push_back({&it->second, world.m});
+            }
+            NavGrid g = nav_build(hm, info.world_size, info.water_level, placed);
+            for (size_t i = 0; i < g.blocked.size(); ++i)  // as the retail maps, which block all of it
+                if (outside((static_cast<float>(i % static_cast<size_t>(g.n)) + 0.5f) * g.cell, (static_cast<float>(i / static_cast<size_t>(g.n)) + 0.5f) * g.cell)) g.blocked[i] = 1;
+            double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            if (nav.n == 0 && g.n > 0) {
+                nav = nav_coarse(g, 2);
+                nav_fine = nav_coarse(g, 1);
+                std::printf("navigation: generated %d x %d from the terrain and %zu meshes in %.0f ms\n", g.n, g.n, solid.size(), ms);
+            } else if (g.n == nav_fine.n) {
+                // Inside the world and not over 1.5 m under water, which the retail maps block and ours leaves open.
+                size_t agree = 0, real = 0, ours = 0, both = 0, cells = 0, out = 0, out_blocked = 0;
+                for (size_t i = 0; i < g.blocked.size(); ++i) {
+                    bool a = g.blocked[i], b = nav_fine.blocked[i];
+                    float x = (static_cast<float>(i % static_cast<size_t>(g.n)) + 0.5f) * g.cell, z = (static_cast<float>(i / static_cast<size_t>(g.n)) + 0.5f) * g.cell;
+                    if (ground(x, z) < info.water_level - 1.5f) continue;
+                    if (outside(x, z)) {
+                        ++out, out_blocked += b;
+                        continue;
+                    }
+                    ++cells, agree += a == b, real += b, ours += a, both += a && b;
+                }
+                std::printf("nav check: outside the world %.1f %% of %zu cells blocked\n", 100.0 * static_cast<double>(out_blocked) / static_cast<double>(std::max<size_t>(out, 1)), out);
+                std::printf("nav check: %.1f %% of cells agree; blocked: map %.1f %%, generated %.1f %%, both %.1f %%; %.0f ms\n",
+                            100.0 * static_cast<double>(agree) / static_cast<double>(cells), 100.0 * static_cast<double>(real) / static_cast<double>(cells),
+                            100.0 * static_cast<double>(ours) / static_cast<double>(cells), 100.0 * static_cast<double>(both) / static_cast<double>(cells), ms);
+            }
         }
         // Vehicle maps: Tank0level0map.raw; LandingCraft3level0map.raw, else Boat2level0map.raw (4 levels of 78).
         for (const char* kind : {"tank", "boat", "landingcraft"})
@@ -377,13 +435,6 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     }
     // Combat: damage tables, the soldier's kit weapon.
     damage = damage_table(con.settings["materialmanager"]);
-    if (!info.material_map.empty() && info.material_size > 0 && vfs.has(Vfs::key(info.material_map) + ".raw")) {
-        material_map = vfs.read(Vfs::key(info.material_map) + ".raw");
-        if (material_map.size() != static_cast<size_t>(info.material_size) * static_cast<size_t>(info.material_size)) material_map.clear();
-    }
-    for (auto& [m, a] : con.settings["game"])
-        if (m == "setactivecombatarea" && a.size() >= 4)
-            for (int k = 0; k < 4; ++k) combat_area_[k] = static_cast<float>(std::atof(a[static_cast<size_t>(k)].c_str()));
     hand = weapon_def(con, weapon_name);
     for (const std::string& w : kit_weapons(team, opt.kit)) loadout.push_back({weapon_def(con, w), Ammo::full(weapon_def(con, w))});
     if (loadout.empty() && !hand.name.empty()) loadout.push_back({hand, Ammo::full(hand)});
@@ -698,13 +749,7 @@ void Game::landing_gear(float dt) {
 }
 
 // Terrain height under (x, z), bilinear between samples.
-float Game::ground(float x, float z) const {
-    float cell = info.world_size / static_cast<float>(hm.n), fx = std::clamp(x / cell, 0.0f, static_cast<float>(hm.n - 1)),
-          fz = std::clamp(z / cell, 0.0f, static_cast<float>(hm.n - 1));
-    int c = std::min(static_cast<int>(fx), hm.n - 2), r = std::min(static_cast<int>(fz), hm.n - 2);
-    float u = fx - static_cast<float>(c), w = fz - static_cast<float>(r);
-    return (hm.height(r, c) * (1 - u) + hm.height(r, c + 1) * u) * (1 - w) + (hm.height(r + 1, c) * (1 - u) + hm.height(r + 1, c + 1) * u) * w;
-}
+float Game::ground(float x, float z) const { return terrain_height(hm, info.world_size, x, z); }
 
 void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
     const VehicleDef* def = def_for(name);

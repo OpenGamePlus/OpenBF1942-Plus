@@ -1,6 +1,6 @@
 // Headless game runner: loads a level and runs the scripted demo of obf_mapview --shot without a window or GL.
 // usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])
-//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds]
+//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -21,7 +21,7 @@ using namespace obf;
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr, "usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])\n"
-                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds]\n");
+                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]\n");
         return 2;
     }
     try {
@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
             else if (!std::strcmp(argv[i], "--drive") && i + 1 < argc) opt.drive = argv[++i];
             else if (!std::strcmp(argv[i], "--kit") && i + 1 < argc) opt.kit = std::clamp(std::atoi(argv[++i]), 0, 4);
             else if (!std::strcmp(argv[i], "--fire-ahead")) opt.fire_ahead = true;
+            else if (!std::strcmp(argv[i], "--nav-check")) opt.nav_check = true;
             else if (!std::strcmp(argv[i], "--mode") && i + 1 < argc) mode = argv[++i];
             else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) opt.score_limit = std::max(0, std::atoi(argv[++i]));
             else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) opt.time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);

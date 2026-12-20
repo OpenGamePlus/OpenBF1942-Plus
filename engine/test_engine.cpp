@@ -756,6 +756,32 @@ int main() {
         assert(round && std::fabs(p[p.size() - 2] - 30.5f) < 0.01f && std::fabs(p.back() - 10.5f) < 0.01f);
         for (int z = 0; z < 64; ++z) open.blocked[static_cast<size_t>(z) * 64 + 20] = 1;  // wall closed: no path
         assert(nav_path(open, 10.5f, 10.5f, 30.5f, 10.5f).empty());
+
+        // Generated grid on flat 64 m ground: a 3 m high wall (a box, x 30-31, z 0-50) blocks, a deck 6 m up
+        // (z 55-58) and a 1 m rail on it (z 57.5-58) do not; over 5 m of water the deck is the floor, so the rail
+        // blocks, and the open water does not (soldiers swim).
+        Heightmap flat;
+        flat.n = 17, flat.y_scale = 1, flat.h.assign(17 * 17, 0);
+        CollisionMesh wall_box, deck;
+        for (int c = 0; c < 8; ++c) wall_box.vertices.insert(wall_box.vertices.end(), {c & 1 ? 31.0f : 30.0f, c & 2 ? 3.0f : 0.0f, c & 4 ? 50.0f : 0.0f});
+        wall_box.faces = {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
+        deck.vertices = {0, 6, 55, 64, 6, 55, 64, 6, 58, 0, 6, 58};
+        deck.faces = {0, 2, 1, 0, 3, 2};
+        const Mat4 id = Mat4::identity();
+        NavGrid gen = nav_build(flat, 64, -100, {{&wall_box, id.m}, {&deck, id.m}});
+        assert(gen.n == 64 && gen.cell == 1);
+        assert(gen.at(30, 25) && gen.at(29, 25) && gen.at(32, 25) && !gen.at(27, 25) && !gen.at(34, 25));  // wall, grown by a cell
+        assert(!gen.at(10, 56) && !gen.at(40, 57) && !gen.at(10, 10));                                   // under the deck, open ground
+        NavGrid gc = nav_coarse(gen, 2);
+        std::vector<float> round_wall = nav_path(gc, 20, 20, 40, 20);
+        assert(!round_wall.empty());
+        for (size_t i = 0; i + 1 < round_wall.size(); i += 2) assert(round_wall[i + 1] > 50 || round_wall[i] < 28 || round_wall[i] > 33);
+        CollisionMesh rail = wall_box;
+        for (size_t i = 0; i < rail.vertices.size(); i += 3)
+            rail.vertices[i] = (rail.vertices[i] - 30) * 64, rail.vertices[i + 1] = 6 + rail.vertices[i + 1] / 3, rail.vertices[i + 2] = 57.5f + rail.vertices[i + 2] / 100;
+        NavGrid dry = nav_build(flat, 64, -100, {{&deck, id.m}, {&rail, id.m}}), wet = nav_build(flat, 64, 5, {{&deck, id.m}, {&rail, id.m}});
+        assert(!dry.at(10, 57) && !dry.at(10, 30));
+        assert(!wet.at(10, 30) && !wet.at(10, 55) && wet.at(10, 57) && wet.at(10, 56));  // water; the deck; the rail, grown
     }
 
     // CON: a bare run keeps the caller's arguments (control points are guarded by "if v_arg1 == host" twice).

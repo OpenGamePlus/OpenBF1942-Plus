@@ -27,6 +27,8 @@ struct Heightmap {
 };
 
 Heightmap load_heightmap(const std::vector<uint8_t>& raw, float y_scale);
+// Terrain height under world (x, z), bilinear between samples, clamped to the edge.
+float terrain_height(const Heightmap& hm, float world_size, float x, float z);
 
 // What the original counts as outside the world (terrain.md): past the combat area (game.setActiveCombatArea x z
 // width height; area[2] <= 0: the whole terrain) or on a material-map cell of 7 (mat: row = z, size per side).

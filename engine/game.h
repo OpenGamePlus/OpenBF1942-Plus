@@ -40,6 +40,7 @@ struct GameOptions {
     float friendly_fire = 1;
     int max_players = 32;    // --max-players: game.serverMaxPlayers (retail 32); bots fill the places the player leaves
     std::string player_name = "Player";  // the profile's game.setPlayerName
+    bool nav_check = false;  // --nav-check: also generate the infantry grid where the level has a map, print how far they agree
 };
 
 // One frame of player input (keys and mouse, already mapped).

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Navigation grids for the 13 levels without an infantry map
+
+- `nav_build`: a 1 m grid from the terrain (slopes over 30°), the static collision triangles 0.4–2 m above the floor (bridge decks become the floor over water or steep ground), grown by one cell, outside the world blocked; thresholds from the retail `AIPathFinding.con` infantry line (units unverified). Water stays open (our soldiers swim; blocking it split Liberation of Caen). On 14 levels that have a map, 91.2 % of cells agree with the retail one (`obf_sim --nav-check`).
+- No-map levels: stuck sidesteps 772 → 177 (Caen 168 → 1, Aberdeen 18 → 0; the Philippines not better). Whole sweep with the calibration: stuck 3,929 → 3,226, kills 986 → 985, captures 105 → 102. Built with GCC and MSVC. Cost: 0.1–0.6 s load, Caen peak memory 32 → 99 MB.
+
 ## 2026-12-20 — The original main menu drawn by our engine (C4)
 
 - `engine/meme.*` (C++ MemeFile reader; per-class counts match `meme.py` on all three mods), `engine/menu.*` (`.dif` fonts decoded, layout walk in the 800×600 space, button actions), `obf_mapview <BF1942_DIR> <mod> --menu`: background, navigation row, QUIT, the profile panel in the original fonts with lexicon text; hover pictures; clicks switch screens, and QUIT opens the confirm dialog. Layout rules inferred from the files are marked unverified in meme.md.

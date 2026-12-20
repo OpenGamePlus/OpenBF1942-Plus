@@ -134,7 +134,9 @@ public:
     // water_level: sea surface height (Terrain.con waterLevel); floats need it.
     Physics(const Heightmap& hm, float world_size, float water_level = -1e9f);
     ~Physics();
-    // Static collision for placed .sm meshes (first collision block); returns bodies added.
+    // Whether add_scene builds static collision for the item.
+    static bool collides(const DrawItem& item);
+    // Static collision for placed .sm meshes (last collision block); returns bodies added.
     // ladders: object templates in collision group c_CGLadders (lower case); their placed boxes become climbable.
     size_t add_scene(const std::vector<DrawItem>& items, const Vfs& vfs, const std::set<std::string>& ladders = {});
     void add_ladder(const float lo[3], const float hi[3]);  // a climbable world box

@@ -633,13 +633,17 @@ void Physics::add_static(const std::string& key, const CollisionMesh& mesh, cons
         BodyCreationSettings(shape, RVec3(world.m[12], world.m[13], world.m[14]), rot, EMotionType::Static, kStatic), EActivation::DontActivate);
 }
 
+bool Physics::collides(const DrawItem& item) {
+    // shortcut: trees (.tm), animated meshes and spawner vehicles get no collision (vehicles are not static;
+    // as static bodies a vehicle driven from its spawn point starts inside one and is pushed under the terrain).
+    return !item.spawned && item.skin.empty() && item.mesh.size() >= 3 && item.mesh.compare(item.mesh.size() - 3, 3, ".sm") == 0;
+}
+
 size_t Physics::add_scene(const std::vector<DrawItem>& items, const Vfs& vfs, const std::set<std::string>& ladders) {
     size_t before = p_->sys.GetNumBodies();
     std::map<std::string, CollisionMesh> cache;
     for (const DrawItem& item : items) {
-        // shortcut: trees (.tm), animated meshes and spawner vehicles get no collision (vehicles are not static;
-        // as static bodies a vehicle driven from its spawn point starts inside one and is pushed under the terrain).
-        if (item.spawned || !item.skin.empty() || item.mesh.size() < 3 || item.mesh.compare(item.mesh.size() - 3, 3, ".sm") != 0) continue;
+        if (!collides(item)) continue;
         auto it = cache.find(item.mesh);
         if (it == cache.end()) {
             CollisionMesh c;

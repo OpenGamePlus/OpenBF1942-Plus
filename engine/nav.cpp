@@ -6,6 +6,9 @@
 #include <queue>
 #include <stdexcept>
 
+#include "sm.h"
+#include "terrain.h"
+
 namespace obf {
 
 NavGrid nav_parse(const std::vector<uint8_t>& d, float world_size) {
@@ -43,6 +46,114 @@ NavGrid nav_parse(const std::vector<uint8_t>& d, float world_size) {
         }
     }
     if (o != d.size()) throw std::runtime_error("path map: trailing data");
+    return g;
+}
+
+namespace {
+// The infantry line of every retail AIPathFinding.con that has one: ai.addSearchMap Infantry1 0 1.5 30 1.0 0.4 2.0 1
+// (waterHeight, waterDepth, maxSlope, brush, lowClip, hiClip); read as metres and degrees, unverified. The brush is
+// read as growing blocked cells by one cell, which matches the retail maps best (pathfinding.md). waterDepth is not
+// used: deep water stays open because our soldiers swim, and a river with no bridge split levels in two.
+constexpr float kMaxSlopeDeg = 30, kLowClip = 0.4f, kHighClip = 2.0f;
+}  // namespace
+
+NavGrid nav_build(const Heightmap& hm, float world_size, float water_level, const std::vector<std::pair<const CollisionMesh*, const float*>>& meshes) {
+    NavGrid g;
+    if (hm.n < 2 || !(world_size >= 2) || !std::isfinite(world_size)) return g;
+    g.n = std::max(2, static_cast<int>(world_size / 2 + 0.5f) * 2);  // even, so nav_coarse can halve it
+    g.cell = world_size / static_cast<float>(g.n);
+    const size_t n = static_cast<size_t>(g.n);
+    auto centre = [&](int c) { return (static_cast<float>(c) + 0.5f) * g.cell; };
+    std::vector<float> terrain(n * n), floor(n * n);
+    for (int z = 0; z < g.n; ++z)
+        for (int x = 0; x < g.n; ++x) terrain[z * n + x] = terrain_height(hm, world_size, centre(x), centre(z));
+    floor = terrain;
+    // Every triangle clipped to each cell it touches (y stays linear): f(cell, lowest y, highest y, walkable).
+    struct V {
+        float x, y, z;
+    };
+    std::vector<V> poly, next, p;
+    auto each = [&](auto&& f) {
+        for (const auto& [m, w] : meshes) {
+            const size_t nv = m->vertices.size() / 3;
+            p.resize(nv);
+            for (size_t i = 0; i < nv; ++i) {
+                const float* v = &m->vertices[i * 3];
+                p[i] = {w[0] * v[0] + w[4] * v[1] + w[8] * v[2] + w[12], w[1] * v[0] + w[5] * v[1] + w[9] * v[2] + w[13],
+                        w[2] * v[0] + w[6] * v[1] + w[10] * v[2] + w[14]};
+            }
+            for (size_t f3 = 0; f3 + 2 < m->faces.size(); f3 += 3) {
+                if (m->faces[f3] >= nv || m->faces[f3 + 1] >= nv || m->faces[f3 + 2] >= nv) continue;  // as Physics::add_static
+                const V t[3] = {p[m->faces[f3]], p[m->faces[f3 + 1]], p[m->faces[f3 + 2]]};
+                float ux = t[1].x - t[0].x, uy = t[1].y - t[0].y, uz = t[1].z - t[0].z, vx = t[2].x - t[0].x, vy = t[2].y - t[0].y, vz = t[2].z - t[0].z;
+                float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                // either winding: a mirrored placement flips it
+                bool walkable = ny * ny > (nx * nx + ny * ny + nz * nz) * std::pow(std::cos(kMaxSlopeDeg * 3.14159265f / 180), 2.0f);
+                float lo[2] = {std::min({t[0].x, t[1].x, t[2].x}), std::min({t[0].z, t[1].z, t[2].z})};
+                float hi[2] = {std::max({t[0].x, t[1].x, t[2].x}), std::max({t[0].z, t[1].z, t[2].z})};
+                if (!std::isfinite(lo[0] + lo[1] + hi[0] + hi[1] + t[0].y + t[1].y + t[2].y)) continue;
+                // clamped as floats first: a far-off vertex in file data must not overflow the int
+                auto cellof = [&](float v) { return static_cast<int>(std::clamp(std::floor(v / g.cell), -1.0f, static_cast<float>(g.n))); };
+                int x0 = std::max(0, cellof(lo[0])), x1 = std::min(g.n - 1, cellof(hi[0]));
+                int z0 = std::max(0, cellof(lo[1])), z1 = std::min(g.n - 1, cellof(hi[1]));
+                for (int cz = z0; cz <= z1; ++cz)
+                    for (int cx = x0; cx <= x1; ++cx) {
+                        poly.assign(t, t + 3);
+                        const float edge[4] = {static_cast<float>(cx) * g.cell, static_cast<float>(cx + 1) * g.cell, static_cast<float>(cz) * g.cell,
+                                               static_cast<float>(cz + 1) * g.cell};
+                        for (int e = 0; e < 4 && !poly.empty(); ++e) {
+                            auto dist = [&](const V& v) { float c = e < 2 ? v.x : v.z; return e % 2 ? edge[e] - c : c - edge[e]; };
+                            next.clear();
+                            for (size_t i = 0; i < poly.size(); ++i) {
+                                const V &a = poly[i], &c = poly[(i + 1) % poly.size()];
+                                float da = dist(a), dc = dist(c);
+                                if (da >= 0) next.push_back(a);
+                                if ((da < 0) != (dc < 0)) {
+                                    float s = da / (da - dc);
+                                    next.push_back({a.x + (c.x - a.x) * s, a.y + (c.y - a.y) * s, a.z + (c.z - a.z) * s});
+                                }
+                            }
+                            poly.swap(next);
+                        }
+                        if (poly.empty()) continue;
+                        float ylo = 1e30f, yhi = -1e30f;
+                        for (const V& v : poly) ylo = std::min(ylo, v.y), yhi = std::max(yhi, v.y);
+                        f(static_cast<size_t>(cz) * n + static_cast<size_t>(cx), ylo, yhi, walkable);
+                    }
+            }
+        }
+    };
+    // Ground steeper than the slope limit.
+    g.blocked.assign(n * n, 0);
+    const float tan2 = std::pow(std::tan(kMaxSlopeDeg * 3.14159265f / 180), 2.0f), d = g.cell / 2;
+    for (int z = 0; z < g.n; ++z)
+        for (int x = 0; x < g.n; ++x) {
+            float cx = centre(x), cz = centre(z);
+            float gx = (terrain_height(hm, world_size, cx + d, cz) - terrain_height(hm, world_size, cx - d, cz)) / g.cell;
+            float gz = (terrain_height(hm, world_size, cx, cz + d) - terrain_height(hm, world_size, cx, cz - d)) / g.cell;
+            g.blocked[z * n + x] = gx * gx + gz * gz > tan2;
+        }
+    // Floors stand in for the ground: on such ground or under water, the lowest walkable surface above the terrain
+    // and the water (bridge decks, from bank to bank); elsewhere the highest one up to a step (0.4 m) above the terrain.
+    // Up to 2 m everywhere opened the tops of sandbag walls and low bunkers and agreed less with the retail maps.
+    each([&](size_t i, float, float yhi, bool walkable) {
+        if (!walkable) return;
+        if (g.blocked[i] || terrain[i] < water_level) {
+            if (yhi > std::max(terrain[i], water_level) && (floor[i] == terrain[i] || yhi < floor[i])) floor[i] = yhi;
+        } else if (yhi > floor[i] && yhi <= terrain[i] + kLowClip) {
+            floor[i] = yhi;
+        }
+    });
+    for (size_t i = 0; i < n * n; ++i)
+        if (floor[i] != terrain[i]) g.blocked[i] = 0;  // on a deck or floor: the ground under it does not matter
+    each([&](size_t i, float ylo, float yhi, bool) {
+        if (yhi > floor[i] + kLowClip && ylo < floor[i] + kHighClip) g.blocked[i] = 1;
+    });
+    std::vector<uint8_t> grown = g.blocked;  // the brush
+    for (int z = 0; z < g.n; ++z)
+        for (int x = 0; x < g.n; ++x)
+            if (g.at(x - 1, z) || g.at(x + 1, z) || g.at(x, z - 1) || g.at(x, z + 1)) grown[z * n + x] = 1;
+    g.blocked.swap(grown);
     return g;
 }
 

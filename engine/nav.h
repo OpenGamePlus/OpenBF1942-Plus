@@ -2,9 +2,13 @@
 // Spec: docs/formats/pathfinding.md; reference: tools/pathfinding.py
 #pragma once
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace obf {
+
+struct Heightmap;
+struct CollisionMesh;
 
 struct NavGrid {
     int n = 0;                     // cells per side
@@ -16,6 +20,12 @@ struct NavGrid {
 
 // Level-0 map -> one cell per map cell (world_size / cells metres). Throws std::runtime_error on bad data.
 NavGrid nav_parse(const std::vector<uint8_t>& data, float world_size);
+// For levels that ship no infantry map: a 1 m blocked map, as a level-0 map, from the terrain and the static collision
+// meshes (mesh, world matrix of 16 floats, column-major). Blocked: ground steeper than 30 degrees and cells where a mesh
+// lies 0.4-2 m above the floor (walls block; kerbs, roofs and bridges above head height do not), grown by one cell;
+// water stays open (soldiers swim). The floor is the terrain or a walkable mesh surface: up to 0.4 m above the terrain,
+// or over water or steep ground the lowest one above both (a bridge deck). Thresholds: pathfinding.md.
+NavGrid nav_build(const Heightmap& hm, float world_size, float water_level, const std::vector<std::pair<const CollisionMesh*, const float*>>& meshes);
 // Coarser grid: a cell is blocked when at least half (half = false: more than half) of its factor x factor source
 // cells are; at least half keeps a one-cell wall closed at factor 2.
 NavGrid nav_coarse(const NavGrid& g, int factor, bool half = true);

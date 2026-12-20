@@ -46,6 +46,14 @@ Heightmap load_heightmap(const std::vector<uint8_t>& raw, float y_scale) {
     return m;
 }
 
+float terrain_height(const Heightmap& hm, float world_size, float x, float z) {
+    float cell = world_size / static_cast<float>(hm.n), fx = std::clamp(x / cell, 0.0f, static_cast<float>(hm.n - 1)),
+          fz = std::clamp(z / cell, 0.0f, static_cast<float>(hm.n - 1));
+    int c = std::min(static_cast<int>(fx), hm.n - 2), r = std::min(static_cast<int>(fz), hm.n - 2);
+    float u = fx - static_cast<float>(c), w = fz - static_cast<float>(r);
+    return (hm.height(r, c) * (1 - u) + hm.height(r, c + 1) * u) * (1 - w) + (hm.height(r + 1, c) * (1 - u) + hm.height(r + 1, c + 1) * u) * w;
+}
+
 bool outside_world(float x, float z, float world_size, const float area[4], const std::vector<uint8_t>& mat, int size) {
     if (area[2] > 0 && (x < area[0] || z < area[1] || x > area[0] + area[2] || z > area[1] + area[3])) return true;
     if (mat.empty() || size <= 0 || world_size <= 0 || mat.size() < static_cast<size_t>(size) * static_cast<size_t>(size)) return false;
