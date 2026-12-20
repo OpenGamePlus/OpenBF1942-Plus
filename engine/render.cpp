@@ -624,9 +624,12 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
             if (k == key && !a.empty()) v = a[0];
         return v;
     };
+    // a colour written as one value is grey (Battle_of_Britain: renderer.globalAmbientColor 0.08; read as r/0/0 it lit
+    // every shadow red); 9 levels of the three mods write ambient, diffuse or specular colours so
     auto vec3_or = [&](const std::string& s, float x, float y, float z) {
         float v[3] = {x, y, z};
         if (!s.empty()) parse_vec3(s, v);
+        if (!s.empty() && s.find('/') == std::string::npos) v[1] = v[2] = v[0];
         return std::vector<float>{v[0], v[1], v[2]};
     };
     auto sun = vec3_or(setting("sky", "sunlightdirectionvec"), 0.4f, 0.8f, 0.3f);

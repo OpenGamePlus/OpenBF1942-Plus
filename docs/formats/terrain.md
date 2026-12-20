@@ -42,7 +42,7 @@ Check: 57–90 % of placed objects per map sit within 0.5 m of the nearest sampl
 | `GeometryTemplate.create StandardMesh SkyBox` + `file` | sky box `.sm` (±2000 m, 6 faces), centred on the camera, no depth write | visually |
 | `Sky.setRotAngle` | sky box yaw in degrees | no |
 | `sky.sunLightDirectionVec` | direction towards the sun for mesh lighting | no |
-| `renderer.globalAmbientColor` + `renderer.ambientColor`, `renderer.diffuseColor` | mesh light = 2 × (ambient + diffuse · N·L), capped | no (×2 assumed) |
+| `renderer.globalAmbientColor` + `renderer.ambientColor`, `renderer.diffuseColor` | mesh light = 2 × (ambient + diffuse · N·L), capped; a colour written as one value (`0.08`, 9 levels across the three mods, Battle_of_Britain among them) is grey | no (×2 assumed); one value read as grey (as r/0/0 it lit every shadow red) |
 | `renderer.fogColorVec`, `Game.setViewDistance` | linear fog from half the view distance to the view distance | end only |
 
 Values seen: view distance 500 m (Wake, El Alamein), 200 m (Bulge), 100 m (Berlin). Lens flares, clouds (`Sky.addCloud`) and `renderer.specularColor` are not used yet.

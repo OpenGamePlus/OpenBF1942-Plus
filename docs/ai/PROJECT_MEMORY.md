@@ -5,6 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-20 — Stationary guns
 
 - MG nests, AA guns, artillery and static ships (armed `PlayerControlObject`s with no wheels, wings or floats) are now vehicles with a static body: 1018 more of the 2587 spawner placements, manned by the player with their sights and HUD. Bots skip them (they boarded 450 in a sweep and scored once).
+- Fixed the red cast on Battle_of_Britain (and 8 XPack levels): a light colour written as one value was read as red only.
 
 ## 2026-12-20 — Weapon zoom
 
