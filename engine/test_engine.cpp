@@ -700,6 +700,30 @@ int main() {
         assert(con.templates["objecttemplate"]["jeep"].dir == "objects/jeep");  // relative paths (sound scripts) start here
     }
 
+    // Cockpits: a LodObject whose second child's geometry is 1P_... keeps both children, tagged outside (1) and
+    // inside (2); the tree's nodes come back in pre-order with their depth, the Camera among them.
+    {
+        Vfs vfs;
+        std::string c = "GeometryTemplate.create StandardMesh Out_M1\nGeometryTemplate.file Out_M1\n"
+                        "GeometryTemplate.create StandardMesh 1P_In_M1\nGeometryTemplate.file 1P_In_M1\n"
+                        "ObjectTemplate.create SimpleObject Ext\nObjectTemplate.geometry Out_M1\n"
+                        "ObjectTemplate.create SimpleObject Int\nObjectTemplate.geometry 1P_In_M1\n"
+                        "ObjectTemplate.create LodObject Pit\nObjectTemplate.addTemplate Ext\nObjectTemplate.addTemplate Int\n"
+                        "ObjectTemplate.create Camera Cam\n"
+                        "ObjectTemplate.create PlayerControlObject Tank\nObjectTemplate.addTemplate Pit\n"
+                        "ObjectTemplate.addTemplate Cam\nObjectTemplate.setPosition 0/1/0\n";
+        vfs.add("c.con", std::vector<uint8_t>(c.begin(), c.end()));
+        vfs.add("standardmesh/out_m1.sm", {0});
+        vfs.add("standardmesh/1p_in_m1.sm", {0});
+        Con con(vfs);
+        con.run("c.con");
+        std::map<std::string, int> skipped;
+        std::vector<Node> nodes;
+        std::vector<DrawItem> items = build_object(con, vfs, "Tank", Mat4::identity(), skipped, nullptr, nullptr, false, &nodes);
+        assert(items.size() == 2 && items[0].cockpit == 1 && items[1].cockpit == 2);
+        assert(nodes.size() == 5 && nodes[4].type == "camera" && nodes[4].depth == 1 && std::fabs(nodes[4].world.m[13] - 1) < 1e-6f);
+    }
+
     // Weapons: a bomb rack (setInputFire c_PIAltFire, velocity 0) is a weapon of its own; a velocity-0 gun is none.
     // dieAfterColl 0 bounces only without a collision effect: grenades rest until their fuse, bombs burst on contact.
     {

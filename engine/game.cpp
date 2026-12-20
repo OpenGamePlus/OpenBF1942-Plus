@@ -2548,6 +2548,11 @@ void Game::demo_vehicle() {
 void Game::pose() {
     // Every vehicle's parts (wheels, turrets, control surfaces, propellers); destroyed ones show their wreck.
     const Mat4 hidden = translate(0, -10000, 0);
+    if (!cockpits_hidden_) {  // static objects' cockpit insides (vehicles hide theirs each pose)
+        for (DrawItem& it : scene)
+            if (it.cockpit == 2) it.world = hidden;
+        cockpits_hidden_ = true;
+    }
     for (const FlagItem& fi : flag_items_)  // shortcut: neutral shows no flag and capture does not lower it (unverified)
         scene[fi.item].world = fi.flag < game.flags.size() && game.flags[fi.flag].team == scene[fi.item].team ? fi.world : hidden;
     for (size_t k = 0; k < game.ctf.size() && k < ctf_items_.size(); ++k) {
@@ -2557,10 +2562,41 @@ void Game::pose() {
     }
     for (Veh& v : vehicles) {
         Mat4 t = phys.transform(v.id);
+        bool mine = static_cast<int>(&v - vehicles.data()) == cur && !v.wrecked;
+        std::vector<Node> nodes;
         std::vector<DrawItem> parts = build_object(con, vfs, v.name, v.wrecked ? hidden : t, skipped,
-                                                   [&](const std::string& n, int o) { return phys.joint(v.id, n, o); });
+                                                   [&](const std::string& n, int o) { return phys.joint(v.id, n, o); },
+                                                   nullptr, false, mine ? &nodes : nullptr);
+        if (mine) {  // the seat's eye: the first Camera below its PlayerControlObject, not inside another seat's
+            has_eye_ = false;
+            const std::string want = seat >= 0 && static_cast<size_t>(seat) < v.seats.size() ? v.seats[static_cast<size_t>(seat)].pco : "";
+            size_t at = 0;
+            while (at < nodes.size() && nodes[at].name != want) ++at;
+            if (at == nodes.size()) at = 0;
+            for (size_t k = at + 1; k < nodes.size() && nodes[k].depth > nodes[at].depth && !has_eye_; ++k) {
+                if (nodes[k].type == "playercontrolobject") {
+                    int d = nodes[k].depth;
+                    while (k + 1 < nodes.size() && nodes[k + 1].depth > d) ++k;
+                } else if (nodes[k].type == "camera") {
+                    eye_ = nodes[k].world, has_eye_ = true;
+                }
+            }
+        }
+        // First person in a cockpit: the vehicle's own outside would wall the eye in (no back-face culling), so only
+        // the seat's weapons and the cockpit inside around the eye are drawn; elsewhere cockpit insides are hidden.
+        bool inside = mine && gunner_view && has_eye_;
+        const Seat* my_seat = mine && seat >= 0 && static_cast<size_t>(seat) < v.seats.size() ? &v.seats[static_cast<size_t>(seat)] : nullptr;
         for (size_t i = 0; i < parts.size() && i < v.parts; ++i) {
             scene[v.first + i].world = parts[i].world;
+            if (inside) {
+                const Mat4& w = parts[i].world;
+                float dx = w.m[12] - eye_.m[12], dy = w.m[13] - eye_.m[13], dz = w.m[14] - eye_.m[14];
+                bool keep = (parts[i].cockpit == 2 && dx * dx + dy * dy + dz * dz < 9) ||
+                            (my_seat && (parts[i].owner == my_seat->weapon.name || parts[i].owner == my_seat->alt.name));
+                if (!keep) scene[v.first + i].world = hidden;
+            } else if (parts[i].cockpit == 2) {
+                scene[v.first + i].world = hidden;
+            }
             for (Seat& st : v.seats) {
                 if (!st.weapon.name.empty() && parts[i].owner == st.weapon.name) st.muzzle = parts[i].world, st.has_muzzle = true;
                 if (!st.alt.name.empty() && parts[i].owner == st.alt.name) st.alt_muzzle = parts[i].world, st.has_alt_muzzle = true;
@@ -2593,6 +2629,12 @@ void Game::pose() {
                 cam.x = m.m[12] - fx * b, cam.y = m.m[13] + up, cam.z = m.m[14] - fz * b;
                 cam.pitch -= std::atan2(up, 60.0f);  // from above the barrel: its line crosses the screen centre 60 m out
             }
+        }
+        if (gunner_view && has_eye_) {  // the seat's Camera node: position and facing (turret yaw, gun pitch)
+            const Mat4& e = eye_;
+            float fl = std::sqrt(e.m[8] * e.m[8] + e.m[10] * e.m[10]);
+            cam.x = e.m[12], cam.y = e.m[13], cam.z = e.m[14];
+            cam.yaw = std::atan2(e.m[8], e.m[10]), cam.pitch = std::atan2(e.m[9], fl);
         }
     }
     soldiers.clear();

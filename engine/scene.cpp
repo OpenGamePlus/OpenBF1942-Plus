@@ -24,6 +24,7 @@ struct Anim {
     int spawn = -1;
     std::string bone;      // useSkeletonPartAsMain, or the bindToSkeletonPart under which the node was added
     std::vector<std::pair<int, std::string>> team_geometry;  // an ancestor ControlPoint's setTeamGeometry <team> <geometry>
+    int cockpit = 0;  // DrawItem::cockpit, below a cockpit LodObject
 };
 
 struct Builder {
@@ -39,6 +40,7 @@ struct Builder {
     bool wreck = false;
     std::map<std::string, int> seen;  // template visits by name: the occurrence index passed to joint
     std::string label;                // the level instance's setName, for the spawner it places directly
+    std::vector<Node>* nodes = nullptr;
 
     const ConObject* find(const std::string& sub, const std::string& name) const {
         auto s = con.templates.find(sub);
@@ -66,7 +68,7 @@ struct Builder {
                 if (type == "animatedmesh" && (!vfs.has(skin) || !vfs.has(anim.skeleton))) skin.clear();
                 std::string lm = con.level_dir + "/objectlightmaps/" + file + "_" + anim.root_pos + ".tga";
                 if (type != "standardmesh" || anim.root_pos.empty() || !vfs.has(lm)) lm.clear();
-                return void(out.push_back({p, world, type == "animatedmesh" ? skin : "", anim.skeleton, anim.states, lm, owner, anim.spawned, anim.spawn, anim.bone, team}));
+                return void(out.push_back({p, world, type == "animatedmesh" ? skin : "", anim.skeleton, anim.states, lm, owner, anim.spawned, anim.spawn, anim.bone, team, anim.cockpit}));
             }
         ++skipped["missing mesh file"];
     }
@@ -78,6 +80,7 @@ struct Builder {
         if (!t) return void(++skipped["missing object template"]);
         int occurrence = seen[lower(name)]++;
         const Mat4 world = joint && *joint ? placed * (*joint)(lower(name), occurrence) : placed;
+        if (nodes) nodes->push_back({lower(name), lower(t->type), depth, world});
         if (lower(t->type) == "objectspawner") {
             // setObjectTemplate <team> <template>: show the instance's team, else the first one listed.
             // shortcut: in game the owner of the nearby control point decides; the viewer has no game state.
@@ -145,6 +148,23 @@ struct Builder {
         }
         // LodObject children are alternative detail levels (complex, simple, wreck); draw the first only.
         // shortcut: no distance-based switching yet (the lodSelector templates define it).
+        // Cockpits (49 in bf1942: two children, the second's geometry 1P_...): both kept, tagged; the game shows the
+        // inside one in first person (their distance selectors, 1-20 m, read as the eye being inside).
+        bool cockpit = false;
+        if (lower(t->type) == "lodobject" && children.size() == 2)
+            if (const ConObject* in = find("objecttemplate", children[1].name))
+                for (auto& [k, a] : in->props)
+                    if (k == "geometry" && !a.empty() && lower(a[0]).rfind("1p", 0) == 0) cockpit = true;
+        if (cockpit) {
+            for (size_t i = 0; i < 2; ++i) {
+                if (hide && hide(lower(children[i].name))) continue;
+                Anim ca = anim;
+                ca.cockpit = static_cast<int>(i) + 1;
+                const Child& c = children[i];
+                object(c.name, world * translate(c.pos[0], c.pos[1], c.pos[2]) * rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, 0, ca);
+            }
+            return;
+        }
         if (lower(t->type) == "lodobject" && children.size() > 1) {
             // A destroyed vehicle shows its last detail level when that is a wreck (complex, simple, wreck).
             bool to_wreck = wreck && children.size() >= 3 && lower(children.back().name).find("wreck") != std::string::npos;
@@ -191,8 +211,9 @@ std::vector<DrawItem> build_scene(const Con& con, const Vfs& vfs, std::map<std::
 
 std::vector<DrawItem> build_object(const Con& con, const Vfs& vfs, const std::string& name, const Mat4& world,
                                    std::map<std::string, int>& skipped, const JointFn& joint,
-                                   const std::function<bool(const std::string&)>& hide, bool wreck) {
+                                   const std::function<bool(const std::string&)>& hide, bool wreck, std::vector<Node>* nodes) {
     Builder b{con, vfs, skipped, hide, {}, 0, nullptr, nullptr, true, false, {}, {}};
+    b.nodes = nodes;
     b.joint = &joint;
     b.wreck = wreck;
     b.follow_spawners = false;

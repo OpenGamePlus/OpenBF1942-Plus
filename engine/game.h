@@ -446,7 +446,10 @@ private:
     size_t chute_first = 0, chute_parts = 0;  // the parachute's draw items (far below while closed)
     size_t fp_first = 0, fp_parts = 0;        // first-person arms and body (far below in third person)
     bool first_person = false;
-    bool gunner_view = false;  // in a vehicle: V puts the camera on the seat's weapon
+    bool gunner_view = true;    // in a vehicle: first person (the seat's Camera, else the weapon); V: the chase view
+    Mat4 eye_;                  // the player's seat Camera node, posed (world)
+    bool has_eye_ = false;
+    bool cockpits_hidden_ = false;  // static cockpit insides hidden once
     float hands[3] = {-0.12f, -1.56f, 0.1f};  // center1pHands: the 1p rig's origin from the camera
     float chute_k = 0;                         // setParachuteDrag / mass of the player's soldier
     float fall_damage(int character, float full);  // hit points lost on the last landing

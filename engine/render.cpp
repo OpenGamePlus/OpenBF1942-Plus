@@ -937,6 +937,10 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             for (size_t i = sv.first; i < sv.first + sv.parts && i < scene.size(); ++i) overlay[i] = 1;
             for (size_t i = sv.held_first; i < sv.held_first + sv.held_parts && i < scene.size(); ++i) overlay[i] = 1;
         }
+        // A vehicle's cockpit inside in view (the game hides the others far below): drawn last like the 1p arms,
+        // with the world's field of view so it frames the scene.
+        for (size_t i = 0; i < scene.size(); ++i)
+            if (scene[i].cockpit == 2 && scene[i].world.m[13] > -5000) overlay[i] = 1, fov1p = fov1p > 0 ? fov1p : 1.0f;
         auto draw_item = [&](size_t i) {
             const DrawItem& item = scene[i];
             auto hw = held.find(i);

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Cockpit first-person view
+
+- Vehicles start in first person, as the original's captures show: the seat's `Camera` node is the eye and the cockpit `LodObject`'s `1P_` inside (49 in bf1942) is drawn over the scene; the Sherman's sight frame now matches the capture. Only the seat's weapons of the vehicle itself are drawn (no back-face culling). V: chase view. First try showed nothing: the static-cockpit hiding ran after the vehicles' pose.
+
 ## 2026-12-20 — Original crosshair
 
 - From maintainer captures of the original (1920 × 1080): yellow 2 px ticks, 10 units long and 4 from the centre in the stretched 800 × 600 layout, a centre dot, opening with deviation. Ours was white and fixed. Original screenshots land as TGA in `<BF1942_DIR>/ScreenShots`.

@@ -22,6 +22,14 @@ struct DrawItem {
     int spawn = -1;        // index into build_scene's spawn points, if spawned
     std::string bone;      // skeleton bone it follows: bindToSkeletonPart / useSkeletonPartAsMain (hand weapons)
     int team = 0;          // a ControlPoint's setTeamGeometry variant (its flag for team 1 or 2); 0 for everything else
+    int cockpit = 0;       // a cockpit LodObject's part: 1 the outside, 2 the inside (1P_ geometry), shown in first person
+};
+
+// A visited template of build_object's tree, in pre-order: Camera nodes give the first-person eye.
+struct Node {
+    std::string name, type;  // lower case
+    int depth = 0;
+    Mat4 world;
 };
 
 // What an ObjectSpawner places (the template its team would get) and where.
@@ -47,7 +55,8 @@ using JointFn = std::function<Mat4(const std::string& name, int occurrence)>;
 // destroyer's landing craft) are not followed: what they place is a vehicle of its own.
 std::vector<DrawItem> build_object(const Con& con, const Vfs& vfs, const std::string& name, const Mat4& world,
                                    std::map<std::string, int>& skipped, const JointFn& joint = nullptr,
-                                   const std::function<bool(const std::string&)>& hide = nullptr, bool wreck = false);
+                                   const std::function<bool(const std::string&)>& hide = nullptr, bool wreck = false,
+                                   std::vector<Node>* nodes = nullptr);
 // "x/y/z" -> 3 floats; atof semantics, missing parts are 0.
 void parse_vec3(const std::string& s, float out[3]);
 
