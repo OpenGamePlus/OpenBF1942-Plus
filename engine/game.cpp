@@ -39,6 +39,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         bodies += phys.add_scene(fixed, vfs, ladders);
         std::printf("physics: %zu static bodies, %zu ladders\n", bodies, phys.ladders());
     }
+    int drive_at = -1;  // the --drive vehicle
     const std::string& drive = opt.drive;
     const std::string& play = opt.play;
     float cx = cam.x, cz = cam.z, yaw = cam.yaw;
@@ -66,6 +67,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         add_vehicle(drive, translate(sx, std::max(hm.height(r, c), info.water_level) + 1, sz) * rotation_ypr(yaw * 57.29578f, 0, 0));
         if (vehicles.size() == before) throw std::runtime_error("--drive " + drive + ": not a vehicle that can move");
         if (play.empty()) cur = static_cast<int>(before);
+        drive_at = static_cast<int>(before);
         const VehicleDef& def = *def_for(drive);
         std::printf("drive %s: mass %.0f, %zu wheels, %zu wings, %zu floats, %zu hull points, %zu parts\n", drive.c_str(), def.mass,
                     def.wheels.size(), def.wings.size(), def.floats.size(), def.hull.size() / 3, vehicles.back().parts);
@@ -376,6 +378,11 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     hand_ammo = Ammo::full(hand);
     player_hp = hitpoints(soldier_tmpl);
     if (cam.x < 0) cam.x = info.world_size * 0.15f, cam.y = 300, cam.z = info.world_size * 0.15f;  // default: corner, looking across
+    if (drive_at >= 0 && player >= 0) {  // --drive with --play: the player starts in it
+        Mat4 t = phys.transform(vehicles[static_cast<size_t>(drive_at)].id);
+        phys.place_character(player, t.m[12], t.m[13] + 3, t.m[14]);
+        get_in_out();
+    }
 }
 
 void Game::print_weapon() const {
@@ -2568,13 +2575,14 @@ void Game::demo_play(float sim_seconds) {
     for (int i = 0; i < 120; ++i) walk(1, 0, false, false), tick();
     walk(0, 0, false, false);
     track("ran 2 s");
-    get_in_out();
+    const bool aboard = cur >= 0;  // started in the --drive vehicle: stays in
+    if (!aboard) get_in_out();
     for (int i = 0; i < 120 && cur >= 0; ++i) {
         phys.drive(vehicles[static_cast<size_t>(cur)].id, 1, 0);
         fire(now);
         tick();
     }
-    get_in_out();
+    if (!aboard) get_in_out();
     for (int i = 0; i < 60; ++i) tick();
     track("end");
     for (int i = 0; i < static_cast<int>(sim_seconds * 60) && !game.winner; ++i) walk(0, 0, false, false), tick();
@@ -2716,7 +2724,9 @@ void Game::pose() {
         if (player_dead) std::copy(player_died, player_died + 3, p);  // the character itself is parked far below the world
         // The soldier faces the camera direction; hidden far below while in a vehicle or seen in first person.
         bool fp = first_person && cur < 0 && !player_dead;
-        const Seat* in_seat = shown_seat(cur, seat);  // seated where the seat shows its soldier (Willys, gunners on top)
+        // seated where the seat shows its soldier (Willys, gunners on top); not in the seat's first-person view, where the
+        // body stood in front of the eye
+        const Seat* in_seat = gunner_view ? nullptr : shown_seat(cur, seat);
         Mat4 w = in_seat ? seated(cur, *in_seat)
                  : cur >= 0 || fp ? translate(0, -10000, 0) : translate(p[0], p[1], p[2]) * rotation_ypr(cam.yaw * 57.29578f, 0, 0);
         std::vector<DrawItem> parts = build_object(con, vfs, soldier_tmpl, w, skipped, nullptr, hide_1p);
@@ -2854,6 +2864,16 @@ HudInfo Game::hud_info() const {
             if (kn.find(c) != std::string::npos) cls = c;
         if (kn.find("antitank") != std::string::npos || kn.find("_at") != std::string::npos) cls = "at";
         if (!cls.empty()) h.health_empty = "menu/texture/ingame/healthbar_empty_" + cls + "_64x64", h.health_full = "menu/texture/ingame/healthbar_full_" + cls + "_64x64";
+    }
+    if (const ConObject* st = object_template(soldier_tmpl)) {
+        const char* want = cur < 0 && posture == 2 ? "setsoldierproneicon" : cur < 0 && posture == 1 ? "setsoldiercrouchicon" : "setsoldierstandingicon";
+        for (auto& [k, a] : st->props)
+            if (k == want && !a.empty()) {
+                std::string f = lower(a[0]);
+                f.erase(std::remove(f.begin(), f.end(), '"'), f.end());
+                if (auto dot = f.rfind('.'); dot != std::string::npos) f.erase(dot);
+                h.soldier_icon = "menu/texture/" + f;
+            }
     }
     if (const ConObject* w = cur < 0 ? object_template(hand.name) : nullptr)
         for (auto& [k, a] : w->props) {

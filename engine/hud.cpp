@@ -152,6 +152,9 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         const float top = 2 + (1 - static_cast<float>(std::clamp(in.hp, 0, 100)) / 100) * 59;
         V(47.5f, 525, 64, 64, in.health_empty, 0, 0, 1, 1);
         V(47.5f, 525 + top, 22, 64 - top, in.health_full, 0, top / 64, 22.0f / 64, 1);
+        // the soldier's figure right of it, 64 x 64 at (89, 522.5) (maintainer captures: 58 x 116 px of figure at
+        // 226, 944 at 1920 x 1080), standing in a vehicle
+        if (!in.soldier_icon.empty()) V(89, 522.5f, 64, 64, in.soldier_icon, 0, 0, 1, 1);
         by = 525 * sy - 2 * s;
     } else {
         solid(10 * s, by, 104 * s, lh, shade);

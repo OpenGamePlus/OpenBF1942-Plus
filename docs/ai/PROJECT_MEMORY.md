@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Soldier figure, out-of-bounds hatching, starting in a vehicle
+
+- The soldier's figure (`setSoldier*Icon` by posture) right of the health bar; the minimap hatches ground outside the world (combat area or material 7) red in screen space.
+- `--play` with `--drive` starts in that vehicle (for HUD checks); the player's seated body is no longer drawn in the seat's first-person view (it stood in front of the eye in a Willys).
+
 ## 2026-12-20 — Respawn panel and tank turret dial
 
 - Dead: "TIME TO SPAWN: n" and "SPAWN POINT SELECTED" boxes top centre, the radio bar hidden (the old "back in n s" note dropped). In a tank: the original's turret dial textures, the gun turned to the turret's angle on the hull (unverified which part turns). Teammates' names in blue over their heads (range 100 m guessed).

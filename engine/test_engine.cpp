@@ -1226,6 +1226,12 @@ int main() {
             assert(tq.size() > hud_layout(f, info, 800, 600).size());  // the test font's glyphs of "[A]"
             assert(std::any_of(tq.begin(), tq.end(), [](const HudQuad& q) { return q.y == 300 && q.rgba[2] > 0.8f && q.rgba[0] < 0.2f; }));
         }
+        {  // the soldier's figure right of the health bar, 64 x 64 at (89, 522.5)
+            HudInfo t = info;
+            t.health_empty = "h_e", t.health_full = "h_f", t.soldier_icon = "menu/texture/soldier/icon_us_soldier_standing";
+            std::vector<HudQuad> tq = hud_layout(f, t, 800, 600);
+            assert(std::any_of(tq.begin(), tq.end(), [&](const HudQuad& q) { return q.tex == t.soldier_icon && q.x == 89 && q.y == 522.5f && q.w == 64; }));
+        }
         {  // a kill line: the killer's flag at (10, 104) and the text in its team colour (allies blue)
             HudInfo k = info;
             k.feed = {{"A", "menu/texture/flag_us", 2}};

@@ -70,6 +70,7 @@ struct HudInfo {
     int radio_open = -1;                  // the open category (0-6), -1 closed
     std::vector<RadioButton> radio_row;   // 8 keys: the categories (closed) or the messages and F8 cancel (open)
     // original HUD textures (VFS paths without extension; empty: drawn as plain bars and text)
+    std::string soldier_icon;  // the soldier template's setSoldierStandingIcon / CrouchIcon / ProneIcon by posture
     std::string health_empty, health_full;  // menu/texture/ingame/healthbar_*_<kit>_64x64 (the vehicle's on board)
     std::string ammo_empty, ammo_full;      // the weapon's setAmmoBar / setAmmoBarFill
     float ammo_rows = 0;                    // setAmmoBarSize: texels of the fill, from the bottom

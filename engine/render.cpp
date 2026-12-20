@@ -554,7 +554,29 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
                 const float w[3] = {0.12f, 0.30f, 0.45f};
                 for (int k = 0; k < 3; ++k) c[k] = static_cast<uint8_t>(static_cast<float>(c[k]) * 0.25f + w[k] * 255 * 0.75f);
             }
-    for (size_t k = 3; k < mm.size(); k += 4) mm[k] = 255;
+    // Alpha marks what the original counts as outside the world (terrain.md): past game.setActiveCombatArea or on
+    // material 7; the HUD hatches it (0 outside, 255 inside).
+    {
+        float area[4] = {0, 0, info.world_size, info.world_size};
+        for (auto& [m, a] : con.settings["game"])
+            if (m == "setactivecombatarea" && a.size() >= 4)
+                for (int k = 0; k < 4; ++k) area[k] = static_cast<float>(std::atof(a[static_cast<size_t>(k)].c_str()));
+        std::vector<uint8_t> mat;
+        int ms = info.material_size;
+        if (!info.material_map.empty() && ms > 0 && vfs.has(Vfs::key(info.material_map) + ".raw")) mat = vfs.read(Vfs::key(info.material_map) + ".raw");
+        if (mat.size() != static_cast<size_t>(ms) * static_cast<size_t>(std::max(ms, 0))) mat.clear();
+        for (int j = 0; j < mm_n; ++j)
+            for (int i = 0; i < mm_n; ++i) {
+                float x = (static_cast<float>(i) + 0.5f) / mm_n * info.world_size, z = (static_cast<float>(j) + 0.5f) / mm_n * info.world_size;
+                bool out = x < area[0] || z < area[1] || x > area[0] + area[2] || z > area[1] + area[3];
+                if (!mat.empty() && info.world_size > 0) {
+                    int c = std::clamp(static_cast<int>(x / info.world_size * static_cast<float>(ms)), 0, ms - 1);
+                    int r = std::clamp(static_cast<int>(z / info.world_size * static_cast<float>(ms)), 0, ms - 1);
+                    out = out || mat[static_cast<size_t>(r) * static_cast<size_t>(ms) + static_cast<size_t>(c)] == 7;
+                }
+                mm[(static_cast<size_t>(j) * mm_n + i) * 4 + 3] = out ? 0 : 255;
+            }
+    }
     glActiveTexture(GL_TEXTURE0);
     minimap_tex = upload_texture(Image{mm_n, mm_n, mm});
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -1041,8 +1063,20 @@ layout(location = 0) in vec2 pos; layout(location = 1) in vec2 uv; layout(locati
 uniform vec2 screen; out vec2 v_uv; out vec4 v_col;
 void main() { gl_Position = vec4(pos.x / screen.x * 2.0 - 1.0, 1.0 - pos.y / screen.y * 2.0, 0.0, 1.0); v_uv = uv; v_col = col; })";
         static const char* fs = R"(#version 330 core
-in vec2 v_uv; in vec4 v_col; uniform sampler2D font; uniform int alpha_only; out vec4 o;
-void main() { o = v_uv.x < 0.0 ? v_col : alpha_only == 1 ? vec4(v_col.rgb, v_col.a * texture(font, v_uv).a) : v_col * texture(font, v_uv); })";
+in vec2 v_uv; in vec4 v_col; uniform sampler2D font; uniform int alpha_only; uniform vec2 screen; out vec4 o;
+void main() {
+    if (v_uv.x < 0.0) { o = v_col; return; }
+    vec4 t = texture(font, v_uv);
+    if (alpha_only == 1) { o = vec4(v_col.rgb, v_col.a * t.a); return; }
+    if (alpha_only == 2) {  // the minimap: alpha 0 is outside the world, hatched red as the original's (stripes rising
+        // to the right, ~10 px apart at 1080 lines; maintainer capture), in screen space so the zoom keeps them
+        float s = fract((gl_FragCoord.y - 0.6 * gl_FragCoord.x) / (10.0 * screen.y / 1080.0));
+        vec3 c = t.a < 0.5 ? (s < 0.5 ? mix(t.rgb, vec3(0.55, 0.12, 0.1), 0.45) : t.rgb * 0.8) : t.rgb;
+        o = v_col * vec4(c, 1.0);
+        return;
+    }
+    o = v_col * t;
+})";
         p.hud_prog = glCreateProgram();
         glAttachShader(p.hud_prog, compile(GL_VERTEX_SHADER, vs));
         glAttachShader(p.hud_prog, compile(GL_FRAGMENT_SHADER, fs));
@@ -1101,7 +1135,7 @@ void main() { o = v_uv.x < 0.0 ? v_col : alpha_only == 1 ? vec4(v_col.rgb, v_col
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         }
-        glUniform1i(u_alpha, tex.empty());  // the font's gray TGA is coverage; other textures are colour
+        glUniform1i(u_alpha, tex.empty() ? 1 : tex == "@minimap" ? 2 : 0);  // the font's gray TGA is coverage; other textures are colour
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(v.size() * 4), v.data(), GL_STREAM_DRAW);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(v.size() / 8));
     }
