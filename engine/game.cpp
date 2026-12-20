@@ -40,6 +40,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         std::printf("physics: %zu static bodies, %zu ladders\n", bodies, phys.ladders());
     }
     int drive_at = -1;  // the --drive vehicle
+    bool drive_parked = false;  // --play with --drive: start in the nearest parked one
     const std::string& drive = opt.drive;
     const std::string& play = opt.play;
     float cx = cam.x, cz = cam.z, yaw = cam.yaw;
@@ -63,14 +64,21 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         sx += std::sin(yaw) * 10, sz += std::cos(yaw) * 10;
         float cell = info.world_size / static_cast<float>(hm.n);
         int r = std::clamp(static_cast<int>(sz / cell), 0, hm.n - 1), c = std::clamp(static_cast<int>(sx / cell), 0, hm.n - 1);
+        // --play: a parked one of that kind, the nearest to the player (chosen once the player is placed); a new one at
+        // the camera spot could land in a bunker (Battle_of_Britain's Spitfire). Else a new one in front of the camera.
+        for (size_t i = 0; !play.empty() && i < vehicles.size(); ++i)
+            if (lower(vehicles[i].name) == lower(drive)) drive_parked = true;
         size_t before = vehicles.size();
-        add_vehicle(drive, translate(sx, std::max(hm.height(r, c), info.water_level) + 1, sz) * rotation_ypr(yaw * 57.29578f, 0, 0));
-        if (vehicles.size() == before) throw std::runtime_error("--drive " + drive + ": not a vehicle that can move");
-        if (play.empty()) cur = static_cast<int>(before);
-        drive_at = static_cast<int>(before);
+        if (!drive_parked) {
+            add_vehicle(drive, translate(sx, std::max(hm.height(r, c), info.water_level) + 1, sz) * rotation_ypr(yaw * 57.29578f, 0, 0));
+            if (vehicles.size() == before) throw std::runtime_error("--drive " + drive + ": not a vehicle that can move");
+            drive_at = static_cast<int>(before);
+        }
+        if (play.empty()) cur = drive_at;
+        if (drive_parked) drive_at = 0;  // placeholder, the nearest is picked below
         const VehicleDef& def = *def_for(drive);
         std::printf("drive %s: mass %.0f, %zu wheels, %zu wings, %zu floats, %zu hull points, %zu parts\n", drive.c_str(), def.mass,
-                    def.wheels.size(), def.wings.size(), def.floats.size(), def.hull.size() / 3, vehicles.back().parts);
+                    def.wheels.size(), def.wings.size(), def.floats.size(), def.hull.size() / 3, vehicles[static_cast<size_t>(drive_at)].parts);
     }
 
     // Playable soldier (--play): a character capsule at the camera spot; its parts are appended like the vehicle's.
@@ -382,6 +390,16 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     player_hp = hitpoints(soldier_tmpl);
     if (cam.x < 0) cam.x = info.world_size * 0.15f, cam.y = 300, cam.z = info.world_size * 0.15f;  // default: corner, looking across
     if (drive_at >= 0 && player >= 0) {  // --drive with --play: the player starts in it
+        if (drive_parked) {
+            float p[3];
+            phys.character_position(player, p);
+            float best = 1e30f;
+            for (size_t i = 0; i < vehicles.size(); ++i) {
+                const Mat4& w = vehicles[i].start;
+                float d = (w.m[12] - p[0]) * (w.m[12] - p[0]) + (w.m[14] - p[2]) * (w.m[14] - p[2]);
+                if (lower(vehicles[i].name) == lower(drive) && d < best) best = d, drive_at = static_cast<int>(i);
+            }
+        }
         Mat4 t = phys.transform(vehicles[static_cast<size_t>(drive_at)].id);
         phys.place_character(player, t.m[12], t.m[13] + 3, t.m[14]);
         get_in_out();
