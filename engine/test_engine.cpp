@@ -294,6 +294,21 @@ int main() {
         phys.drive(v, 1, 1);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         assert(phys.transform(v).m[12] > 65);
+        // A stationary gun (fixed) stays where it was placed, in the air too, and its turret still turns with the look input.
+        {
+            VehicleDef gun;
+            gun.fixed = true;
+            gun.hull = car.hull;
+            JointDef j;
+            j.input[0] = JointDef::LookX, j.mn[0] = -90, j.mx[0] = 90, j.speed[0] = 60;  // yaw
+            gun.joints[{"turret", 0}] = j;
+            int g = phys.add_vehicle(gun, translate(80, 5, 30));
+            phys.drive(g, 1, 0);
+            phys.look(g, 1, 0, 0);
+            for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
+            Mat4 gt = phys.transform(g), turret = phys.joint(g, "turret", 0);
+            assert(gt.m[12] == 80 && gt.m[13] == 5 && gt.m[14] == 30 && std::fabs(turret.m[8]) > 0.5f);  // turned about y
+        }
         // A car pushed under the terrain (one-sided) comes back on top instead of falling forever.
         int under = phys.add_vehicle(car, translate(30, -5, 100));
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);

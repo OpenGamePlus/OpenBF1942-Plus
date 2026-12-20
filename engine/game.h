@@ -225,6 +225,7 @@ private:
         std::string name;
         size_t first = 0, parts = 0;
         bool plane = false, ship = false;
+        bool fixed = false;  // a stationary gun (VehicleDef::fixed)
         int team = 0;  // of its crew; 0 empty
         float len = 0, throttle = 0, muzzles_at = -1;
         float hp = 100;

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Stationary guns
+
+- MG nests, AA guns, artillery and static ships (armed `PlayerControlObject`s with no wheels, wings or floats) are now vehicles with a static body: 1018 more of the 2587 spawner placements, manned by the player with their sights and HUD. Bots skip them (they boarded 450 in a sweep and scored once).
+
 ## 2026-12-20 — Weapon zoom
 
 - Right mouse on foot toggles the weapon's `zoomFov` (camera field of view now variable); scopes (`useScope`, `setScopeIcon`) draw their overlay and hide the 1p weapon; bolt-action `unZoomBetweenFireTime`. The zoomed 1p weapon offset (`soldierZoomPosition`) is not applied.

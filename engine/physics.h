@@ -102,6 +102,8 @@ struct VehicleDef {
     float turn_rate = 0;        // deg/s at full steer, tracked only
     bool plane = false;         // c_ETPlane: the engine is thrust, wheels roll freely
     bool ship = false;          // has a c_ETShip engine: propeller thrust only in water
+    bool fixed = false;         // no wheels, wings or floats but an armed seat: a stationary gun (MG nest, AA, artillery, a
+                                // static ship); its body stays where it was placed, its turret joints still turn
     float thrust = 0;           // aircraft and ships: m/s^2 at full throttle, summed over engines
     std::vector<FloatDef> floats;
     std::map<std::pair<std::string, int>, JointDef> joints;  // (lower template name, occurrence) as JointFn

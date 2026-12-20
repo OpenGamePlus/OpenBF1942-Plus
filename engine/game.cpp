@@ -408,7 +408,9 @@ const VehicleDef* Game::def_for(const std::string& name) {
         std::unique_ptr<VehicleDef> d;
         try {
             VehicleDef v = vehicle_def(con, vfs, name);
-            if (!v.wheels.empty() || !v.wings.empty() || !v.floats.empty()) d = std::make_unique<VehicleDef>(std::move(v));
+            bool armed = std::any_of(v.seats.begin(), v.seats.end(), [](const SeatDef& s) { return !s.weapon.name.empty(); });
+            v.fixed = v.wheels.empty() && v.wings.empty() && v.floats.empty() && armed;
+            if (!v.wheels.empty() || !v.wings.empty() || !v.floats.empty() || v.fixed) d = std::make_unique<VehicleDef>(std::move(v));
         } catch (const std::exception&) {
         }
         it = defs.emplace(lower(name), std::move(d)).first;
@@ -681,7 +683,7 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
         if (w.strength > 0) check(w.pos[0], w.pos[1] - w.radius, w.pos[2]);
     if (lift > 0) world = translate(0, lift + 0.05f, 0) * world;
     Veh v;
-    v.id = phys.add_vehicle(*def, world), v.name = name, v.plane = def->plane, v.ship = def->ship, v.first = scene.size(), v.start = world;
+    v.id = phys.add_vehicle(*def, world), v.name = name, v.plane = def->plane, v.ship = def->ship, v.fixed = def->fixed, v.first = scene.size(), v.start = world;
     for (size_t i = 2; i < def->hull.size(); i += 3) v.len = std::max(v.len, std::fabs(def->hull[i]));
     for (DrawItem& item : build_object(con, vfs, name, Mat4::identity(), skipped)) ++v.parts, scene.push_back(std::move(item));
     v.wreck_first = scene.size();
@@ -1622,7 +1624,8 @@ void Game::board(Bot& b, float t) {
     for (size_t vi = 0; vi < vehicles.size(); ++vi) {
         Veh& v = vehicles[vi];
         bool boat = troop_boat(v), big = v.ship && !boat;
-        if (v.wrecked || (v.team && v.team != b.team)) continue;
+        // shortcut: not stationary guns; bots boarded 450 of them in a sweep but scored one kill and ran for flags less
+        if (v.wrecked || v.fixed || (v.team && v.team != b.team)) continue;
         Mat4 m = phys.transform(v.id);
         float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
         if (dx * dx + dz * dz > (10 + v.len) * (10 + v.len)) continue;
@@ -1760,6 +1763,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         phys.look(v.id, 0, 0, b.vseat);
     }
     (void)target_veh;
+    if (v.fixed) return;  // a stationary gun is only aimed (bots do not board them: see board())
     if (b.vseat != 0) return;
     if (v.plane) return fly(b, t, target);
     // Driving: the nearest flag its team does not hold that its vehicle map connects to (else straight off cliffs

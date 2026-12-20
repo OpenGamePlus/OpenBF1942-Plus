@@ -175,7 +175,7 @@ Ours (shortcuts): Jolt reports the hull's contacts as they begin; wheels are ray
 
 ## Parked vehicles
 
-With `--play` or `--drive` every `ObjectSpawner` placement that can move (wheels, wings or floats; stationary guns stay static) becomes a physics vehicle at its retail position, team as in the viewer. `build_object` does not follow spawners inside a vehicle (a destroyer's landing craft are vehicles of their own).
+With `--play` or `--drive` every `ObjectSpawner` placement that can move (wheels, wings or floats) becomes a physics vehicle at its retail position, team as in the viewer. So does every stationary gun: a `PlayerControlObject` tree with no wheels, wings or floats but an armed seat (MG nests, `AA_Allies`, `Flak38`, `Pak40`, `DefGun`, the static `FletcherStatic` destroyer; 1018 of the 2587 spawner placements on the 78 levels). Its body is static, so it stays where the level puts it, while its turret joints turn with the seat's look input; the player mans it like any seat (first-person sight, HUD panels). Bots do not board stationary guns (shortcut: in a sweep they boarded 450, scored one kill and ran for flags less); the original AI's use of them is unread. `build_object` does not follow spawners inside a vehicle (a destroyer's landing craft are vehicles of their own).
 
 | Fix | Why |
 |---|---|

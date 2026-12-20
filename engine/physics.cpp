@@ -705,7 +705,7 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     }
     Vec3 c0(world.m[0], world.m[1], world.m[2]), c1(world.m[4], world.m[5], world.m[6]), c2(world.m[8], world.m[9], world.m[10]);
     Quat rot = Mat44(Vec4(c0.Normalized(), 0), Vec4(c1.Normalized(), 0), Vec4(c2.Normalized(), 0), Vec4(0, 0, 0, 1)).GetQuaternion().Normalized();
-    BodyCreationSettings bs(shape, RVec3(world.m[12], world.m[13], world.m[14]), rot, EMotionType::Dynamic, kMoving);
+    BodyCreationSettings bs(shape, RVec3(world.m[12], world.m[13], world.m[14]), rot, def.fixed ? EMotionType::Static : EMotionType::Dynamic, kMoving);
     bs.mOverrideMassProperties = EOverrideMassProperties::CalculateInertia;
     bs.mMassPropertiesOverride.mMass = def.mass;
     bs.mLinearDamping = 0;  // drag is ours
@@ -729,8 +729,8 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     Vec3 c0(world.m[0], world.m[1], world.m[2]), c1(world.m[4], world.m[5], world.m[6]), c2(world.m[8], world.m[9], world.m[10]);
     Quat rot = Mat44(Vec4(c0.Normalized(), 0), Vec4(c1.Normalized(), 0), Vec4(c2.Normalized(), 0), Vec4(0, 0, 0, 1)).GetQuaternion().Normalized();
     BodyInterface& bi = p_->sys.GetBodyInterface();
-    bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, EActivation::Activate);
-    bi.SetLinearAndAngularVelocity(v.id, Vec3::sZero(), Vec3::sZero());
+    bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, v.def.fixed ? EActivation::DontActivate : EActivation::Activate);
+    if (!v.def.fixed) bi.SetLinearAndAngularVelocity(v.id, Vec3::sZero(), Vec3::sZero());
     v.throttle = v.steer = v.pitch = v.roll = 0;
     for (auto& l : v.looks) l = {0, 0};
     std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
@@ -753,6 +753,7 @@ void Physics::set_velocity(int vehicle, float x, float y, float z) {
 void Physics::Impl::forces(Vehicle& v) {
     BodyInterface& bi = sys.GetBodyInterface();
     const VehicleDef& d = v.def;
+    if (d.fixed) return;  // a stationary gun: only its joints move (animate)
     RMat44 T = bi.GetWorldTransform(v.id);
     Vec3 up = T.GetAxisY(), lin = bi.GetLinearVelocity(v.id), ang = bi.GetAngularVelocity(v.id);
     RVec3 com = bi.GetCenterOfMassPosition(v.id);
@@ -1264,6 +1265,7 @@ void Physics::step(float dt) {
         BodyInterface& bi = p_->sys.GetBodyInterface();
         for (size_t i = 0; i < p_->vehicles.size(); ++i) {  // splashing down: the speed it entered the water with
             auto& v = p_->vehicles[i];
+            if (v.def.fixed) continue;
             RVec3 com = bi.GetCenterOfMassPosition(v.id);
             bool wet = com.GetY() < p_->water;
             if (wet && !v.wet && !v.def.ship) {
