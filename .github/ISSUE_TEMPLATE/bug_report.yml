@@ -1,0 +1,44 @@
+name: Bug report
+description: Something works wrong, crashes, or differs from the original game
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Please do **not** attach files from your Battlefield 1942 folder, and nothing that shows your CD key.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The zip's name (for example v0.1.0), or the commit if you built it yourself
+    validations:
+      required: true
+  - type: input
+    id: level
+    attributes:
+      label: Level and options
+      description: The level and the play.bat options (for example `Market_Garden --play 2 --drive Sherman`); the mod if not bf1942
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what happened, and what you expected (what the original game does, if you know)
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: play.log
+      description: Drag the play.log written next to play.bat here, or paste its end. It shows your in-game player name; edit it out if you prefer
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: Optional. A screenshot of the original game at the same spot helps a lot with visual differences
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Windows version and graphics card

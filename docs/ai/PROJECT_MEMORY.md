@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — First release prepared (Windows zip)
+
+- `.github/workflows/release.yml` builds a Windows zip on GitHub (exe, SDL2 / epoxy DLLs, MSVC runtime, licences, `dist/windows/play.bat` and `README.txt`) and attaches it to a draft release on a `v*` tag; bug report issue form; READMEs point to Releases. `play.bat` asks for the install folder once (or finds `..\Mods`), keeps it in `bf1942_dir.txt`; tried on Windows with a wrong path, the right one and a second run.
+
 ## 2026-12-20 — Static collision faces the right way
 
 - Collision meshes wind outward faces clockwise; Jolt takes counter-clockwise as the front and its contacts ignore back faces, so every static mesh was inside out: a Sherman sank through Battle_of_Britain's bridge deck, and hulls touching a mesh were trapped by its inner faces. The physics now reverses the order; unit test with a file-wound floor.

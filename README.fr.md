@@ -50,7 +50,9 @@
 
 ## Comment jouer
 
-Il n'y a pas encore de builds prêts à l'emploi : compilez le moteur (voir [Compilation](#compilation)) et indiquez-lui votre dossier Battlefield 1942, celui qui contient `Mods/` :
+**Windows :** téléchargez le zip depuis [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), décompressez-le et lancez `play.bat` ; la première fois, il demande votre dossier Battlefield 1942, celui qui contient `Mods/`. En cas de problème : [ouvrez une issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) avec le `play.log` qu'il écrit.
+
+**Depuis les sources** (Linux, Windows) : compilez le moteur (voir [Compilation](#compilation)) et indiquez-lui ce dossier :
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # conquête dans l'équipe 2, kit d'assaut

@@ -1,0 +1,59 @@
+name: release
+# Windows build as a zip. A v* tag: a draft release with the zip, published by hand after a look.
+# Run by hand (workflow_dispatch): the zip as a workflow artifact only.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Dependencies (vcpkg)
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install sdl2 libepoxy pkgconf --triplet x64-windows
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Configure
+        shell: pwsh
+        run: |
+          $v = $env:VCPKG_INSTALLATION_ROOT
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$v\scripts\buildsystems\vcpkg.cmake" `
+            "-DPKG_CONFIG_EXECUTABLE=$v\installed\x64-windows\tools\pkgconf\pkgconf.exe"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Build
+        run: cmake --build build
+      - name: Engine tests
+        run: build\test_engine.exe
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:GITHUB_SHA.Substring(0, 7) }
+          $dir = "OpenBF1942-Plus-$name-windows-x64"
+          $v = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
+          New-Item -ItemType Directory "$dir\licenses" | Out-Null
+          Copy-Item build\obf_mapview.exe, build\*.dll, dist\windows\play.bat, dist\windows\README.txt $dir
+          Copy-Item LICENSE "$dir\LICENSE.txt"
+          Copy-Item "$v\share\sdl2\copyright" "$dir\licenses\SDL2.txt"
+          Copy-Item "$v\share\libepoxy\copyright" "$dir\licenses\libepoxy.txt"
+          Copy-Item build\_deps\joltphysics-src\LICENSE "$dir\licenses\JoltPhysics.txt"
+          # the MSVC runtime, so players need no Visual C++ redistributable installed
+          Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC14*.CRT\*.dll" $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          "ZIP=$dir.zip" | Out-File -Append $env:GITHUB_ENV
+          Get-ChildItem -Recurse $dir | Select-Object -ExpandProperty Name
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: ${{ env.ZIP }}
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" "${{ env.ZIP }}" --draft --title "OpenBF1942-Plus ${{ github.ref_name }}" --notes-file dist/release-notes.md

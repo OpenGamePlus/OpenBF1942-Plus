@@ -7,7 +7,9 @@ Last updated: 2026-11-10
 ```
 AGENTS.md            agent entry point
 CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_sim, test_engine)
-.github/workflows/   CI: build, engine tests, tool tests, doc checks
+.github/workflows/   CI: build, engine tests, tool tests, doc checks; release.yml: Windows zip, draft release on a v* tag
+.github/ISSUE_TEMPLATE/ bug report form
+dist/                release packaging: windows/play.bat + README.txt (in the zip), release-notes.md
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, architecture/adr/, roadmap/, ai/
 engine/              C++ engine: rfa, vfs, dds, terrain, con, sm, tm, anim, scene, physics, damage, conquest, nav, audio, sound, hud, net, game, render, mat.h, mapview.cpp, sim.cpp, test_engine.cpp

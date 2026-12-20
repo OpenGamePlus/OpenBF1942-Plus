@@ -50,7 +50,9 @@
 
 ## Wie man spielt
 
-Es gibt noch keine fertigen Builds: Kompiliere die Engine (siehe [Kompilieren](#kompilieren)) und gib ihr deinen Battlefield-1942-Ordner an, den mit `Mods/`:
+**Windows:** Lade das Zip unter [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) herunter, entpacke es und starte `play.bat`; beim ersten Mal fragt es nach deinem Battlefield-1942-Ordner, dem mit `Mods/`. Probleme: [Öffne ein Issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) mit der `play.log`, die es schreibt.
+
+**Aus dem Quellcode** (Linux, Windows): Kompiliere die Engine (siehe [Kompilieren](#kompilieren)) und gib ihr diesen Ordner an:
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # Conquest in Team 2, Sturm-Kit

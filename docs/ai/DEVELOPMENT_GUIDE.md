@@ -18,6 +18,13 @@
 
 - Imperative subject, body says why. One topic per commit; code and the docs it affects together.
 
+## Releases
+
+- Version tags `vMAJOR.MINOR.PATCH`; `0.x` while the engine is a prototype.
+- Pushing a `v*` tag runs `.github/workflows/release.yml` on Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `dist/windows/play.bat` and `README.txt`, the AGPL text and the third-party licences) attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Running the workflow by hand builds the zip as an artifact only.
+- Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and the zip has been tried once on Windows with a real install.
+- The zip never holds game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` (it carries the player's name; the template says so).
+
 ## Doc-sync
 
 | When you change | Update |
@@ -28,6 +35,7 @@
 | A hard rule or stack choice | new ADR, ARCHITECTURE_NOTES, AGENTS.md |
 | An engine module or its dependencies | [boundaries.md](../architecture/boundaries.md), SYSTEM_SUMMARY tree |
 | A risk or open question | `docs/roadmap/debt.md` |
+| What the Windows zip ships or how it starts | `dist/windows/README.txt`, `dist/release-notes.md` |
 | English README | the five translations (`README.es.md`, `README.pt.md`, `README.fr.md`, `README.de.md`, `README.ru.md`) in the same commit |
 
 ## Memory entry template

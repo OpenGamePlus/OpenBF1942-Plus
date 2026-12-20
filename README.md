@@ -50,7 +50,9 @@
 
 ## How to play
 
-There are no ready-to-run builds yet: build the engine (see [Building](#building)) and point it at your Battlefield 1942 folder, the one with `Mods/`:
+**Windows:** download the zip from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), unzip it and run `play.bat`; the first time it asks for your Battlefield 1942 folder, the one with `Mods/`. Problems: [open an issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the `play.log` it writes.
+
+**From source** (Linux, Windows): build the engine (see [Building](#building)) and point it at that folder:
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # conquest on team 2, assault kit

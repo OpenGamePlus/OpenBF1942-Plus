@@ -50,7 +50,9 @@
 
 ## Как играть
 
-Готовых сборок пока нет: соберите движок (см. [Сборка](#сборка)) и укажите ему папку Battlefield 1942, ту, в которой есть `Mods/`:
+**Windows:** скачайте zip из [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), распакуйте его и запустите `play.bat`; в первый раз он спросит папку Battlefield 1942, ту, в которой есть `Mods/`. Если что-то не так, [откройте issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) и приложите `play.log`, который он записывает.
+
+**Из исходного кода** (Linux, Windows): соберите движок (см. [Сборка](#сборка)) и укажите ему эту папку:
 
 ```sh
 build/obf_mapview "<BF1942_DIR>" bf1942 El_Alamein --play 2      # Conquest за команду 2, штурмовой набор
