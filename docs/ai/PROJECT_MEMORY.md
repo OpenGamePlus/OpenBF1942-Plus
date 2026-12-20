@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-20 — Renderer on OpenGL ES 3.0 (`--gles`)
+
+- First step towards Android (issue #1): `obf_mapview --gles` asks SDL for an OpenGL ES 3.0 context; the shaders get an ES header and precisions, screenshots read back as RGBA. Same `--shot` on El_Alamein and Wake: every colour component within 2 / 255 of desktop GL (Mesa llvmpipe). The renderer prints the GL version and GPU at start (useful in bug reports).
+
 ## 2026-12-20 — First release prepared (Windows zip)
 
 - `.github/workflows/release.yml` builds a Windows zip on GitHub (exe, SDL2 / epoxy DLLs, MSVC runtime, licences, `dist/windows/play.bat` and `README.txt`) and attaches it to a draft release on a `v*` tag; bug report issue form; READMEs point to Releases. `play.bat` asks for the install folder once (or finds `..\Mods`), keeps it in `bf1942_dir.txt`; tried on Windows with a wrong path, the right one and a second run.

@@ -19,3 +19,4 @@ The map viewer is the first part that needs real-time rendering. ADR 0002 fixed 
 - All three libraries are cross-platform and packaged on Linux; no vendored code yet.
 - More GPU memory than compressed upload (16 tiles × 3 MB per 2048 m map); acceptable until it is not.
 - Little-endian hosts assumed (`memcpy` of file integers).
+- Amended 2026-12-20: the renderer also runs on OpenGL ES 3.0 (`obf_mapview --gles`), the API of phones, with the same shaders (an ES header is swapped in when they compile); desktop GL 3.3 core stays the default.

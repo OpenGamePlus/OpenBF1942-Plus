@@ -128,9 +128,16 @@ void anisotropic(GLenum target) {
     glTexParameterf(target, 0x84FE, std::min(most, 8.0f));  // GL_TEXTURE_MAX_ANISOTROPY
 }
 
+// The shaders are written for desktop GL 3.3 core; on an OpenGL ES 3.0 context (--gles, phones) only the header
+// differs: ES has no default float precision in fragment shaders and none at all for array samplers.
 GLuint compile(GLenum type, const char* src) {
+    std::string text = src;
+    const std::string desktop = "#version 330 core";
+    if (!epoxy_is_desktop_gl() && text.compare(0, desktop.size(), desktop) == 0)
+        text.replace(0, desktop.size(), "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DArray;");
+    const char* c = text.c_str();
     GLuint s = glCreateShader(type);
-    glShaderSource(s, 1, &src, nullptr);
+    glShaderSource(s, 1, &c, nullptr);
     glCompileShader(s);
     GLint ok;
     glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
@@ -1039,7 +1046,9 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
 }
 
 Renderer::Renderer(const Vfs& vfs, Con& con, const Heightmap& hm, const TerrainInfo& info, const std::vector<DrawItem>& scene, bool objects)
-    : p_(std::make_unique<Impl>(vfs, con, hm, info, scene, objects)) {}
+    : p_((std::printf("OpenGL: %s (%s)\n", reinterpret_cast<const char*>(glGetString(GL_VERSION)),
+                      reinterpret_cast<const char*>(glGetString(GL_RENDERER))),
+          std::make_unique<Impl>(vfs, con, hm, info, scene, objects))) {}
 
 Renderer::~Renderer() = default;
 
@@ -1141,9 +1150,11 @@ void main() {
 }
 
 void Renderer::save_ppm(const std::string& path, int w, int h) const {
-    std::vector<uint8_t> px(static_cast<size_t>(w) * h * 3);
+    std::vector<uint8_t> px(static_cast<size_t>(w) * h * 4);  // RGBA: the one format OpenGL ES must read back
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    for (size_t i = 0, n = static_cast<size_t>(w) * h; i < n; ++i)
+        for (size_t k = 0; k < 3; ++k) px[i * 3 + k] = px[i * 4 + k];
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) throw std::runtime_error("cannot write " + path);
     std::fprintf(f, "P6\n%d %d\n255\n", w, h);
