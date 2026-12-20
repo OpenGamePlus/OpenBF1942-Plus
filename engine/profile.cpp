@@ -6,6 +6,8 @@
 #include <cctype>
 #include <cstdio>
 #include <fstream>
+#include <chrono>
+#include <thread>
 #include <sstream>
 #include <system_error>
 
@@ -35,10 +37,16 @@ bool write(const fs::path& p, const std::string& text) {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!(f << text) || !f.flush()) return false;
     }
+    // A few tries: on Windows a virus scanner can hold the fresh file for a moment.
     std::error_code ec;
-    fs::rename(tmp, p, ec);
-    if (ec) fs::remove(tmp, ec);
-    return !ec;
+    for (int i = 0; i < 5; ++i) {
+        fs::rename(tmp, p, ec);
+        if (!ec) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    std::error_code ignored;
+    fs::remove(tmp, ignored);
+    return false;
 }
 
 }  // namespace
