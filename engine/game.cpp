@@ -1622,12 +1622,20 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     (void)target_veh;
     if (b.vseat != 0) return;
     if (v.plane) return fly(b, t, target);
-    // Driving: the nearest flag its team does not hold; stop 15 m from it. Stuck: back out for 2 s.
+    // Driving: the nearest flag its team does not hold that its vehicle map connects to (else straight off cliffs
+    // toward one it cannot reach); stop 15 m from it. None: the crew goes on foot. Stuck: back out for 2 s.
+    bool boat = troop_boat(v);
+    const NavGrid& grid = boat ? boat_nav : tank_nav;
+    const int here = boat ? -1 : nav_area(grid, b.pos[0], b.pos[2]);
     const ConquestFlag* goal = nullptr;
     float best = 1e30f;
     for (const ConquestFlag& fl : game.flags) {
         float g = (fl.pos[0] - b.pos[0]) * (fl.pos[0] - b.pos[0]) + (fl.pos[2] - b.pos[2]) * (fl.pos[2] - b.pos[2]);
-        if (fl.team != b.team && !fl.locked && g < best) best = g, goal = &fl;
+        if (fl.team != b.team && !fl.locked && g < best && (here < 0 || nav_area(grid, fl.pos[0], fl.pos[2]) == here)) best = g, goal = &fl;
+    }
+    if (!goal && here >= 0 && game.ctf.empty() && std::any_of(game.flags.begin(), game.flags.end(), [&](const ConquestFlag& fl) { return fl.team != b.team && !fl.locked; })) {
+        v.no_pilot_until = t + 300;  // as a hopeless vehicle: nobody drives it toward flags it cannot reach
+        return disembark(v, t);
     }
     const float* gp = goal ? goal->pos : nullptr;
     int gi = goal ? static_cast<int>(goal - game.flags.data()) : -1;
@@ -1637,7 +1645,6 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             gp = e.base, gi = static_cast<int>(game.flags.size() + 1 + (&e - game.ctf.data())), ctf = true;
             best = (gp[0] - b.pos[0]) * (gp[0] - b.pos[0]) + (gp[2] - b.pos[2]) * (gp[2] - b.pos[2]);
         }
-    bool boat = troop_boat(v);
     if (boat && gp && best < 40 * 40) return disembark(v, t);
     if (ctf && best < 15 * 15) return phys.drive(v.id, 0, 0), leave(b), b.board_at = t + 60, void();
     if (!gp || (!boat && (best < 15 * 15 || target))) {  // there, or fighting: hold (landing craft keep going)
@@ -1657,7 +1664,6 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         return disembark(v, t);
     }
     if (stuck) b.reverse_until = t + 3, b.replan_at = 0;
-    const NavGrid& grid = boat ? boat_nav : tank_nav;
     if (grid.n > 0 && (gi != b.path_goal || (stuck && t >= b.replan_at))) {
         b.path = nav_path(grid, b.pos[0], b.pos[2], gp[0], gp[2]);
         b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;

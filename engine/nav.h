@@ -22,5 +22,7 @@ NavGrid nav_coarse(const NavGrid& g, int factor, bool half = true);
 // Path from a to b (x, z in metres) through free cells: A* with 8 neighbours (no corner cutting), then shortened to
 // the waypoints a straight walk cannot skip. Empty if no path; the start and goal snap to the nearest free cell.
 std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, float bz, int max_expand = 200000);
+// Connected area of the free cell nearest to x, z (as nav_path snaps); -1 if none within 8 cells or areas unknown.
+int nav_area(const NavGrid& g, float x, float z);
 
 }  // namespace obf

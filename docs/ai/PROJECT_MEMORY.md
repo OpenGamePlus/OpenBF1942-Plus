@@ -5,7 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-19 — Vehicles no longer fall through the terrain
 
 - Most "vehicles fall off" cases were not bridges: a vehicle shoved under the one-sided terrain height field fell forever (Gazala, Salerno, Guadalcanal, Iwo Jima). Physics now lifts a vehicle whose centre of mass is 1 m under the terrain. Tested (unit); 36 levels: under-ground samples 139 → 0.
-- Left: driving off cliffs and steep slopes (Eagles Nest, Telemark), one bridge end on Bocage.
+- Then drivers: only flags their vehicle map connects to, else the crew goes on foot (a failed route used to mean straight off a cliff). 36 levels × 3 seeds: drop samples 105 → 71, captures equal. Left: steep slopes, one bridge end on Bocage.
 
 ## 2026-12-19 — Where a slow frame goes
 

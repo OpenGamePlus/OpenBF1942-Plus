@@ -102,6 +102,12 @@ bool nearest_free(const NavGrid& g, int& x, int& z) {
 
 }  // namespace
 
+int nav_area(const NavGrid& g, float x, float z) {
+    if (g.n <= 0 || g.area.empty() || !std::isfinite(x + z)) return -1;
+    int cx = std::clamp(static_cast<int>(std::floor(x / g.cell)), 0, g.n - 1), cz = std::clamp(static_cast<int>(std::floor(z / g.cell)), 0, g.n - 1);
+    return nearest_free(g, cx, cz) ? g.area[static_cast<size_t>(cz) * static_cast<size_t>(g.n) + static_cast<size_t>(cx)] : -1;
+}
+
 std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, float bz, int max_expand) {
     if (g.n <= 0 || !std::isfinite(ax + az + bx + bz)) return {};
     auto cellof = [&](float v) { return std::clamp(static_cast<int>(std::floor(v / g.cell)), 0, g.n - 1); };
