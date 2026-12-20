@@ -2926,9 +2926,11 @@ HudInfo Game::hud_info() const {
         for (int i = 0; i < n; ++i)
             if (!icon[i].empty()) {
                 HudInfo::VehicleWeapon vw{icon[i], bar[i].find("reload") != std::string::npos ? 1 : bar[i].find("heat") != std::string::npos ? 2 : 0};
-                // shortcut: a seat fires only its first FireArms, shown as the primary; the secondary's count stays unknown
-                if (i == 0 && !st.ammo.unlimited)
-                    vw.rounds = st.ammo.rounds, vw.frac = std::clamp(static_cast<float>(st.ammo.rounds) / static_cast<float>(st.weapon.mag_size), 0.0f, 1.0f);
+                // the primary is the seat's weapon, the secondary its alternate (a tank's coaxial gun, bombs)
+                const Ammo& am = i == 0 ? st.ammo : st.alt_ammo;
+                const WeaponDef& wd = i == 0 ? st.weapon : st.alt;
+                if (!wd.name.empty() && !am.unlimited)
+                    vw.rounds = am.rounds, vw.frac = std::clamp(static_cast<float>(am.rounds) / static_cast<float>(std::max(1, wd.mag_size)), 0.0f, 1.0f);
                 h.vehicle_weapons.push_back(vw);
             }
     }
