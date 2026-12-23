@@ -49,8 +49,8 @@ public:
     float sfloat(int n) { return ufloat(n) * 2 - 1; }
     std::array<float, 4> quat(int n = 16);  // x, y, z, w: sign of w, then x, y, z as n-bit signed floats
     // Compressed vector: u2 mode; 0 a full vector, 1-3 base + scale x three signed integers of 20 / 16 / 12 bits
-    // (widths fitted from update lengths: unverified)
-    std::array<float, 3> cvec(float scale, const std::array<float, 3>& base);
+    // (springs: 12 / 10 / 8)
+    std::array<float, 3> cvec(float scale, const std::array<float, 3>& base, bool narrow = false);
     std::string string();                   // 8-bit length, then 8-bit characters
 
 private:
@@ -65,7 +65,11 @@ public:
     void f32(float v);
     void ufloat(float v, int n);  // clamped to [0, 1], rounded
     void sfloat(float v, int n) { ufloat((v + 1) / 2, n); }
+    void quat(const std::array<float, 4>& q, int n = 16);
+    // The narrowest mode the offset's length fits, as the original (which truncates where we round)
+    void cvec(const std::array<float, 3>& v, float scale, const std::array<float, 3>& base, bool narrow = false);
     void string(const std::string& s);  // at most 255 characters
+    void append(const BitWriter& w);    // another stream's bits
     size_t bits() const { return bits_; }
     const std::vector<uint8_t>& bytes() const { return d_; }
 

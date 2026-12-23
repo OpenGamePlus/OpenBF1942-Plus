@@ -143,8 +143,11 @@ std::array<float, 4> BitReader::quat(int n) {
     return {x, y, z, neg ? -w : w};
 }
 
-std::array<float, 3> BitReader::cvec(float scale, const std::array<float, 3>& base) {
-    static const int width[4] = {0, 20, 16, 12};
+// Compressed-vector bits per component by mode; the narrow ones are the springs'
+static constexpr int kVectorBits[2][4] = {{0, 20, 16, 12}, {0, 12, 10, 8}};
+
+std::array<float, 3> BitReader::cvec(float scale, const std::array<float, 3>& base, bool narrow) {
+    const int* width = kVectorBits[narrow];
     uint32_t mode = u(2);
     if (mode == 0) {
         float x = f32(), y = f32(), z = f32();
@@ -184,7 +187,34 @@ void BitWriter::f32(float v) {
 void BitWriter::ufloat(float v, int n) {
     const double top = n >= 32 ? 4294967295.0 : static_cast<double>((1u << n) - 1);
     double c = std::isfinite(v) ? std::clamp(static_cast<double>(v), 0.0, 1.0) : 0.0;
-    u(static_cast<uint32_t>(std::llround(c * top)), n);
+    u(static_cast<uint32_t>(std::ceil(c * top - 0.5)), n);  // halves down: 0 is 0x7fff in 16 bits, as the original's
+}
+
+void BitWriter::quat(const std::array<float, 4>& q, int n) {
+    u(q[3] < 0, 1);
+    for (size_t i = 0; i < 3; ++i) sfloat(q[i], n);
+}
+
+void BitWriter::cvec(const std::array<float, 3>& v, float scale, const std::array<float, 3>& base, bool narrow) {
+    std::array<double, 3> d{};
+    for (size_t i = 0; i < 3; ++i) d[i] = (static_cast<double>(v[i]) - static_cast<double>(base[i])) / static_cast<double>(scale);
+    const double len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    uint32_t mode = 3;
+    while (mode && !(len < (1 << (kVectorBits[narrow][mode] - 1)) - 1)) --mode;  // - 1: room for the rounding
+    u(mode, 2);
+    for (size_t i = 0; i < 3; ++i) {
+        if (mode) s(static_cast<int32_t>(std::lround(d[i])), kVectorBits[narrow][mode]);
+        else f32(v[i]);
+    }
+}
+
+void BitWriter::append(const BitWriter& w) {
+    BitReader r(w.d_);
+    for (size_t left = w.bits_; left;) {
+        int n = static_cast<int>(std::min<size_t>(left, 32));
+        u(r.u(n), n);
+        left -= static_cast<size_t>(n);
+    }
 }
 
 void BitWriter::string(const std::string& s) {

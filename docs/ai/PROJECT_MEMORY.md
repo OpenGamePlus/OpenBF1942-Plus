@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-23 — The engine speaks the original's payloads (E1)
+
+- `engine/replica.*`: component lists from templates, player actions, all game events, object updates and control states, read and written. The whole recording (40,353 payloads) decodes and re-encodes to the same values; the lists of all templates of the three mods equal `bfnet.py`'s.
+- New facts: the numbers of the player inputs (table in the Windows client, checked against the recorded actions), the full control object state with its baselines, how the original picks a compressed vector's width.
+- Next: `obf_server` runs the game and sends it.
+
 ## 2026-12-23 — Every object update of the recording is read
 
 - `bfnet.py` builds each object's network component list from its template (`descriptors`) in place of the hand-written Berlin lists and guesses: 7,342 of 7,342 ghost updates decode to the bit (97 % before). What was missing were the kits' hand weapons, ghosts with the ids after their kit's.

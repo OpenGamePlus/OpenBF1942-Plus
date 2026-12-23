@@ -36,6 +36,7 @@
 #include "rfa.h"
 #include "net.h"
 #include "netconn.h"
+#include "replica.h"
 #include "terrain.h"
 #include "tm.h"
 #include "udp.h"
@@ -92,7 +93,99 @@ static std::string meme_rec(int name, int cls, const std::string& payload) {
 }
 static std::vector<uint8_t> meme_bytes(const std::string& s) { return {s.begin(), s.end()}; }
 
+// Component lists from templates (the case of tools/test_bfnet.py), and every section written and read back.
+static void test_replica() {
+    using namespace obf::net;
+    using C = Component;
+    Vfs vfs;
+    Con con(vfs);
+    Con::Scope scope;
+    const auto wheel = [](const std::string& n) {
+        return "ObjectTemplate.create RotationalBundle " + n + "\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.setInputToYaw c_PIYaw\n";
+    };
+    con.execute("networkableInfo.createNewInfo Part\nnetworkableInfo.createNewInfo Unique\nnetworkableInfo.setIsUnique 1\n"
+                "networkableInfo.createNewInfo Own\nnetworkableInfo.setForceNetworkableId 1\n"
+                "ObjectTemplate.create Spring Susp\nObjectTemplate.setNetworkableInfo Unique\nObjectTemplate.create Spring Dummy\n" +
+                wheel("WheelL") + wheel("WheelR") +
+                "ObjectTemplate.create FireArms MG\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.magSize -1\nObjectTemplate.numOfMag 1\n"
+                "ObjectTemplate.create PlayerControlObject Seat\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.addTemplate MG\n"
+                "ObjectTemplate.create Engine Eng\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.setNumberOfGears 4\n"
+                "ObjectTemplate.addTemplate Susp\nObjectTemplate.addTemplate Dummy\nObjectTemplate.addTemplate Susp\n"
+                "ObjectTemplate.create PlayerControlObject Car\nObjectTemplate.networkableInfo Part\nObjectTemplate.hasMobilePhysics 1\n"
+                "ObjectTemplate.hasArmor 1\nObjectTemplate.maxHitpoints 100\nObjectTemplate.addTemplate Eng\nObjectTemplate.addTemplate Seat\n"
+                "ObjectTemplate.addTemplate WheelL\nObjectTemplate.addTemplate WheelR\n"
+                "ObjectTemplate.create HandFireArms Gun\nObjectTemplate.setNetworkableInfo Own\nObjectTemplate.magSize 8\nObjectTemplate.numOfMag 4\n"
+                "ObjectTemplate.create HandFireArms Knife\n"
+                "ObjectTemplate.create Kit K\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.addTemplate Knife\nObjectTemplate.addTemplate Gun\n"
+                "ObjectTemplate.create PlayerControlObject Loop\nObjectTemplate.addTemplate Loop\n", scope);
+    const auto is = [](const Components& l, const std::vector<std::array<int, 3>>& want) {
+        return std::equal(l.begin(), l.end(), want.begin(), want.end(),
+                          [](const C& c, const std::array<int, 3>& w) { return c.kind == w[0] && c.a == w[1] && c.b == w[2]; });
+    };
+    auto car = components(con, "Car"), kit = components(con, "K");
+    assert(car.size() == 2 && is(car[0], {{C::Body, 1, 100}, {C::Engine, 4, 0}, {C::Spring, 0, 0}, {C::Spring, 0, 0}, {C::Bundle, 0, 0}}));
+    assert(is(car[1], {{C::Seat, 0, 0}, {C::Firearm, -1, 1}}));
+    assert(kit.size() == 2 && is(kit[0], {{C::Kit, 0, 0}}) && is(kit[1], {{C::Firearm, 8, 4}}));
+    assert(components(con, "Nothing").empty() && throws([&] { components(con, "Loop"); }));
+
+    std::map<uint16_t, Components> ids{{1, {{C::Player}}}, {520, car[0]}, {521, car[1]}, {600, {{C::Soldier, 30}}}};
+    const Lookup lookup = [&](uint16_t id) { auto it = ids.find(id); return it == ids.end() ? nullptr : &it->second; };
+    Actions a;
+    a.first = 41, a.list.resize(3);
+    a.list[1].axis(kThrottle, 1), a.list[1].press(kFire), a.list[2].axis(kYaw, -99);
+    assert(a.list[1].axes[3] == 2175 && a.list[2].axes[0] == 0);  // 2175: full throttle in the recording
+    Events ev;
+    ev.block = 7;
+    ev.list = {{kCreateObject, {12, 600, 1}, {1, 2, 3, 90, 0, 0}, {}}, {kCreateObject, {12, 601, 0}, {}, {}},
+               {kMap, {1, 2}, {}, {"berlin", "bf1942"}}, {kScoreMsg, {3, 0, 1, 2949, 0}, {}, {}}, {kWelcomeMsg, {0xffffffffu}, {}, {"hi"}},
+               {kChatFragment, {0}, {}, {"abc"}}, {kSessionId, {}, {}, {"_ClientID_1"}}, {kDatabaseCompleteAck, {}, {}, {}}};
+    Ghosts g;
+    g.tick = 900, g.has_control = true;
+    Control& c = g.control;
+    c.input = -1, c.position = {1800, 40, 1700}, c.id = 600, c.baseline = 5, c.states.resize(1);
+    c.states[0].mask = 0x85, c.states[0].position = {1800, 40, 1700}, c.states[0].rotation = {0, 0.6f, 0, -0.8f}, c.states[0].n[7] = 30;
+    Ghost body;
+    body.id = 520, body.initial = true, body.states.resize(5);
+    body.states[0].mask = 0x17, body.states[0].position = {1500.25f, 38, 1720}, body.states[0].velocity = {-3, 0, 9}, body.states[0].n[4] = 73;
+    body.states[1].mask = 0x18, body.states[1].n[3] = 3, body.states[1].f[4] = 0.5f, body.states[1].n[24] = 77;
+    body.states[2].mask = 1, body.states[2].position = {0.1f, -0.2f, 0};
+    body.states[4].mask = 1, body.states[4].f[0] = -0.25f;
+    Ghost gun, score, gone;
+    gun.id = 521, gun.states.resize(2), gun.states[1].mask = 3, gun.states[1].n[0] = -1, gun.states[1].n[1] = 1;
+    score.id = 1, score.states.resize(1), score.states[0].mask = 0x800 | 0x800000, score.states[0].n[11] = -2, score.states[0].n[23] = 3;
+    gone.id = 530, gone.kind = Ghost::Remove;
+    g.list = {body, gun, score, gone};
+    BitWriter w;
+    w.u(7, 6), write(w, a), write(w, ev), write(w, g, lookup);
+    int seen = 0;
+    Payload p = read_payload(w.bytes(), lookup, [&](const GameEvent&) { ++seen; });
+    assert(seen == 8 && p.mask == 7 && p.actions.first == 41 && p.actions.list[1].button(kFire) && !p.actions.list[1].button(kUse));
+    assert(std::fabs(p.actions.list[1].axis(kThrottle) - 1) < 0.01f && std::fabs(p.actions.list[0].axis(kThrottle)) < 0.01f);
+    assert(p.events.block == 7 && p.events.list[0].f == ev.list[0].f && p.events.list[1].n == ev.list[1].n && p.events.list[2].s == ev.list[2].s);
+    assert(p.events.list[3].n == ev.list[3].n && p.events.list[4].n[0] == 0xffffffffu && p.events.list[5].s[0] == "abc");
+    assert(p.events.list[6].s[0].size() == 64 && p.events.list[6].s[0].c_str() == std::string("_ClientID_1"));
+    const Control& q = p.ghosts.control;
+    assert(q.input == -1 && q.position == c.position && q.states[0].n[7] == 30 && std::fabs(q.states[0].rotation[3] + 0.8f) < 1e-4f);
+    const Ghost& r = p.ghosts.list[0];
+    assert(r.initial && std::fabs(r.states[0].position[0] - 1500.25f) < 1e-3f && std::fabs(r.states[0].velocity[2] - 9) < 1e-3f && r.states[0].n[4] == 73);
+    assert(r.states[1].n[3] == 3 && r.states[1].n[24] == 77 && std::fabs(r.states[2].position[1] + 0.2f) < 2e-3f && std::fabs(r.states[4].f[0] + 0.25f) < 1e-4f);
+    assert(p.ghosts.list[1].states[1].n[0] == -1 && p.ghosts.list[1].states[1].n[1] == 1);
+    assert(p.ghosts.list[2].states[0].n[11] == -2 && p.ghosts.list[2].states[0].n[23] == 3 && p.ghosts.list[3].kind == Ghost::Remove);
+
+    ids.erase(521);  // unknown object: skipped by its length, the rest still read
+    p = read_payload(w.bytes(), lookup);
+    assert(!p.ghosts.list[1].known && p.ghosts.list[1].states.empty() && p.ghosts.list[2].states[0].n[11] == -2);
+    ids[520].pop_back();  // a wrong list reads a wrong number of bits
+    assert(throws([&] { read_payload(w.bytes(), lookup); }));
+    assert(throws([&] { read_payload({0x02, 0x01, 0x00, 0x00, 0x00}, lookup); }));  // an unknown event
+    for (size_t n = 0; n + 1 < w.bytes().size(); ++n) {  // cut anywhere: an error, never a read past the end
+        std::vector<uint8_t> cut(w.bytes().begin(), w.bytes().begin() + static_cast<std::ptrdiff_t>(n));
+        assert(throws([&] { read_payload(cut, lookup); }));
+    }
+}
+
 int main() {
+    test_replica();
     // Same streams as tools/test_rfa.py.
     auto a = lzo({20, 'a', 'b', 'c', 0x11, 0, 0}, 3);
     assert(std::string(a.begin(), a.end()) == "abc");

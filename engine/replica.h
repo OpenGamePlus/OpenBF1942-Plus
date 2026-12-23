@@ -1,0 +1,132 @@
+// What a data payload carries: player actions, game events, object updates; read and written as the original lays them
+// out. Component lists are built from the level's object templates. No sockets and no connection state.
+// Spec: docs/formats/network.md "Payload" (reference reader: tools/bfnet.py).
+#pragma once
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "conscript.h"
+#include "net.h"
+
+namespace obf::net {
+
+using Vec = std::array<float, 3>;
+
+// Numbers of the player inputs (c_PI*): the first six are an action's axes, 8 and up its buttons.
+enum Input : int {
+    kYaw, kPitch, kRoll, kThrottle, kLookX, kLookY, kFire = 8, kJump, kUse, kWalk = 12, kRun, kSelect1 = 14,  // .. 22: kSelect9
+    kAltFire = 23, kReload, kDrop, kLie = 28, kCrouch
+};
+
+struct Action {
+    std::array<uint16_t, 6> axes{2047, 2047, 2047, 2047, 2047, 2047};
+    uint32_t buttons = 0;
+    float axis(int i) const { return (static_cast<float>(axes[static_cast<size_t>(i)]) / 4095 * 2 - 1) * 16; }
+    void axis(int i, float v);  // clamped to [-16, 16]
+    bool button(int input) const { return buttons >> (input - 8) & 1; }
+    void press(int input) { buttons |= 1u << (input - 8); }
+};
+
+struct Actions {
+    int32_t first = 0;  // number of the first action
+    std::vector<Action> list;
+};
+
+// Game events by number; the ones we do not use have a layout but no name here.
+enum EventId : uint8_t {
+    kAck = 2, kSimulation = 4, kCreateMultipleObjects, kDestroyObject, kCreateObject, kCreatePlayer, kSetDefaultVehicle,
+    kSetVehicle, kExitVehicle, kDestroyPlayer, kConnectionType = 15, kCreatePlayerAck = 17, kMap = 19, kChallenge,
+    kChallengeResponse, kGameRules, kWelcomeMsg, kResetMap, kServerInfo = 26, kServerInfo2, kHandlePickup = 35, kGameStatus,
+    kControlPointCaptured, kChatFragment = 40, kTimerSync, kScoreMsg, kSpawnRequest = 47, kDataBaseComplete = 52,
+    kDatabaseCompleteAck, kSetLevel, kSessionId, kSetTeam = 57
+};
+
+struct GameEvent {
+    uint8_t id = 0;
+    std::vector<uint32_t> n;     // its integers and flags, in order (signed ones as their two's complement)
+    std::vector<float> f;        // its floats, in order
+    std::vector<std::string> s;  // its strings and raw bytes, in order
+};
+
+struct Events {
+    uint8_t block = 0;    // 5-bit number of the block
+    bool resent = false;  // a block sent again after its packet was lost
+    std::vector<GameEvent> list;
+};
+
+struct Component {
+    enum Kind { Body, Seat, Engine, Bundle, Firearm, Spring, Soldier, Projectile, ControlPoint, Kit, Player, Score, Spawns, Camera, Unknown };
+    Kind kind = Body;
+    int a = 0, b = 0;  // Body: mobile physics, hit points; Soldier: hit points; Engine: gears; Firearm: magSize, numOfMag;
+                       // Spawns: groups of the level
+};
+
+// One component's state; only the fields whose mask bit is set travel. Integers and scalars are kept under the number
+// of their mask bit (Body: hit points n[4]; Soldier: n[7]; Firearm: rounds n[0], magazines n[1]). Scalars are in
+// [-1, 1], times a limit of the template. Which bit is which: docs/formats/network.md "Ghost updates".
+struct State {
+    uint32_t mask = 0;
+    Vec position{}, velocity{}, acceleration{}, friction{}, spin{}, spin_acceleration{}, spin_friction{}, target{};
+    std::array<float, 4> rotation{0, 0, 0, 1};
+    std::array<int32_t, 25> n{};
+    std::array<float, 10> f{};
+    bool flag = false;  // Soldier: on a moving object; Player: the last flag
+    struct Group { uint8_t team = 0, x = 0, z = 0; bool active = false; };  // x and z: metres / 8
+    std::map<int, Group> groups;  // Spawns: by the group's bit
+};
+
+struct Ghost {
+    enum Kind { None, Update, Invalid, Remove } kind = Update;
+    uint16_t id = 0;
+    bool initial = false;       // the first update of the object for this client: nothing to interpolate from (unverified)
+    bool known = true;          // read: false when no component list was at hand (skipped)
+    std::vector<State> states;  // one per component
+};
+
+struct Control {  // the state of what the player controls
+    int32_t input = 0;       // the last action applied
+    bool flag = false;
+    Vec position{};          // the reference of every position in the packet
+    uint16_t id = 0;
+    bool delta = false;      // positions and velocities against a state sent before, `baseline`: not resolved here
+    uint8_t baseline = 0;
+    bool known = true;
+    std::vector<State> states;
+};
+
+struct Ghosts {
+    uint32_t tick = 0;  // 30 per second from the start of the round
+    bool has_control = false;
+    Control control;
+    std::vector<Ghost> list;
+};
+
+struct Payload {
+    int mask = 0;  // bits 0-2: which of the three the packet has; 3: downloads (not read)
+    Actions actions;
+    Events events;
+    Ghosts ghosts;
+};
+
+using Components = std::vector<Component>;
+// networkable id -> its component list, or null. Called after `on_event` saw the packet's events.
+using Lookup = std::function<const Components*(uint16_t)>;
+
+// Throws std::runtime_error on anything malformed. on_event: called with each event as it is read.
+Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const std::function<void(const GameEvent&)>& on_event = {});
+
+// Writers of the sections, to go into a payload after its 6-bit mask, in this order
+void write(BitWriter& w, const Actions& a);
+void write(BitWriter& w, const Events& e);
+void write(BitWriter& w, const GameEvent& e);
+void write(BitWriter& w, const Ghosts& g, const Lookup& lookup);
+
+// The networked objects one template makes, on consecutive ids: itself, the seats below it, then the parts whose info
+// forces an id of their own (a kit's weapons). Rules: docs/formats/network.md "Descriptor contents".
+std::vector<Components> components(const Con& con, const std::string& tmpl);
+
+}  // namespace obf::net

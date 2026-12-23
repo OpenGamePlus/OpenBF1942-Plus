@@ -91,7 +91,7 @@ The recorded starts climb in steps: the T34 (0.2 s averages) holds about 1.8 m/s
 
 Turning: the yaw rate of the T34's velocity over 0.5 s, from its positions at 30 ticks a second, wherever it moved faster than 2 m/s (the steer input is not in the recording, so these are the best turns seen, not a full-steer test). Ours turns faster at low speed and slower at top speed, as measured; on-the-spot turns (64 °/s) are not measured. Cars at full steer at top speed (our probe, unmeasured in the original): the Kübelwagen and Kettenkrad stay upright; the Willys tips onto two wheels and recovers; the BlackMedal rolls over. Not changed (no data).
 
-Open: crouch, prone, strafe and walk speeds are not identifiable in the recording (a second speed cluster near 4.0 m/s is unexplained; the client's action values are not decoded); bots drove the vehicles too little for their own speeds.
+Open: crouch, prone, strafe and walk speeds are not identifiable in the recording (a second speed cluster near 4.0 m/s is unexplained; the client's action values were not decoded then: [network.md](network.md#payload)); bots drove the vehicles too little for their own speeds.
 
 All 122 / 142 / 172 `PlayerControlObject`s of bf1942 / XPack1 / XPack2 build and simulate without error, except passenger seats and `Destroyable_Bridge`, which have no geometry of their own. On flat ground every `setVehicleCategory VCLand` vehicle with wheels (7 cars, 13 tracked; Sherman and others declare their category elsewhere and were checked separately) settles upright and drives; the M3A1 half-track and the Sexton still touch the ground with their hull and accelerate at about two thirds of the others.
 
