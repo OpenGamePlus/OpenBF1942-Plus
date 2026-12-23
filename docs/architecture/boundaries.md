@@ -35,7 +35,7 @@
 | `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end | `game`, `render`, `sound`, `controls`, `menu`, `profile`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL | `game`, the loaders (`vfs`, `conscript`, `terrain`, `scene`) |
 | `engine/server.cpp` | executable `obf_server`: transport-level server and test client, headless | `netconn` |
-| `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding`, `meme`; `bfnet` stands alone |
+| `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding`, `meme`, `bfnet` |
 
 ## Rules
 

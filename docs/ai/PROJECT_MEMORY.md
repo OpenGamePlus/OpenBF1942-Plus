@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-23 — Every object update of the recording is read
+
+- `bfnet.py` builds each object's network component list from its template (`descriptors`) in place of the hand-written Berlin lists and guesses: 7,342 of 7,342 ghost updates decode to the bit (97 % before). What was missing were the kits' hand weapons, ghosts with the ids after their kit's.
+- Corrected: body field 0x10 and soldier field 0x80 are hit points (a stationary MG's "5 bits" were 6 without the motion fields it never sends); parts of one template share a property unless their info is unique; velocities read relative to zero (unverified).
+- Next for E1: the same lists in the engine, for `obf_server`'s object updates. Wanted: a recording with aircraft, ships and a map change.
+
 ## 2026-12-23 — The server's template numbers
 
 - Object templates are numbered by load order: level `Init.con`, every `.con` of `objects/` by path, then the mode; `ConObject::id` and `conscript.py` give the number. All 16 template numbers of the Berlin recording match, so `CreateObject` can be read and written for any level. The order came from openbf42-client and the Mac client.

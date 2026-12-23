@@ -8,10 +8,10 @@ Usage:
       UDP relay: point the client at this machine (+joinServer <this ip>:<listen_port>); every datagram both
       ways is forwarded and logged as one JSON line {t, dir: c2s|s2c, client, hex}. The log holds the player's
       name and CD-key hash: keep it out of the repository.
-  bfnet.py summary <in.jsonl>
+  bfnet.py summary <in.jsonl> [<BF1942_DIR> <mod>]
       packets per direction and type, sequence gaps, acknowledgement mismatches, payload sections (stream manager
       mask), how many fully decoded payloads end in their last byte, game events by name, client frame / server tick
-      range, ghost ids
+      range, ghost ids. With the game's folder the level's templates say how each object's updates are read
   bfnet.py track <in.jsonl> [--from <s>] [--to <s>] [--csv]
       the player's control object, one row per server packet: t (s, relay time), server tick (30 Hz), x, y (up), z,
       horizontal speed (m/s over the last 0.5 s of ticks, same object; blank after a change), networkable id
@@ -27,6 +27,8 @@ import socket
 import struct
 import sys
 import time
+
+import conscript
 
 DATA, CONNECT_REPLY, CONNECT_ACK, DISCONNECT, PING, PONG = 15, 2, 4, 5, 7, 8  # header types (CONNECT_*: one of each, unverified)
 
@@ -79,14 +81,12 @@ class BitReader:
         w = math.sqrt(max(0.0, 1 - min(1.0, x * x + y * y + z * z)))
         return (x, y, z, -w if neg else w)
 
-    def cvec(self, scale, base):
-        """Compressed vector: u2 mode; 0 = full vector, else base + scale x three signed integers."""
+    def cvec(self, scale, base=(0.0, 0.0, 0.0), widths=(20, 16, 12)):
+        """Compressed vector: u2 mode; 0 = full vector, else base + scale x three signed integers of widths[mode - 1]."""
         mode = self.u(2)
         if mode == 0:
             return self.vec()
-        if mode not in CVEC_BITS:
-            raise ValueError(f"compressed vector: mode {mode} width unknown")
-        return tuple(base[i] + scale * self.s(CVEC_BITS[mode]) for i in range(3))
+        return tuple(base[i] + scale * self.s(widths[mode - 1]) for i in range(3))
 
     def string(self):
         """8-bit length, then that many 8-bit characters."""
@@ -126,8 +126,6 @@ def parse(d):
     return p
 
 
-CVEC_BITS = {1: 20, 2: 16, 3: 12}  # compressed-vector mode -> bits per component, fitted from update lengths
-BODY_KIT_BITS = 7  # SimpleObject field 0x10: range set by the object's weapon; 7 bits on Berlin's tanks and Hanomags
 ANIM_STATE_BITS = 11  # range 0..states-1 of retail bf1942's animation state machine, from update lengths
 MANAGERS = ("actions", "events", "ghosts", "downloads")  # stream manager ids 0..3, in packet order
 
@@ -140,7 +138,7 @@ def actions(r):
     return {"first": first, "actions": [([r.u(12) for _ in range(6)], r.u(32)) for _ in range(n)]}
 
 
-def soldier(r, base):
+def soldier(r, base, hit_points=None):
     """BFSoldierNetworkable update: u14 mask, a flag, then the fields whose mask bit is set."""
     m = r.u(14)
     e = {"mask": m, "flag": r.u(1)}
@@ -149,10 +147,10 @@ def soldier(r, base):
     if m & 0x4:
         e["rotation"] = r.quat()
     if m & 0x2:
-        e["velocity"] = r.cvec(0.001, base)
-    for bit in (0x200, 0x400):
+        e["velocity"] = r.cvec(0.001)
+    for bit, name in ((0x200, "acceleration"), (0x400, "friction")):
         if m & bit:
-            e[hex(bit)] = r.cvec(0.0001, base)
+            e[name] = r.cvec(0.0001)
     for bit in (0x8, 0x10):  # 16-bit signed floats scaled by template limits (raw value kept)
         if m & bit:
             e[hex(bit)] = r.sfloat(16)
@@ -162,7 +160,9 @@ def soldier(r, base):
     if m & 0x1000:
         e["0x1000"] = r.u(16)
     if m & 0x80:
-        raise ValueError("soldier: kit part field width unknown")
+        if hit_points is None:
+            raise ValueError("soldier: hit points of the template unknown")
+        e["hit_points"] = r.u(_range_bits(0, hit_points))
     if m & 0x100:
         e["0x100"] = r.u(32)
     if m & 0x800:
@@ -172,27 +172,29 @@ def soldier(r, base):
     return e
 
 
-def body(r, base):
-    """SimpleObjectNetworkable update (a vehicle's body): u11 mask, then the fields whose bit is set."""
+def body(r, base, mobile, hit_points):
+    """SimpleObjectNetworkable update (a vehicle's body): u11 mask, then the fields whose bit is set; those of motion
+    only for an object with mobile physics, the hit points only for one with armor."""
     m = r.u(11)
     e = {"mask": m}
     if m & 0x2:
         e["position"] = r.cvec(0.0005, base)
     if m & 0x1:
         e["rotation"] = r.quat()
-    for bit, scale in ((0x4, 0.001), (0x20, 0.0001), (0x8, 0.001), (0x40, 0.0001), (0x100, 0.0001), (0x200, 0.0001)):
-        if m & bit:  # 0x4 velocity; the others are open
-            e[hex(bit)] = r.cvec(scale, base)
-    if m & 0x80:
-        e["0x80"] = r.u(1)
-    if m & 0x10:
-        e["0x10"] = r.u(BODY_KIT_BITS)
+    for bit, scale, name in ((0x4, 0.001, "velocity"), (0x20, 0.0001, "acceleration"), (0x8, 0.001, "angular_velocity"),
+                             (0x40, 0.0001, "angular_acceleration"), (0x100, 0.0001, "friction"), (0x200, 0.0001, "angular_friction")):
+        if mobile and m & bit:
+            e[name] = r.cvec(scale)
+    if mobile and m & 0x80:
+        e["sleeping"] = r.u(1)
+    if hit_points and m & 0x10:
+        e["hit_points"] = r.u(_range_bits(0, hit_points))
     if m & 0x400:
         e["0x400"] = r.u(2)
     return e
 
 
-def engine(r, gears=None):
+def engine(r, base, gears):
     """EngineNetworkable update: u10 mask, fields by bit, then a u32 that rises by one per update."""
     m = r.u(10)
     e = {"mask": m}
@@ -200,8 +202,6 @@ def engine(r, gears=None):
         if m & bit:
             e[hex(bit)] = r.u(1)
     if m & 0x8:
-        if gears is None:
-            raise ValueError("engine: gear width unknown")
         e["gear"] = r.u(_range_bits(0, gears))  # range 0..the engine template's number of gears
     for bit in (0x10, 0x20, 0x40):
         if m & bit:
@@ -213,7 +213,7 @@ def engine(r, gears=None):
     return e
 
 
-def bundle(r):
+def bundle(r, base):
     """RotationalBundleNetworkable update: u7 mask, then a 16-bit signed float per set bit (angles x180, speeds,
     the last x41; raw value kept)."""
     m = r.u(7)
@@ -224,108 +224,151 @@ def bundle(r):
     return e
 
 
-def firearm(r, mag, mags):
-    """FireArmsNetworkable update: u2 mask; 0x1 range 0..magSize+1, 0x2 range 0..numOfMag+1 (template values)."""
+def firearm(r, base, mag, mags):
+    """FireArmsNetworkable update: u2 mask; 0x1 rounds in the magazine, 0x2 magazines, each sent plus one (-1: no
+    limit) in the range 0..template value + 1."""
     m = r.u(2)
     e = {"mask": m}
     if m & 0x1:
-        e["ammo"] = r.u(_range_bits(0, mag + 1))
+        e["ammo"] = r.u(_range_bits(0, mag + 1)) - 1
     if m & 0x2:
-        e["mags"] = r.u(_range_bits(0, mags + 1))
+        e["mags"] = r.u(_range_bits(0, mags + 1)) - 1
     return e
 
 
-def spring(r):
-    """SpringNetworkable update: u1; when set, two vectors in the 'high' compression table (widths unknown)."""
-    if r.u(1):
-        raise ValueError("spring: high-compressed vectors not decoded")
-    return {"mask": 0}
-
-
-# Component lists ("descriptors") of objects seen on Berlin, built by hand from their templates with the rules in
-# network.md: tree order, sub-PlayerControlObjects excluded (own ghost), one entry per networked instance except
-# rotational bundles with the same controls and limits, which count once; widths from template values (body 0x10
-# fitted).
-# shortcut: hand-written per object type; build them from the templates when the engine needs them (E1).
-LAYOUTS = {
-    "t34-85": [("body", 7), ("engine", 5), ("spring",), ("spring",), ("spring",), ("spring",), ("bundle",), ("bundle",),
-               ("firearm", 30, 1), ("firearm", 400, 1)],
-    "hanomag": [("body", 7), ("engine", 4), ("spring",), ("spring",), ("spring",), ("spring",), ("bundle",)],
-    "stationary_mg": [("body", 5), ("bundle",), ("bundle",)],
-    "vehicle_mg_seat": [("bundle",), ("bundle",), ("firearm", 500, 1)],
-}
-
-
-def composite(r, base, layout):
-    """Read an object's update as the components of a LAYOUTS entry, in order."""
-    global BODY_KIT_BITS
-    out = []
-    for c in LAYOUTS[layout]:
-        if c[0] == "body":
-            BODY_KIT_BITS = c[1]
-            out.append(("body", body(r, base)))
-        elif c[0] == "engine":
-            out.append(("engine", engine(r, c[1])))
-        elif c[0] == "spring":
-            out.append(("spring", spring(r)))
-        elif c[0] == "bundle":
-            out.append(("bundle", bundle(r)))
-        else:
-            out.append(("firearm", firearm(r, c[1], c[2])))
-    return {"layout": layout, "components": out}
-
-
-def vehicle(r, base, end):
-    """A vehicle's update: body, engine, then the other components (springs, turrets, weapons; not decoded)."""
-    e = {"body": body(r, base), "engine": engine(r)}
-    e["rest_bits"] = end - r.pos
-    if e["rest_bits"] < 0:
-        raise ValueError("vehicle update: read past its length")
+def spring(r, base):
+    """SpringNetworkable update: a flag; when set, position and error, vectors with their own narrower widths."""
+    e = {"mask": r.u(1)}
+    if e["mask"]:
+        e["position"], e["error"] = (r.cvec(0.002, widths=(12, 10, 8)) for _ in range(2))
     return e
+
+
+def seat(r, base):
+    """PlayerControlObjectNetworkable update: nothing."""
+    return {}
+
+
+def _value(template, *names):
+    """Arguments of the last of these properties a template sets, or None."""
+    return next((a for m, a in reversed(template["props"]) if m in names and a), None)
+
+
+def _number(template, name, default=0):
+    v = _value(template, name)
+    return int(float(v[0])) if v else default
+
+
+def _network_info(vm, template):
+    """The networkable info a template names: {method: args}, or None without one that is declared."""
+    name, info, active = _value(template, "setnetworkableinfo", "networkableinfo"), {}, None
+    for method, args in vm.settings["networkableinfo"]:
+        if method == "createnewinfo":  # as object templates: the first of a name stays
+            active = {} if args[0] not in info else None
+            info.setdefault(args[0], active)
+        elif active is not None:
+            active[method] = args
+    return info.get(name[0]) if name else None
+
+
+# Template type -> reader; every other type with a networkable info reads as a body.
+COMPONENTS = {"rotationalbundle": "bundle", "wing": "bundle", "landinggear": "bundle", "floatingbundle": "bundle",
+              "engine": "engine", "spring": "spring", "firearms": "firearm", "handfirearms": "firearm", "kit": "kit",
+              "projectile": "projectile", "controlpoint": "control_point", "bfsoldier": "soldier"}
+NO_READER = ("flag", "freecamera", "objective")  # known from the Mac client, in no recording yet
+ROTATIONAL = ("rotationalbundle", "wing", "landinggear", "floatingbundle", "engine")
+ROTATION = ("setautomaticreset", "setinputtoyaw", "setinputtopitch", "setinputtoroll", "setminrotation",
+            "setmaxrotation", "setmaxspeed", "setacceleration")
+
+
+def descriptors(vm, name):
+    """The ghosts an object of this template makes, on consecutive networkable ids: for each its component list,
+    (reader name, template values). Rules (docs/formats/network.md "Descriptor contents"): the object and each
+    PlayerControlObject under it, then each part whose info forces an id of its own (a kit's weapons)."""
+    ghosts_, forced, templates = [], [], vm.templates["objecttemplate"]
+
+    def component(t, root):
+        kind = t["type"].lower()
+        reader = COMPONENTS.get(kind, "none" if kind in NO_READER else "seat" if kind == "playercontrolobject" and not root else "body")
+        hit_points = _number(t, "maxhitpoints") if _number(t, "hasarmor") else 0
+        values = {"body": (bool(_number(t, "hasmobilephysics")), hit_points), "soldier": (hit_points,),
+                  "engine": (_number(t, "setnumberofgears", 1),), "firearm": (_number(t, "magsize"), _number(t, "numofmag"))}
+        return (reader, *values.get(reader, ()))
+
+    def walk(t, out, root):
+        info = _network_info(vm, t)
+        if info is not None:
+            # Parts of one template, or of one type with the same controls and limits, share a property.
+            same = (t["name"].lower(), t["type"].lower(), *(str(_value(t, m)).lower() for m in ROTATION))
+            if "setforcenetworkableid" in info and not root:
+                forced.append([component(t, True)])
+            elif "setisunique" in info or not any(
+                    k is not None and (k[0] == same[0] or k[1:] == same[1:] and same[1] in ROTATIONAL) for k, _ in out):
+                out.append((None if "setisunique" in info else same, component(t, root)))
+        for m, a in t["props"]:
+            child = templates.get(a[0].lower()) if m == "addtemplate" and a else None
+            if child is None:
+                continue
+            if child["type"].lower() == "playercontrolobject":
+                seats.append(child)
+            else:
+                walk(child, out, False)
+
+    seats = [templates[name.lower()]]
+    first = True
+    while seats:
+        t, rest, seats, out = seats[0], seats[1:], [], []
+        walk(t, out, first)
+        seats += rest  # a seat's own seats come before its next sibling
+        if _network_info(vm, t) is not None:
+            ghosts_.append([c for _, c in out])
+        first = False
+    return ghosts_ + forced
 
 
 def control_point(r, base):
-    """ControlPointNetworkable update: u2 mask; 0x1 a 4-bit signed value, 0x2 a flag."""
+    """ControlPointNetworkable update: u2 mask; 0x1 the owning team (4-bit signed), 0x2 enabled."""
     m = r.u(2)
     e = {"mask": m}
     if m & 0x1:
-        e["value"] = r.s(4)
+        e["team"] = r.s(4)
     if m & 0x2:
-        e["flag"] = r.u(1)
+        e["enabled"] = r.u(1)
     return e
 
 
 def kit(r, base):
-    """KitNetworkable update: u4 mask; 0x1 position (full vector), 0x2 range 0-256, 0x4 flag, 0x8 range 0-8."""
+    """KitNetworkable update: u4 mask; 0x1 position (full vector), 0x2 owner (player, range 0-256, sent plus one),
+    0x4 enabled, 0x8 team (range 0-8, sent plus one)."""
     m = r.u(4)
     e = {"mask": m}
     if m & 0x1:
         e["position"] = r.vec()
     if m & 0x2:
-        e["0x2"] = r.u(_range_bits(0, 0x100))
+        e["owner"] = r.u(_range_bits(0, 0x100)) - 1
     if m & 0x4:
-        e["0x4"] = r.u(1)
+        e["enabled"] = r.u(1)
     if m & 0x8:
-        e["0x8"] = r.u(_range_bits(0, 8))
+        e["team"] = r.u(_range_bits(0, 8)) - 1
     return e
 
 
 def projectile(r, base):
-    """ProjectileNetworkable update: u8 mask; position and velocity at scale 0.01, a 12-bit quaternion."""
+    """ProjectileNetworkable update: u8 mask; position and target at scale 0.01, a 12-bit quaternion."""
     m = r.u(8)
     e = {"mask": m}
     if m & 0x2:
         e["position"] = r.cvec(0.01, base)
     if m & 0x1:
         e["rotation"] = r.quat(12)
-    for bit in (0x4, 0x8):
+    for bit, name in ((0x4, "ended"), (0x8, "detonated")):
         if m & bit:
-            e[hex(bit)] = r.u(1)
+            e[name] = r.u(1)
     if m & 0x10:
-        e["velocity"] = r.cvec(0.01, base)
-    for bit, n in ((0x20, 4), (0x40, 8), (0x80, 2)):
+        e["target"] = r.cvec(0.01, base)
+    for bit, n, name in ((0x20, 4, "sequence"), (0x40, 8, "player"), (0x80, 2, "team")):
         if m & bit:
-            e[hex(bit)] = r.u(n)
+            e[name] = r.u(n)
     return e
 
 
@@ -400,43 +443,9 @@ def spawn_groups(data, start, bits):
     raise ValueError("spawn manager: no group count fits")
 
 
-GHOST_READERS = {"player": player, "score_manager": score_manager, "soldier": soldier, "vehicle": None, "control_point": control_point, "kit": kit,
-                 "projectile": projectile}
-
-
-def classify(classes, nid, data, start, bits, base):
-    """Give an object no event named a class from its update: a LAYOUTS entry that reads it exactly (with the body,
-    if it has a position, within 5 m of the CreateObject position); else a vehicle when it decodes as body and engine
-    near that position; else a control point when it is 7 bits or less and fits."""
-    created = classes.get("created", {}).get(nid)
-    for name in LAYOUTS:
-        r = BitReader(data, start)
-        try:
-            u = composite(r, base, name)
-        except ValueError:
-            continue
-        body_ = next((c for k, c in u["components"] if k == "body"), None)
-        near = created is not None and body_ and "position" in body_ and math.dist(body_["position"], created) < 5
-        known = classes.get(nid) == "vehicle"  # an event already said so: the exact fit is enough
-        if r.pos == start + bits and (near or known or body_ is None or "position" not in body_):
-            classes[nid] = ("layout", name)
-            return
-    if created is not None:
-        try:
-            v = vehicle(BitReader(data, start), base, start + bits)
-            if "position" in v["body"] and math.dist(v["body"]["position"], created) < 5:
-                classes[nid] = "vehicle"
-                return
-        except ValueError:
-            pass
-    if bits <= 7:  # shortcut: only flags are this small so far
-        r = BitReader(data, start)
-        try:
-            control_point(r, base)
-            if r.pos == start + bits:
-                classes[nid] = "control_point"
-        except ValueError:
-            pass
+GHOST_READERS = {"player": player, "score_manager": score_manager, "soldier": soldier, "control_point": control_point, "kit": kit,
+                 "projectile": projectile, "body": body, "engine": engine, "bundle": bundle, "firearm": firearm,
+                 "spring": spring, "seat": seat}
 
 
 def ghosts(r, classes=None):
@@ -467,27 +476,23 @@ def ghosts(r, classes=None):
             if e["bits"] > r.left():
                 raise ValueError("ghost entry: update past the end")
             end = r.pos + e["bits"]
-            if classes is not None and classes.get(nid) in (None, "vehicle") and (nid in classes or nid - 1 in classes):
-                classify(classes, nid, r.data, r.pos, e["bits"], base)  # nid - 1: a vehicle's MG seat is its next id
-            cls = (classes or {}).get(nid)
-            if cls:
-                e["class"] = cls
+            parts = (classes or {}).get(nid)
+            if parts:
+                e["class"] = parts[0][0]
                 try:
-                    if isinstance(cls, tuple):
-                        e["class"] = cls[1]
-                        e["update"] = composite(r, base, cls[1])
-                        if r.pos != end:
-                            raise ValueError(f"{cls[1]} update: read {r.pos - end + e['bits']} bits of {e['bits']}")
-                    elif cls == "vehicle":  # trailing components are not decoded, so no exact length check
-                        e["update"] = vehicle(r, base, end)
-                    elif cls == "spawn_manager":
+                    if e["class"] == "spawn_manager":
                         if "spawn_groups" not in classes:  # per level: fitted on the first update
                             classes["spawn_groups"] = spawn_groups(r.data, r.pos, e["bits"])
                         e["update"] = spawn_manager(r, classes["spawn_groups"])
                     else:
-                        e["update"] = GHOST_READERS[cls](r, base)
+                        read = []
+                        for c in parts:
+                            if c[0] not in GHOST_READERS:
+                                raise ValueError(f"{c[0]}: no reader")
+                            read.append((c[0], GHOST_READERS[c[0]](r, base, *c[1:])))
+                        e["update"] = read[0][1] if len(read) == 1 else {"components": read}
                         if r.pos != end:
-                            raise ValueError(f"{cls} update: read {r.pos - end + e['bits']} bits of {e['bits']}")
+                            raise ValueError(f"{e['class']} update: read {r.pos - end + e['bits']} bits of {e['bits']}")
                 except ValueError as x:
                     e.pop("update", None)
                     e["error"] = str(x)
@@ -621,8 +626,8 @@ def events(r):
 def payload(direction, data, classes=None):
     """Data payload -> {"mask", section name: decoded, "end": bit position where decoding stopped, "open": name of
     the first section not decodable yet (downloads) or None}. A 6-bit mask names the stream managers that wrote into
-    the packet; their sections follow in id order. `classes` maps networkable ids to a GHOST_READERS name; their
-    ghost updates are decoded with it (see `track_classes`)."""
+    the packet; their sections follow in id order. `classes` maps networkable ids to their components, [(GHOST_READERS
+    name, template values)]; the packet's events update it (`track_classes`), its ghost updates are decoded with it."""
     r = BitReader(data)
     out = {"mask": r.u(6), "open": None}
     for i, name in enumerate(MANAGERS):
@@ -634,6 +639,8 @@ def payload(direction, data, classes=None):
             out[name] = ghosts(r, classes)
         elif name == "events":
             out[name] = events(r)
+            if classes is not None:
+                track_classes(classes, out[name]["events"])
         else:  # downloads: not decoded
             out["open"] = name
             break
@@ -646,42 +653,52 @@ def load(path):
         return [(r["t"], r["dir"], bytes.fromhex(r["hex"])) for r in map(json.loads, f)]
 
 
-def track_classes(classes, m):
-    """Update `classes` (networkable id -> ghost reader) from a decoded payload's events and ghost entries:
-    CreatePlayer names a player, DataBaseComplete the spawn and score managers, SetDefaultVehicle the player's soldier, SetVehicle a vehicle, HandlePickup a kit, CreateMultipleObjects
-    projectiles; other CreateObject ids are left for `classify`. DestroyObject forgets an id (ids are reused)."""
-    for e in m.get("events", {}).get("events", []):
-        n = e["name"]
-        if n == "SetDefaultVehicle":
-            classes[e["fields"][1]] = "soldier"
-        elif n == "CreatePlayer" and e["fields"][4]:  # server's echo: the player's networkable id
-            classes[e["fields"][4]] = "player"
+def track_classes(classes, evs):
+    """Update `classes` (networkable id -> components) from a payload's events: CreatePlayer names a player,
+    DataBaseComplete the spawn and score managers, SetDefaultVehicle the player's soldier, HandlePickup a kit,
+    CreateMultipleObjects projectiles. When classes["load"] (level path, mode script -> Con) is there, SetLevel loads
+    the level's templates and the Create events read every object from them. DestroyObject forgets an id."""
+    vm = classes.get("templates")
+
+    def create(template, nid):
+        for i, parts in enumerate(descriptors(vm, vm.template_name(template))):
+            classes[nid + i] = parts
+
+    for e in evs:
+        n, f = e["name"], e.get("fields")
+        if n == "SetLevel" and "load" in classes:
+            vm = classes["templates"] = classes["load"](*(x.split(b"\0")[0].decode("latin-1") for x in f[:2]))
+        elif n == "SetDefaultVehicle":
+            classes.setdefault(f[1], [("soldier",)])
+        elif n == "CreatePlayer" and f[4]:  # server's echo: the player's networkable id
+            classes[f[4]] = [("player",)]
         elif n == "DataBaseComplete":
-            classes[e["fields"][0]], classes[e["fields"][1]] = "spawn_manager", "score_manager"
+            classes[f[0]], classes[f[1]] = [("spawn_manager",)], [("score_manager",)]
             classes.pop("spawn_groups", None)
-        elif n == "SetVehicle":
-            classes[e["fields"][1]] = "vehicle"
         elif n == "HandlePickup":
-            classes[e["fields"][1]] = "kit"
+            classes.setdefault(f[1], [("kit",)])
         elif n == "CreateMultipleObjects":
-            for i in range(e["fields"][2]):
-                classes[e["fields"][1] + i] = "projectile"
-        elif n == "CreateObject":
-            classes.setdefault(e["id"], None)
-            if e["placed"]:
-                classes.setdefault("created", {})[e["id"]] = e["position"]
+            for i in range(f[2]):
+                classes[f[1] + i] = [("projectile",)]
+        elif n == "CreateObject" and vm:
+            create(e["template"], e["id"])
         elif n == "DestroyObject":
-            classes.pop(e["fields"][0], None)
-            classes.get("created", {}).pop(e["fields"][0], None)
+            classes.pop(f[0], None)
 
 
-def summary(rows):
+def level_loader(game_dir, mod):
+    """classes["load"] for `track_classes`: (level path, mode script) -> the level's Con."""
+    return lambda path, script: conscript.load_mod(game_dir, mod, path.strip("/").split("/")[-1], script.split(".")[0])
+
+
+def summary(rows, load_level=None):
     out, counts = [], collections.Counter()
     last = {"c2s": None, "s2c": None}
     gaps = mismatches = data = 0
     frames = {"c2s": [], "s2c": []}
     masks, errors, tails, positions, ids = collections.Counter(), collections.Counter(), collections.Counter(), [], set()
-    names, classes, ghost_stats = collections.Counter(), {}, collections.Counter()
+    names, ghost_stats = collections.Counter(), collections.Counter()
+    classes = {"load": load_level} if load_level else {}
     for _, d, b in rows:
         p = parse(b)
         if p["kind"] == "connect":
@@ -709,7 +726,6 @@ def summary(rows):
             frames[d].append(m["actions"]["first"])
         for e in m.get("events", {}).get("events", []):
             names[(d, e["name"])] += 1
-        track_classes(classes, m)
         for e in m.get("ghosts", {}).get("entries", []):
             if e["kind"] == 1:
                 ghost_stats[("all", "with an update")] += 1
@@ -750,9 +766,9 @@ def summary(rows):
     return out
 
 
-def server_payloads(rows):
+def server_payloads(rows, load_level=None):
     """(t, decoded payload) for each server data packet that decodes, with ghost classes tracked."""
-    classes = {}
+    classes = {"load": load_level} if load_level else {}
     for t, d, b in rows:
         p = parse(b)
         if d != "s2c" or p["kind"] == "connect" or p["type"] != DATA:
@@ -761,7 +777,6 @@ def server_payloads(rows):
             m = payload(d, p["payload"], classes)
         except ValueError:
             continue
-        track_classes(classes, m)
         yield t, m
 
 
@@ -844,8 +859,8 @@ def main(argv):
         return 0
     if len(argv) == 7 and argv[1] == "record":
         record(int(argv[2]), argv[3], int(argv[4]), argv[5], float(argv[6]))
-    elif len(argv) == 3 and argv[1] == "summary":
-        print("\n".join(summary(load(argv[2]))))
+    elif len(argv) in (3, 5) and argv[1] == "summary":
+        print("\n".join(summary(load(argv[2]), level_loader(*argv[3:]) if len(argv) == 5 else None)))
     elif len(argv) >= 3 and argv[1] == "track":
         opt = lambda name, default: float(argv[argv.index(name) + 1]) if name in argv else default
         rows = track(load(argv[2]), opt("--from", -math.inf), opt("--to", math.inf))

@@ -120,54 +120,52 @@ The server tick counts at 30 Hz from the start of each round: it reached 9,001 a
 
 **Ghost entries:** u2 kind, u16 networkable id. Kind 0: nothing more. Kind 1: a flag and a u11 bit length, then the object's update (read by its networkable; skipped by the length). Kind 3: the ghost is removed. Kind 2: invalid.
 
-### Ghost updates (in progress)
+### Ghost updates
 
-What a kind-1 ghost entry carries, from the Mac client (`NetworkManager::setNetUpdate`, the `*Networkable::setNetUpdate` readers). `bfnet.py` decodes players, the score and spawn managers, soldiers, whole vehicles (Berlin's layouts), stationary MGs, grenades, flags and kits; other objects are still skipped by their length.
+What a kind-1 ghost entry carries, from the Mac client (`NetworkManager::setNetUpdate`, the `*Networkable::setNetUpdate` readers). `bfnet.py` reads them with component lists built from the level's templates, and **all 7,342 updates of the 2026-11-13 recording decode to exactly their declared length**. Field names come from the Mac client and from openbf42-client's readers; those not marked checked are unverified in meaning, only their widths are.
 
 - An object is a **descriptor**: a list of unique net properties, each served by one or more networkable components (soldier, engine, firearms, rotational bundle, spring, kit, projectile, control point…). For each property the reader rewinds to the property's first bit, and every component sharing it reads from there; the next property starts where they stopped.
-- Each component starts with its own state mask and reads only the fields whose bit is set. Positions are compressed vectors relative to the stream's compression vector (reset at the start of the ghost section, set to the player's position by the control object state). Their scale comes from the reader: 0.001 for soldier positions, so mode 2 reaches ±32.8 m and mode 3 ±2 m around the player.
-- **Soldier** (`BFSoldierNetworkable`): u14 mask, a flag, then by mask bit. **Checked:** 180 soldier updates of the recording read exactly their declared length, and the own soldier's decoded position matches the control position (0 m at spawn) and the server log's death spot:
+- Each component starts with its own state mask and reads only the fields whose bit is set. Positions are compressed vectors relative to the stream's compression vector (reset at the start of the ghost section, set to the player's position by the control object state). Velocities, accelerations and friction are relative to zero (unverified). The scale comes from the reader: 0.001 for soldier positions, so mode 2 reaches ±32.8 m and mode 3 ±2 m around the player.
+- **Soldier** (`BFSoldierNetworkable`): u14 mask, a flag, then by mask bit. **Checked:** the 186 soldier updates of the recording read exactly their declared length, and the own soldier's decoded position matches the control position (0 m at spawn) and the server log's death spot:
 
   | Bit | Field |
   |---|---|
   | 0x1 | position, compressed vector, scale 0.001 |
   | 0x4 | rotation, unit quaternion with 16-bit components |
   | 0x2 | velocity, compressed vector, scale 0.001 |
-  | 0x200, 0x400 | two vectors, scale 0.0001 |
-  | 0x8, 0x10 | signed floats, 16 bits, scaled by limits from the template |
+  | 0x200, 0x400 | acceleration, friction, compressed vectors, scale 0.0001 |
+  | 0x8, 0x10 | horizontal and vertical look, signed floats, 16 bits, scaled by limits from the template |
   | 0x20, 0x40 | animation states, range 0 – (states − 1) of the animation state machine: 11 bits with retail bf1942 |
   | 0x1000 | 16 bits |
-  | 0x80 | range 0 – a value of the active weapon, compared with its ammunition, probably the rounds in the magazine (5 bits in the 6 updates seen; width depends on the weapon, so not decoded yet) |
+  | 0x80 | hit points, range 0 – the template's `maxHitPoints` (30: 5 bits). **Checked:** 30 and 0 in the 6 updates seen |
   | 0x100 | u32 |
   | 0x800 | u15 state bits |
   | 0x2000 | flag (kit part state) |
 
 - Widths found from the update lengths (the constants are not visible in the decompilation): compressed-vector mode 1 = 20 bits per component (5,047 of 5,053 vehicle updates fit, no other width does), mode 2 = 16, mode 3 = 12; quaternion components 16 bits. Each guess is checked against every update's u11 bit length.
 - **Descriptor contents** (`NetworkManager::_analyseObject`, `compareProperties`; checked bit-exactly on the recording):
-  1. Only objects whose template sets a networkable info (`setNetworkableInfo` or `networkableInfo`) get a component (`*::initNetworkableComp`).
-  2. The object tree is walked in order, but a child `PlayerControlObject` (a vehicle's MG seat) is not entered. It is a ghost of its own, with the next networkable id (532 → 533). A root `PlayerControlObject` reads as a body (`SimpleObjectNetworkable`); a child one reads nothing.
-  3. Every networked instance is its own property, even two instances of one template. The exception is rotational bundles with the same controls and limits (input to yaw / pitch / roll, rotation limits, speeds), which count once: the Hanomag's two front wheels read one bundle, while a stationary MG's yaw and pitch bundles read two.
-  4. Widths come from template values. Firearm ranges use `magSize + 1` and `numOfMag + 1`. Engine gear is range 0..`setNumberOfGears`. The body's 0x10 field was fitted: 7 bits on Berlin's tanks and Hanomag, 5 on the stationary MGs.
-- **Layouts seen on Berlin**, each read to the bit by `bfnet.py` `LAYOUTS`:
-  - T34-85 / T34: body, engine (5 gears), four springs, turret, gun base, gun (magSize 30), coaxial MG (400).
-  - Hanomag: body, engine (4 gears), four springs, one bundle (front wheels).
-  - Stationary MG: body, two bundles.
-  - A vehicle's MG seat: two bundles, MG (magSize 500): 11 bits of ammunition.
+  1. Only objects whose template names a declared networkable info (`setNetworkableInfo` or `networkableInfo`) get a component (`*::initNetworkableComp`).
+  2. The object tree is walked in order, but a child `PlayerControlObject` (a seat) is not entered. It is a ghost of its own, with the next networkable id (532 → 533), a seat's own seats before its next sibling. A root `PlayerControlObject` reads as a body (`SimpleObjectNetworkable`); a child one reads nothing.
+  3. Parts share one property, read once, when they are of the same template, or of the same type with the same controls and limits (rotational bundles, wings, engines: automatic reset, inputs to yaw / pitch / roll, rotation limits, speeds, accelerations). A part whose info says `setIsUnique` never shares (`SpringInfo`: each spring is its own).
+  4. A part whose info says `setForceNetworkableId` (`HandFireArmsInfo`) is left out of its parent's list and is a ghost of its own: a kit's hand weapons take the ids after the kit's, in order (kit 540, its weapons 541–543). A weapon without an info (the knife) has none.
+  5. Component by template type: `RotationalBundle`, `Wing`, `LandingGear`, `FloatingBundle` a rotational bundle; `Engine`, `Spring`, `Kit`, `Projectile`, `ControlPoint`, `BFSoldier` their own; `FireArms` and `HandFireArms` a weapon; the rest a body. `Flag`, `FreeCamera` and objectives have their own too, in no recording yet and without a reader.
+  6. Widths come from template values: `magSize` + 1, `numOfMag` + 1, `setNumberOfGears` (1 when not set), `maxHitPoints` when `hasArmor` is 1.
+- `tools/bfnet.py` `descriptors` applies these rules to any template. For example the T34-85 is a body, an engine, four springs, turret, gun base, gun and coaxial MG, and a second ghost with its MG seat; the list exists for every vehicle, soldier and kit of the three mods.
 - **Vehicle** (checked on 1,474 updates of the three tanks the player entered; first positions within 0.03–1.2 m of each object's `CreateObject` position):
-  - Body (`SimpleObjectNetworkable`): u11 mask. 0x2 position, compressed vector, scale 0.0005. 0x1 rotation, quaternion. 0x4 velocity, scale 0.001. 0x8, scale 0.001. 0x20, 0x40, 0x100, 0x200, scale 0.0001. 0x80 flag. 0x10 a range set by the object's weapon, 7 bits on these vehicles. 0x400 u2.
-  - Engine (`EngineNetworkable`): u10 mask. 0x1, 0x2, 0x4 flags. 0x8 gear, range 0 – the template's number of gears (width not settled). 0x10, 0x20, 0x40 16-bit signed floats times template limits. 0x80, 0x100, 0x200 12-bit signed floats × 1.25. Then always a u32 that rises by one per update.
-  - Then the other properties (see the layouts above). At rest they are all-zero masks: 22 bits on the tanks, 11 on the Hanomag.
+  - Body (`SimpleObjectNetworkable`): u11 mask. 0x2 position, compressed vector, scale 0.0005. 0x1 rotation, quaternion. Only with `hasMobilePhysics`: 0x4 velocity and 0x8 angular velocity, scale 0.001; 0x20 and 0x40 their accelerations, 0x100 friction, 0x200 angular friction, scale 0.0001; 0x80 sleeping flag. Only with armor: 0x10 **hit points** (checked: tanks fall from 100 to 0, stationary MGs start at 45). 0x400 u2.
+  - Engine (`EngineNetworkable`): u10 mask. 0x1, 0x2, 0x4 flags. 0x8 gear, range 0 – the template's number of gears. 0x10, 0x20, 0x40 16-bit signed floats times template limits. 0x80, 0x100, 0x200 12-bit signed floats × 1.25. Then always a u32 that rises by one per update.
+  - Then the other properties. At rest they are all-zero masks: 22 bits on the tanks, 11 on the Hanomag.
   - Rotational bundle: u7 mask, then a 16-bit signed float per set bit (angles ×180, speeds, the last ×41); 0x7FFF reads as 0.0.
-  - Spring: u1, then when set two vectors in the separate "high" compression table (not seen set yet).
-  - Weapon: u2 mask, 0x1 ammunition range, 0x2 magazines range.
-- **Projectile** (grenades; the three objects `CreateMultipleObjects` makes at each spawn): u8 mask. 0x2 position and 0x10 velocity, compressed vectors at scale 0.01. 0x1 rotation, quaternion with **12-bit** components. 0x4, 0x8 flags. 0x20 u4, 0x40 u8, 0x80 u2. **Checked:** 881 updates read exactly their length. Both grenades that killed the player land within 2 and 4.6 m of the death positions in the server log.
-- **Control point:** u2 mask, 0x1 a 4-bit signed value, 0x2 a flag. The four Berlin flags' 13 updates fit.
-- **Kit:** u4 mask, 0x1 position (full vector), 0x2 range 0–256 (9 bits), 0x4 flag, 0x8 range 0–8 (4 bits); 114 bits with all set, as in the recording.
+  - Spring: u1, then when set position and error, compressed vectors with their own widths (12, 10, 8 bits for modes 1–3), scale 0.002, relative to zero (unverified: never set in the recording).
+  - Weapon: u2 mask, 0x1 rounds in the magazine, 0x2 magazines, each sent plus one (−1 means no limit).
+- **Projectile** (grenades; the three objects `CreateMultipleObjects` makes at each spawn): u8 mask. 0x2 position and 0x10 target, compressed vectors at scale 0.01 relative to the player. 0x1 rotation, quaternion with **12-bit** components. 0x4 ended, 0x8 detonated. 0x20 u4 sequence, 0x40 u8 player, 0x80 u2 team. **Checked:** 881 updates read exactly their length. Both grenades that killed the player land within 2 and 4.6 m of the death positions in the server log.
+- **Control point:** u2 mask, 0x1 the owning team (4-bit signed), 0x2 enabled. The four Berlin flags' 13 updates fit.
+- **Kit:** u4 mask, 0x1 position (full vector), 0x2 owning player plus one (range 0–256, 9 bits), 0x4 enabled, 0x8 team plus one (range 0–8, 4 bits); 114 bits with all set, as in the recording.
 - **Player** (`BFPlayer`; its networkable id is a u16 of the server's `CreatePlayer` event, 1 here): u24 mask, then by bit; ranges are `readUnsigned(min, max)`. 0x2 team while choosing a spawn (range 0–127, cleared on spawning). 0x4 flag. 0x8 **deaths**, 0x10–0x100 four more counters, 0x200 flag attacks, 0x400 **teamkills** (each range 0–255). 0x800 **score**, s16. 0x1000, 0x4000, 0x8000 flags; 0x4000 toggles in bursts, probably firing. 0x10000 range 0–1023, small changing values, probably ping. 0x2000 **respawn countdown**, range 0–127, falling 20 → 0 by seconds. 0x40000 range 0–18 and a flag. 0x80000–0x400000 ranges 0–255. 0x800000 **kit**, equal to each `SpawnRequest`'s kit. Then always a flag. Bold names are matched against the events and the server log: +2 score per flag attack, −2 and a teamkill per grenade suicide.
 - **Score manager** (`ScoreManager`; the second id of `DataBaseComplete`, 514): u24 mask. Bits 0–10 are team 1 and 11–21 team 2, each a signed 18-bit value: +0 deaths, +6 flag attacks, +7 teamkills, +8 score, +9 **tickets**, +10 rounds won (+1–+5 open). Bits 22 and 23 are signed 3-bit values set at round end. Team 1 started at 160 tickets and team 2 at 200, falling by one every ~6 s; the log's `roundInit` says 160 for both, so which team is which is open.
 - **Spawn manager** (`BFSpawnPointManager`; the first id of `DataBaseComplete`, 513): a mask with one bit per spawn group of the level (24 on Berlin, fitted from the update length), then per set bit u4 team, an active flag, and the group's x / 8 and z / 8 as bytes (225, 222 = 1800, 1776 m).
-- `bfnet.py` assigns readers to networkable ids. `track_classes` reads the events: `CreatePlayer` player, `DataBaseComplete` spawn and score managers, `SetDefaultVehicle` soldier, `SetVehicle` vehicle, `HandlePickup` kit, `CreateMultipleObjects` projectiles. `classify` handles objects that no event names, and an object's next id, its MG seat. It takes the first `LAYOUTS` entry that reads the update exactly, with the body near the `CreateObject` position unless an event already named it a vehicle. Failing that, it tries body and engine near that position, then the control point reader for updates of 7 bits or less. With these, **97 % of the recording's ghost updates decode** (7,130 of 7,342).
-- Still open: the "high" compression table (springs); building layouts from the templates instead of by hand (their numbers are known: [conscript.md](conscript.md#what-the-engine-loads-by-itself)); the soldier's ammunition field; and the last 3 %: a hand weapon (550) and small objects created around spawns (541–544, 551–553, 559, 561).
+- `bfnet.py` assigns components to networkable ids from the events (`track_classes`). Given the game's folder, `SetLevel` loads the level's templates and every `CreateObject` gets its lists. Without it only the ids an event names are read: `CreatePlayer` player, `DataBaseComplete` spawn and score managers, `SetDefaultVehicle` soldier, `HandlePickup` kit, `CreateMultipleObjects` projectiles.
+- First body positions fall within 0.1 m of the object's `CreateObject` position (1.14 m for four, which settled first).
 - In the 2026-11-13 recording, 45 networkable ids received updates: id 1 every few ticks, 513 and 514 rarely, the level's vehicles (519–535, 544) the most (up to 1,726 updates for a driven tank), grenades (546–548, 555–557) in short bursts, and the player's soldier only 116 times, since its state travels in the control object state.
 
 ### Game events
@@ -229,6 +227,6 @@ A second client with the same CD key gets 20 packets of handshake and no more un
 
 ## Next
 
-- The action values; the rest of the control state; layouts built from templates; the hand weapon and small spawn objects; the download section; the meaning of the unlabelled event fields.
-- Record a session with a second player (or a bot crew) in vehicles, to see springs and more layouts in ghost updates.
+- The action values; the rest of the control state; the download section; the meaning of the unlabelled event fields.
+- Record a session with a second player (or a bot crew) in vehicles, to see springs, turrets and other vehicles in ghost updates.
 - Record more sessions with the WSL relay (`tools/bfnet.py record`); this needs no elevation and works remotely. Wanted: two clients, vehicles, deaths, a map change.

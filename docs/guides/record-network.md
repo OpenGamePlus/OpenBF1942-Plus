@@ -150,7 +150,7 @@ In WSL:
 
 ```
 cd <REPO_DIR>
-python3 tools/bfnet.py summary ~/bf1942-recordings/e2-<date>.jsonl
+python3 tools/bfnet.py summary ~/bf1942-recordings/e2-<date>.jsonl <BF1942_DIR> bf1942
 ```
 
 Good signs:

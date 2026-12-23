@@ -60,6 +60,7 @@ class Con:
         self.args = []  # arguments of the script running now
         self.dir = ""  # folder of the script running now: templates record it (relative paths such as loadSoundScript)
         self.level_dir = ""
+        self._names = {}  # template_name's cache
 
     def resolve(self, target, cur_dir):
         # Verified on retail data: script folder, then level folder, then mod root.
@@ -177,6 +178,12 @@ class Con:
         """Every script under objects/ in path order, as the original (which skips /ai/ on levels without AI)."""
         for p in sorted(p for p in self.vfs.files if p.startswith("objects/") and ".con" in p):
             self.run(p)
+
+    def template_name(self, number):
+        """Lower-case name of the object template with this network number."""
+        if len(self._names) != len(self.templates["objecttemplate"]):
+            self._names = {t["id"]: k for k, t in self.templates["objecttemplate"].items()}
+        return self._names[number]
 
     def undefined_instances(self):
         known = self.templates["objecttemplate"]

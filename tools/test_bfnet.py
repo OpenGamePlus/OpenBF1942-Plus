@@ -6,7 +6,8 @@ import unittest
 import struct
 
 import bfnet
-from bfnet import DATA, PING, PONG, BitReader, load, parse, payload, summary
+import conscript
+from bfnet import DATA, PING, PONG, BitReader, descriptors, load, parse, payload, summary
 
 
 def header(seq, ack, kind, ackbits=0xFFFFFFFF):
@@ -90,7 +91,7 @@ class BfnetTest(unittest.TestCase):
         upd += [(65535, 16), (32767, 16), (32767, 16)]
         g = [(4, 6), (10, 32), (1, 8), (1, 1), (sum(w for _, w in control), 12)] + control
         g += [(1, 2), (536, 16), (0, 1), (sum(w for _, w in upd), 11)] + upd
-        e = payload("s2c", bits(g), {536: "soldier"})["ghosts"]["entries"][0]
+        e = payload("s2c", bits(g), {536: [("soldier",)]})["ghosts"]["entries"][0]
         x, y, z = e["update"]["position"]
         self.assertAlmostEqual(x, 1801.5, places=3)
         self.assertAlmostEqual(y, 40.0, places=3)
@@ -99,37 +100,56 @@ class BfnetTest(unittest.TestCase):
         self.assertNotIn("update", payload("s2c", bits(g))["ghosts"]["entries"][0])  # class unknown: skipped
 
     def test_vehicle(self):
-        # no control state: base (0, 0, 0); body mask 0x2 = position mode 1 (20 bits, scale 0.0005);
-        # engine mask 0x200 (12-bit float), sequence 7; then 22 bits of other components
-        body_ = [(0x2, 11), (1, 2), (0, 1), (200000, 19), (0, 1), (80000, 19), (0, 1), (400000, 19)]
-        eng = [(0x200, 10), (4095, 12), (7, 32)]
-        upd = body_ + eng + [(0, 22)]
-        g = [(4, 6), (10, 32), (1, 8), (0, 1), (1, 2), (531, 16), (0, 1), (sum(w for _, w in upd), 11)] + upd
-        v = bfnet.vehicle(bfnet.BitReader(bits(upd)), (0.0, 0.0, 0.0), sum(w for _, w in upd))
-        self.assertEqual([round(c, 3) for c in v["body"]["position"]], [100.0, 40.0, 200.0])
-        self.assertEqual((v["engine"]["sequence"], v["rest_bits"]), (7, 22))
-        self.assertAlmostEqual(v["engine"]["0x200"], 1.25)
-        # an id named a vehicle by an event is re-read with the layout whose components fit exactly (22 bits: T34-85)
-        e = payload("s2c", bits(g), {531: "vehicle"})["ghosts"]["entries"][0]
-        self.assertEqual((e["class"], [k for k, _ in e["update"]["components"]][:3]), ("t34-85", ["body", "engine", "spring"]))
+        vm = conscript.Con(conscript.Vfs())
+        info = "networkableInfo.createNewInfo %s\n"
+        wheel = "ObjectTemplate.create RotationalBundle %s\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.setInputToYaw c_PIYaw\n"
+        vm.execute(info % "Part" + info % "Unique" + "networkableInfo.setIsUnique 1\n" + info % "Own" + "networkableInfo.setForceNetworkableId 1\n"
+                   "ObjectTemplate.create Spring Susp\nObjectTemplate.setNetworkableInfo Unique\n"
+                   "ObjectTemplate.create Spring Dummy\n" + wheel % "WheelL" + wheel % "WheelR" +
+                   "ObjectTemplate.create FireArms MG\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.magSize 500\nObjectTemplate.numOfMag 1\n"
+                   "ObjectTemplate.create PlayerControlObject Seat\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.addTemplate MG\n"
+                   "ObjectTemplate.create Engine Eng\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.setNumberOfGears 4\n"
+                   "ObjectTemplate.addTemplate Susp\nObjectTemplate.addTemplate Dummy\nObjectTemplate.addTemplate Susp\n"
+                   "ObjectTemplate.create PlayerControlObject Car\nObjectTemplate.networkableInfo Part\nObjectTemplate.hasMobilePhysics 1\n"
+                   "ObjectTemplate.hasArmor 1\nObjectTemplate.maxHitpoints 100\nObjectTemplate.addTemplate Eng\nObjectTemplate.addTemplate Seat\n"
+                   "ObjectTemplate.addTemplate WheelL\nObjectTemplate.addTemplate WheelR\n"
+                   "ObjectTemplate.create HandFireArms Gun\nObjectTemplate.setNetworkableInfo Own\nObjectTemplate.magSize 8\nObjectTemplate.numOfMag 4\n"
+                   "ObjectTemplate.create HandFireArms Knife\n"
+                   "ObjectTemplate.create Kit K\nObjectTemplate.setNetworkableInfo Part\nObjectTemplate.addTemplate Knife\nObjectTemplate.addTemplate Gun\n", {})
+        # the springs are unique, the two wheels share a property, the seat and a kit's gun are ghosts of their own
+        self.assertEqual(descriptors(vm, "Car"), [[("body", True, 100), ("engine", 4), ("spring",), ("spring",), ("bundle",)],
+                                                  [("seat",), ("firearm", 500, 1)]])
+        self.assertEqual(descriptors(vm, "K"), [[("kit",)], [("firearm", 8, 4)]])
+        classes = {"templates": vm}
+        car = vm.templates["objecttemplate"]["car"]["id"]
+        # body mask 0x12: position mode 1 (20 bits, scale 0.0005) and hit points; engine mask 0x208; a spring set
+        upd = [(0x12, 11), (1, 2), (0, 1), (200000, 19), (0, 1), (80000, 19), (0, 1), (400000, 19), (64, 7)]
+        upd += [(0x208, 10), (3, 3), (4095, 12), (7, 32), (0, 1), (1, 1)] + [(3, 2), (0, 1), (5, 7), (0, 1), (0, 7), (0, 1), (0, 7)] * 2 + [(0, 7)]
+        g = [(6, 6), (1, 8), (0, 5), (0, 1), (7, 7), (car, 32), (531, 16), (0, 1)]  # a CreateObject event, then ghosts
+        g += [(10, 32), (1, 8), (0, 1), (1, 2), (531, 16), (0, 1), (sum(w for _, w in upd), 11)] + upd
+        e = payload("s2c", bits(g), classes)["ghosts"]["entries"][0]
+        c = [x for _, x in e["update"]["components"]]
+        self.assertEqual([round(v, 3) for v in c[0]["position"]], [100.0, 40.0, 200.0])
+        self.assertEqual((c[0]["hit_points"], c[1]["gear"], c[1]["sequence"], round(c[3]["position"][0], 3)), (64, 3, 7, 0.01))
+        self.assertEqual(classes[532], [("seat",), ("firearm", 500, 1)])
 
     def test_small_readers(self):
         g = [(4, 6), (10, 32), (3, 8), (0, 1)]
-        g += [(1, 2), (515, 16), (0, 1), (7, 11), (3, 2), (1, 1), (3, 3), (1, 1)]  # flag: value -3, flag 1
-        g += [(1, 2), (540, 16), (0, 1), (8, 11), (8, 4), (5, 4)]  # kit: mask 0x8, value 5
+        g += [(1, 2), (515, 16), (0, 1), (7, 11), (3, 2), (1, 1), (3, 3), (1, 1)]  # team -3, enabled
+        g += [(1, 2), (540, 16), (0, 1), (8, 11), (8, 4), (5, 4)]  # kit: mask 0x8, team 4 plus one
         proj = [(0x3, 8), (3, 2)] + [(0, 1), (100, 11)] * 3 + [(0, 1)] + [(2047, 12)] * 3
         g += [(1, 2), (546, 16), (0, 1), (sum(w for _, w in proj), 11)] + proj
-        u = [e["update"] for e in payload("s2c", bits(g), {515: "control_point", 540: "kit", 546: "projectile"})["ghosts"]["entries"]]
-        self.assertEqual((u[0]["value"], u[0]["flag"], u[1]["0x8"]), (-3, 1, 5))
+        u = [e["update"] for e in payload("s2c", bits(g), {515: [("control_point",)], 540: [("kit",)], 546: [("projectile",)]})["ghosts"]["entries"]]
+        self.assertEqual((u[0]["team"], u[0]["enabled"], u[1]["team"]), (-3, 1, 4))
         self.assertEqual([round(c, 2) for c in u[2]["position"]], [1.0, 1.0, 1.0])
         bad = [(4, 6), (10, 32), (1, 8), (0, 1), (1, 2), (515, 16), (0, 1), (5, 11), (0, 5)]
-        self.assertIn("read 2 bits of 5", payload("s2c", bits(bad), {515: "control_point"})["ghosts"]["entries"][0]["error"])
+        self.assertIn("read 2 bits of 5", payload("s2c", bits(bad), {515: [("control_point",)]})["ghosts"]["entries"][0]["error"])
 
     def test_player(self):
         # mask: deaths (0x8), score (0x800), spawn countdown (0x2000), kit (0x800000); then the trailing flag
         pl = [(0x8 | 0x800 | 0x2000 | 0x800000, 24), (1, 9), (1, 1), (2, 15), (8, 8), (3, 9), (1, 1)]
         g = [(4, 6), (10, 32), (1, 8), (0, 1), (1, 2), (1, 16), (0, 1), (sum(w for _, w in pl), 11)] + pl
-        u = payload("s2c", bits(g), {1: "player"})["ghosts"]["entries"][0]["update"]
+        u = payload("s2c", bits(g), {1: [("player",)]})["ghosts"]["entries"][0]["update"]
         self.assertEqual((u["deaths"], u["score"], u["spawn_countdown"], u["kit"], u["flag"]), (1, -2, 8, 3, 1))
 
     def test_managers(self):
@@ -138,21 +158,21 @@ class BfnetTest(unittest.TestCase):
         sp = [(0b010, 3), (2, 4), (1, 1), (225, 8), (222, 8)]
         g = [(4, 6), (10, 32), (2, 8), (0, 1), (1, 2), (514, 16), (0, 1), (42, 11)] + sc
         g += [(1, 2), (513, 16), (0, 1), (24, 11)] + sp
-        classes = {513: "spawn_manager", 514: "score_manager"}
+        classes = {513: [("spawn_manager",)], 514: [("score_manager",)]}
         u = [e["update"] for e in payload("s2c", bits(g), classes)["ghosts"]["entries"]]
         self.assertEqual(u[0]["teams"][1], {"tickets": 197})
         self.assertEqual(u[1]["groups"], {1: {"team": 2, "active": 1, "x8": 225, "z8": 222}})
         self.assertEqual(classes["spawn_groups"], 3)
 
     def test_layout(self):
-        # a vehicle's MG seat: yaw bundle (0x1: 0.0), pitch bundle (0x2: 0.0), weapon with ammo 501 of 9 bits, mags 2
+        # a vehicle's MG seat: yaw bundle (0x1: 0.0), pitch bundle (0x2: 0.0), weapon with 500 rounds and 1 magazine, sent plus one
         seat = [(0x1, 7), (32767, 16), (0x2, 7), (32767, 16), (3, 2), (501, 9), (2, 2)]
         g = [(4, 6), (10, 32), (1, 8), (0, 1), (1, 2), (533, 16), (0, 1), (sum(w for _, w in seat), 11)] + seat
-        e = payload("s2c", bits(g), {533: ("layout", "vehicle_mg_seat")})["ghosts"]["entries"][0]
+        e = payload("s2c", bits(g), {533: [("bundle",), ("bundle",), ("firearm", 500, 1)]})["ghosts"]["entries"][0]
         comps = e["update"]["components"]
         self.assertEqual([k for k, _ in comps], ["bundle", "bundle", "firearm"])
         self.assertAlmostEqual(comps[0][1]["0x1"], 0.0, places=4)
-        self.assertEqual((comps[2][1]["ammo"], comps[2][1]["mags"]), (501, 2))
+        self.assertEqual((comps[2][1]["ammo"], comps[2][1]["mags"]), (500, 1))
 
     def test_summary(self):
         rows = []
