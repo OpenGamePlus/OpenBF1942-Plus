@@ -13,10 +13,6 @@ import sys
 
 from rfa import read_file, read_index
 
-# Files the engine loads from every objects/** folder by itself (no script runs them).
-# shortcut: order is a guess (geometry before templates), verify once something depends on it.
-OBJECT_FILES = ("geometries.con", "network.con", "physics.con", "weapons.con", "effects.con", "objects.con", "object.con")
-
 
 class Vfs:
     """Lower-cased path -> bytes, or a pointer into an archive read on demand."""
@@ -159,8 +155,14 @@ class Con:
                 self.instances.append(obj)
             else:
                 typ, nm = (args[0], args[1]) if len(args) >= 2 else ("", args[0] if args else "")
+                known = self.templates[sub]
                 obj = {"type": typ, "name": nm, "props": [], "dir": self.dir}
-                self.templates[sub][nm.lower()] = obj
+                if sub == "objecttemplate":
+                    obj["id"] = len(known) + 1  # the number the network uses; 0 is the engine's own ObjectManagerCamera
+                if sub in ("objecttemplate", "geometrytemplate") and nm.lower() in known:
+                    obj = None  # the first one stays, and the lines that follow the repeated create are lost
+                else:
+                    known[nm.lower()] = obj
             self.active[sub] = obj
         elif method == "active":
             self.active[sub] = self.templates[sub].get(args[0].lower()) if args else None
@@ -172,39 +174,38 @@ class Con:
             self.settings[sub].append((method, args))
 
     def object_folders(self):
-        dirs = collections.defaultdict(set)
-        for p in self.vfs.files:
-            d, f = posixpath.split(p)
-            if p.startswith("objects/") and f in OBJECT_FILES:
-                dirs[d].add(f)
-        for d in sorted(dirs):
-            for f in OBJECT_FILES:
-                if f in dirs[d]:
-                    self.run(f"{d}/{f}")
+        """Every script under objects/ in path order, as the original (which skips /ai/ on levels without AI)."""
+        for p in sorted(p for p in self.vfs.files if p.startswith("objects/") and ".con" in p):
+            self.run(p)
 
     def undefined_instances(self):
         known = self.templates["objecttemplate"]
         return collections.Counter(i["template"].lower() for i in self.instances if i["template"].lower() not in known)
 
 
-def load_mod(game_dir, mod):
-    """Mount the mod stack declared by Mods/<mod>/init.con and load game init + object templates."""
+def load_mod(game_dir, mod, level=None, mode="conquest"):
+    """Mount the mod stack declared by Mods/<mod>/init.con and load game init + object templates, with a level if given."""
     vm = Con(Vfs())
     with open(os.path.join(game_dir, "Mods", mod, "init.con"), "rb") as f:
         vm.execute(f.read().decode("latin-1"), {})
     for mp in reversed(vm.mod_paths or [f"Mods/{mod}/"]):  # first addModPath has highest priority
         vm.vfs.mount(os.path.join(game_dir, *mp.strip("/").split("/")))
     vm.run("bf1942/game/init.con")
-    vm.object_folders()
+    if level:
+        load_level(vm, level, mode)
+    else:
+        vm.object_folders()
     return vm
 
 
 def load_level(vm, level, mode="conquest"):
-    # Order as the dedicated server's Game::load: Init, the game mode (as host), then StaticObjects.
-    # shortcut: the animation states and objects/ that Game::load runs between Init and the mode are loaded before.
+    # Order as the dedicated server's Game::load: Init, the objects, the game mode (as host), then StaticObjects. It
+    # numbers the object templates, so it must not change.
     vm.level_dir = f"bf1942/levels/{level}".lower()
     d = vm.level_dir  # full paths: a bare "init.con" would resolve to the mod's own init.con
     vm.run(f"{d}/init.con")
+    vm.run("animations/animationstates.con")
+    vm.object_folders()
     vm.run(f"{d}/gametypes/{mode}.con" if vm.resolve(f"{d}/gametypes/{mode}", "") else f"{d}/{mode}.con", ["host"])
     vm.run(f"{d}/staticobjects.con")
 
@@ -212,9 +213,7 @@ def load_level(vm, level, mode="conquest"):
 def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
-    vm = load_mod(argv[1], argv[2])
-    if len(argv) > 3:
-        load_level(vm, argv[3], *(argv[4:5]))
+    vm = load_mod(*argv[1:5])
     print("mod paths:", vm.mod_paths)
     print("templates:", {k: len(v) for k, v in sorted(vm.templates.items(), key=lambda kv: -len(kv[1]))[:10]})
     print("placed objects:", len(vm.instances))

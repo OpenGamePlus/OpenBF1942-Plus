@@ -16,6 +16,7 @@ struct ConObject {
     std::vector<std::pair<std::string, std::vector<std::string>>> props;  // method lower-cased
     bool deleted = false;
     std::string dir;  // folder of the script that created it (relative paths such as loadSoundScript)
+    int id = 0;       // object templates: the number the network uses, in creation order
 };
 
 class Con {
@@ -24,7 +25,7 @@ public:
     explicit Con(const Vfs& vfs) : vfs_(vfs) {}
 
     // Engine-side loading (docs/formats/conscript.md "What the engine loads by itself").
-    void load_game();  // bf1942/game/init.con + every objects/** folder
+    // bf1942/game/init.con, the level's Init, animations, every script of objects/, the mode, static objects, materials
     void load_level(const std::string& level, const std::string& mode = "conquest");
 
     void run(const std::string& target, const std::vector<std::string>& args = {}, const std::string& cur_dir = "");

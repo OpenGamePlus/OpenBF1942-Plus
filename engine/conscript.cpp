@@ -163,7 +163,15 @@ void Con::command(const std::string& name, const std::vector<std::string>& args)
             obj = &instances.back();
         } else {
             std::string type = args.size() >= 2 ? args[0] : "", nm = args.size() >= 2 ? args[1] : args.empty() ? "" : args[0];
-            obj = &(templates[sub][lower(nm)] = ConObject{type, nm, {}, false, dir_});
+            auto& known = templates[sub];
+            // The first template of a name stays, and the lines that follow a repeated create are lost (Mac client
+            // ObjectTemplateManager and GeometryTemplateManager::createTemplate).
+            if ((sub == "objecttemplate" || sub == "geometrytemplate") && known.count(lower(nm))) {
+                obj = nullptr;
+            } else {
+                int id = static_cast<int>(known.size()) + 1;  // 0 is the engine's own ObjectManagerCamera
+                obj = &(known[lower(nm)] = ConObject{type, nm, {}, false, dir_, id});
+            }
         }
         active_[sub] = obj;
     } else if (method == "active") {
@@ -180,30 +188,23 @@ void Con::command(const std::string& name, const std::vector<std::string>& args)
     }
 }
 
-// shortcut: order is a guess (geometry before templates), same as tools/conscript.py.
-static const char* kObjectFiles[] = {"geometries.con", "network.con", "physics.con", "weapons.con",
-                                     "effects.con",    "objects.con", "object.con"};
-
-void Con::load_game() {
-    run("bf1942/game/init.con");
-    std::map<std::string, std::set<std::string>> dirs;
-    for (auto& p : vfs_.paths("objects/")) dirs[dirname(p)].insert(p.substr(p.rfind('/') + 1));
-    for (auto& [d, files] : dirs)
-        for (const char* f : kObjectFiles)
-            if (files.count(f)) run(d + "/" + f);
-}
-
 void Con::load_level(const std::string& level, const std::string& mode) {
-    // Order as the dedicated server's Game::load: Init, the game mode (as host), then StaticObjects. shortcut: the
-    // animation states and objects/ that Game::load runs between Init and the mode are loaded before (load_game).
+    // Order as the dedicated server's Game::load. It numbers the object templates, so it must not change.
+    run("bf1942/game/init.con");
     level_dir = "bf1942/levels/" + lower(level), this->mode = lower(mode);
     run(level_dir + "/init.con");
+    run("animations/animationstates.con");
+    auto scripts = vfs_.paths("objects/");
+    std::sort(scripts.begin(), scripts.end());
+    for (auto& p : scripts)  // the original skips /ai/ on levels without AI
+        if (p.find(".con") != std::string::npos) run(p);
     std::string gm = level_dir + "/gametypes/" + lower(mode);
     std::string file = resolve(gm, "").empty() ? level_dir + "/" + lower(mode) + ".con" : gm + ".con";
     // As the server's setNextLevel, which refuses a level without the mode's game type file.
     if (resolve(file, "").empty()) throw std::runtime_error(level + " has no " + lower(mode) + " game type");
     run(file, {"host"});
     run(level_dir + "/staticobjects.con");
+    run("bf1942/game/materialmanagersettings.con");  // damage tables
 }
 
 }  // namespace obf

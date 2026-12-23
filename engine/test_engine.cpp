@@ -123,6 +123,19 @@ int main() {
 
     // CON interpreter: same cases as tools/test_con.py.
     auto bytes = [](const std::string& s) { return std::vector<uint8_t>(s.begin(), s.end()); };
+    {  // the load order numbers the object templates; the first of a name stays
+        Vfs v;
+        v.add("bf1942/levels/lvl/init.con", bytes("ObjectTemplate.create Bundle Sky\n"));
+        v.add("objects/b/objects.con", bytes("ObjectTemplate.create Bundle B\n"));
+        v.add("objects/a/z.con", bytes("ObjectTemplate.create Bundle Z\nObjectTemplate.a 1\n"));
+        v.add("objects/a/zz/geometries.con", bytes("ObjectTemplate.create Lod z\nObjectTemplate.a 2\n"));
+        v.add("bf1942/levels/lvl/conquest.con", bytes("ObjectTemplate.create ControlPoint C\n"));
+        Con c(v);
+        c.load_level("Lvl");
+        auto& t = c.templates["objecttemplate"];
+        assert(t["sky"].id == 1 && t["z"].id == 2 && t["b"].id == 3 && t["c"].id == 4);
+        assert(t["z"].type == "Bundle" && t["z"].props.size() == 1 && t["z"].props[0].second[0] == "1");
+    }
     {
         Vfs v;
         v.add("lvl/sub/a.con", bytes("if v_arg1 == host\nObject.create A\nelse\nObject.create B\nendIf\n"));

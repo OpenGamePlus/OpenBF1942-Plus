@@ -77,8 +77,11 @@ No script runs these; `tools/conscript.py` reproduces them:
 | Step | Scripts | Verified |
 |---|---|---|
 | Game | `bf1942/game/Init.con` | yes |
-| Object templates | every `objects/**/` folder: `Geometries.con`, `Network.con`, `Physics.con`, `Weapons.con`, `Effects.con`, `Objects.con` | folders yes, order assumed |
-| Level | `<Map>/Init.con`, game mode (`GameTypes/<mode>.con`, else `<mode>.con`) with arg `host`, `<Map>/StaticObjects.con` | yes (the dedicated server's `Game::load`: `Init.con`, `Animations/AnimationStates.con`, every `.con` under `objects/`, the mode, `StaticObjects.con`; we load the animation states and objects before the level's `Init.con`) |
+| Level start | `<Map>/Init.con`, `Animations/AnimationStates.con` | yes |
+| Object templates | every `.con` under `objects/`, whatever its name, sorted by its whole path in lower case; the original leaves out `/ai/` folders on levels without AI (we load them; they create no object templates) | yes, by the numbers below |
+| Level | game mode (`GameTypes/<mode>.con`, else `<mode>.con`) with arg `host`, `<Map>/StaticObjects.con`, `bf1942/game/MaterialManagerSettings.con` | yes (the dedicated server's `Game::load`) |
+
+**Template numbers.** The network names an object template by a number: creation order, from 1 (the engine itself creates number 0, `ObjectManagerCamera`, before any script). A `create` whose name exists already takes no number: the first template stays, nothing is selected, and the lines after it are lost. That holds for `ObjectTemplate` and `GeometryTemplate` (Mac client `createTemplate` of both managers). **Verified** on the 2026-11-13 Berlin recording: its 16 different `CreateObject` templates are the expected kits, camera, soldier, stationary guns, vehicles and, at 3587–3590, the four control points the game mode script creates last. **Unverified**: the numbers after a map change (the manager's `deleteAll` does not reset its counter).
 
 ## Strategic AI commands
 

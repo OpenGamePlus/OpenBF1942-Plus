@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-23 — The server's template numbers
+
+- Object templates are numbered by load order: level `Init.con`, every `.con` of `objects/` by path, then the mode; `ConObject::id` and `conscript.py` give the number. All 16 template numbers of the Berlin recording match, so `CreateObject` can be read and written for any level. The order came from openbf42-client and the Mac client.
+- The first template of a name stays (we kept the last): about 30 templates per mod change, only in looks (animated flags, a shadow, a grenade's place on the belt). Sweep of 78 runs: play identical.
+- Next for E1 / E2: build each object's component layout from its template; a recording with a map change to check the numbers after it.
+
 ## 2026-12-23 — Skirmish as the original's, back to the menu, ticket scale verified
 
 - A skirmish now loads the level's `SinglePlayerAxis` / `Allied` scripts, not conquest, with the screen's sliders working (AI skill, unit ratio, death penalty, percentage of bots) and kept in the profile; Esc or the round's end returns to the menu. Checked by clicks and a live run (menu, game, menu, game, menu, quit); all 65 mod/level runs with those scripts load and play 120 s.

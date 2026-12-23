@@ -1,6 +1,6 @@
 import unittest
 
-from conscript import Con, Vfs
+from conscript import Con, Vfs, load_level
 
 
 def vm_with(files):
@@ -32,6 +32,17 @@ class ConTest(unittest.TestCase):
         vm = vm_with({"objects/jeep/objects.con": "ObjectTemplate.create Bundle Jeep\n"})
         vm.run("objects/jeep/objects.con")
         self.assertEqual(vm.templates["objecttemplate"]["jeep"]["dir"], "objects/jeep")
+
+    def test_load_order_numbers_the_templates(self):
+        vm = vm_with({"bf1942/levels/lvl/init.con": "ObjectTemplate.create Bundle Sky\n",
+                      "objects/b/objects.con": "ObjectTemplate.create Bundle B\n",
+                      "objects/a/z.con": "ObjectTemplate.create Bundle Z\nObjectTemplate.a 1\n",
+                      "objects/a/zz/geometries.con": "ObjectTemplate.create Lod z\nObjectTemplate.a 2\n",
+                      "bf1942/levels/lvl/conquest.con": "ObjectTemplate.create ControlPoint C\n"})
+        load_level(vm, "Lvl")
+        t = vm.templates["objecttemplate"]
+        self.assertEqual({k: v["id"] for k, v in t.items()}, {"sky": 1, "z": 2, "b": 3, "c": 4})
+        self.assertEqual((t["z"]["type"], t["z"]["props"]), ("Bundle", [("a", ["1"])]))  # the first one stays
 
     def test_nested_if_inside_false_branch(self):
         vm = vm_with({})

@@ -59,9 +59,6 @@ int main(int argc, char** argv) {
         TerrainInfo info = parse_terrain_con(std::string(t.begin(), t.end()));
         Heightmap hm = load_heightmap(vfs.read(info.heightmap + ".raw"), info.y_scale);
         Con con(vfs);
-        con.load_game();
-        con.run("bf1942/game/materialmanagersettings.con");  // as obf_mapview
-        con.run("animations/animationstates.con");
         con.load_level(argv[3], mode);
         std::map<std::string, int> skipped;
         std::vector<SpawnPoint> spawns;

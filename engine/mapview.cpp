@@ -406,10 +406,6 @@ int run(int argc, char** argv) {
     std::vector<SpawnPoint> spawns;
     std::map<std::string, int> skipped;
     if (objects) {
-        con.load_game();
-        con.run("bf1942/game/materialmanagersettings.con");  // shortcut: assumed engine-loaded; damage tables
-        // shortcut: assumed engine-loaded like objects/; defines AnimationStateMachine states.
-        con.run("animations/animationstates.con");
         con.load_level(argv[3], mode);
         if (!soldier.empty()) {  // demo: place one soldier 6 m in front of the start camera, on the ground
             float sx = cx < 0 ? info.world_size * 0.15f : cx, sz = cx < 0 ? info.world_size * 0.15f : cz;
