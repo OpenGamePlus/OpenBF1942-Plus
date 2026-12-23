@@ -223,15 +223,11 @@ void BitWriter::string(const std::string& s) {
     for (size_t i = 0; i < n; ++i) u(static_cast<uint8_t>(s[i]), 8);
 }
 
-void Acks::received(int seq) {
+void Acks::received(int seq, bool data) {
+    int ahead = ((seq & 63) - std::max(last, 0) + 64) % 64;  // nothing received counts as 0: the first packet carries 1
+    if (ahead == 0 || ahead > 31) return;  // a repeat or an old packet: already counted, late arrivals stay lost
     seq &= 63;
-    if (last < 0) {
-        last = seq, bits = 1;
-        return;
-    }
-    int ahead = (seq - last + 64) % 64;
-    if (ahead == 0 || ahead > 32) return;  // a repeat or an old packet: already counted (shortcut: late arrivals not marked)
-    bits = (ahead >= 32 ? 0 : bits << ahead) | 1;
+    bits = bits << ahead | (data ? 1 : 0);
     last = seq;
 }
 

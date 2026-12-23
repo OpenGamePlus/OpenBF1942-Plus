@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <string>
@@ -58,6 +59,33 @@ struct Events {
     std::vector<GameEvent> list;
 };
 
+// The original's reliable events, sending side: numbered blocks, at most 14 without a report, a lost one sent again.
+class EventQueue {
+public:
+    void push(GameEvent e) { waiting_.push_back(std::move(e)); }
+    // The block to put in the data packet of sequence `seq`, at most max_bits long; false: none to send.
+    bool take(int seq, size_t max_bits, Events& out);
+    void report(int seq, bool delivered);  // of a data packet, in the order sent (Event::Delivered / Lost)
+    bool idle() const { return waiting_.empty() && lost_.empty() && flying_.empty(); }
+
+private:
+    std::deque<GameEvent> waiting_;
+    std::deque<Events> lost_;
+    std::map<int, Events> flying_;  // by packet sequence
+    std::array<bool, 32> done_{};
+    int next_ = 0, oldest_ = 0;     // blocks: the next number, the oldest not yet reported delivered
+};
+
+// Receiving side: hands the blocks over in order, each once.
+class EventOrder {
+public:
+    std::vector<GameEvent> receive(const Events& e);
+
+private:
+    std::map<int, Events> early_;
+    int next_ = 0;
+};
+
 struct Component {
     enum Kind { Body, Seat, Engine, Bundle, Firearm, Spring, Soldier, Projectile, ControlPoint, Kit, Player, Score, Spawns, Camera, Unknown };
     Kind kind = Body;
@@ -84,7 +112,7 @@ struct Ghost {
     uint16_t id = 0;
     bool initial = false;       // the first update of the object for this client: nothing to interpolate from (unverified)
     bool known = true;          // read: false when no component list was at hand (skipped)
-    std::vector<State> states;  // one per component
+    std::vector<State> states;  // one per component; read: the object's last states with the update's fields over them
 };
 
 struct Control {  // the state of what the player controls
@@ -113,11 +141,16 @@ struct Payload {
 };
 
 using Components = std::vector<Component>;
-// networkable id -> its component list, or null. Called after `on_event` saw the packet's events.
-using Lookup = std::function<const Components*(uint16_t)>;
+struct Object {
+    Components parts;
+    std::vector<State> states;  // as last known: an update read on top of it gives the whole state
+};
+// networkable id -> the object, or null. Called after `on_events` saw the packet's events.
+using Lookup = std::function<const Object*(uint16_t)>;
 
-// Throws std::runtime_error on anything malformed. on_event: called with each event as it is read.
-Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const std::function<void(const GameEvent&)>& on_event = {});
+// Throws std::runtime_error on anything malformed. on_events: called with the packet's event section, before its
+// object updates are read (an event creates the object an update of the same packet is about).
+Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const std::function<void(const Events&)>& on_events = {});
 
 // Writers of the sections, to go into a payload after its 6-bit mask, in this order
 void write(BitWriter& w, const Actions& a);

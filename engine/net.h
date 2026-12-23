@@ -79,11 +79,12 @@ private:
 };
 
 // Acknowledgement state of one side of a connection: the last data sequence received and the bitmask of the 32
-// latest (bit 0 that one), as the header carries them. Sequences wrap at 64.
+// latest (bit 0 that one), as the header carries them. Sequences wrap at 64. data false: a ping repeated a sequence
+// that never arrived, so its packet is lost.
 struct Acks {
     int last = -1;
     uint32_t bits = 0;
-    void received(int seq);
+    void received(int seq, bool data = true);
 };
 
 }  // namespace obf::net

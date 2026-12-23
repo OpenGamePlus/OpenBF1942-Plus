@@ -1,8 +1,8 @@
 // Transport-layer connections of the original game, both roles: handshake, keep-alive, data numbering and
 // acknowledgements, timeout, disconnect. Pure state machines: packets in, datagrams and events out, the clock (ms) is
 // passed in; `pump` wires one to a udp::Socket. Spec: docs/formats/network.md "Transport" and "Our connections".
-// No resends here: the original's reliability lives in the stream managers above the transport (game events carry
-// their own acknowledgements), so a lost data packet is only marked missing in the acknowledgement bits.
+// No resends here: the peer's acknowledgements become a Delivered or Lost event for every data packet sent, in order,
+// and the stream managers above send again what matters (EventQueue in replica.h).
 #pragma once
 #include <cstdint>
 #include <stdexcept>
@@ -29,10 +29,12 @@ struct Datagram {
 };
 
 struct Event {
-    enum Kind { Request, Accepted, Denied, Connected, Data, Ping, Pong, Disconnected, TimedOut, Malformed } kind;
+    enum Kind { Request, Accepted, Denied, Connected, Data, Ping, Pong, Disconnected, TimedOut, Malformed, Delivered, Lost } kind;
     Address peer;
     int id = -1;          // connection id (-1 before one is given)
-    Packet packet;        // the packet behind the event (Request: its fields; Denied / Disconnected: the reason)
+    // the packet behind the event (Request: its fields; Denied / Disconnected: the reason; Delivered / Lost: the
+    // sequence of ours that the peer has or has not received)
+    Packet packet;
     uint32_t rtt = 0;     // Pong: round trip of our ping (ms)
     bool local = false;   // Denied / Disconnected: decided by this side
     std::string error;    // Malformed: why
@@ -45,11 +47,14 @@ struct Link {
     bool server = false;       // the server's pongs carry 5 in their padding byte (recorded)
     bool open = false;         // server: Acknowledge received; client: Accepted received
     bool sent_data = false;    // ping / pong flag
-    int seq = 0;               // last data sequence sent (unverified: the first data packet carries 1)
+    int seq = 0;               // last data sequence sent (the first data packet carries 1, as recorded)
+    int confirmed = 0;         // last data sequence the peer has reported on
     Acks acks;                 // data received from the peer
     uint32_t last_heard = 0, last_ping = 0;
     int rtt = -1;              // ms, from the last pong
 
+    // The sequence the next data packet will carry; -1 while none can go: not open, or 30 packets without a report
+    int next_seq() const { return open && ((seq + 1 - confirmed) & 63) < 31 ? (seq + 1) & 63 : -1; }
     // Header filled: id, last sequence sent, acknowledgement of the peer's data
     Datagram make(Packet p) const;
 };
@@ -63,7 +68,7 @@ public:
 
     void receive(const Packet& p, const Address& from, uint32_t now);
     void update(uint32_t now);  // pings, timeouts
-    bool send(int id, const std::vector<uint8_t>& payload);
+    bool send(int id, const std::vector<uint8_t>& payload);  // false: next_seq() is -1
     void disconnect(int id, uint32_t reason = kQuitReason);
     const std::vector<Link>& links() const { return links_; }
 

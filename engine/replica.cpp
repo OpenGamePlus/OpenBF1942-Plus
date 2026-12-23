@@ -297,14 +297,16 @@ GameEvent read_event(BitReader& r) {
     return e;
 }
 
-std::vector<State> read_states(BitReader& r, const Components& list, const Vec& base, bool full) {
-    std::vector<State> out(list.size());
+std::vector<State> read_states(BitReader& r, const Object& o, const Vec& base, bool full) {
+    std::vector<State> out = o.states;
+    out.resize(o.parts.size());
     In in{r};
-    for (size_t i = 0; i < list.size(); ++i) state(in, list[i], out[i], base, full);
+    for (size_t i = 0; i < out.size(); ++i) state(in, o.parts[i], out[i], base, full);
     return out;
 }
 
-void write_states(BitWriter& w, const Components& list, const std::vector<State>& st, const Vec& base, bool full) {
+void write_states(BitWriter& w, const Object& o, const std::vector<State>& st, const Vec& base, bool full) {
+    const Components& list = o.parts;
     if (st.size() != list.size()) throw std::runtime_error("object update: states do not match the component list");
     Out out{w};
     for (size_t i = 0; i < list.size(); ++i) state(out, list[i], st[i], base, full);
@@ -331,9 +333,9 @@ Ghosts read_ghosts(BitReader& r, const Lookup& lookup) {
         c.position = base = r.cvec(1, kZero);
         c.id = static_cast<uint16_t>(r.u(16));
         c.delta = r.u(1) != 0, c.baseline = static_cast<uint8_t>(r.u(3));
-        const Components* list = lookup(c.id);
-        c.known = list != nullptr;
-        if (list) c.states = read_states(r, *list, c.delta ? kZero : base, true);
+        const Object* o = lookup(c.id);
+        c.known = o != nullptr;
+        if (o) c.states = read_states(r, *o, c.delta ? kZero : base, true);
         finish(r, end, c.known);
     }
     for (uint32_t i = 0; i < count; ++i) {
@@ -346,9 +348,9 @@ Ghosts read_ghosts(BitReader& r, const Lookup& lookup) {
             const uint32_t size = r.u(11);
             if (size > r.left()) throw std::runtime_error("object update: past the end");
             const size_t end = r.pos() + size;
-            const Components* list = lookup(e.id);
-            e.known = list != nullptr;
-            if (list) e.states = read_states(r, *list, base, false);
+            const Object* o = lookup(e.id);
+            e.known = o != nullptr;
+            if (o) e.states = read_states(r, *o, base, false);
             finish(r, end, e.known);
         }
         g.list.push_back(std::move(e));
@@ -363,7 +365,7 @@ void Action::axis(int i, float v) {
     axes[static_cast<size_t>(i)] = static_cast<uint16_t>((1 + k) / 2 * 4095);  // truncated, as the original
 }
 
-Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const std::function<void(const GameEvent&)>& on_event) {
+Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const std::function<void(const Events&)>& on_events) {
     BitReader r(d);
     Payload p;
     p.mask = static_cast<int>(r.u(6));
@@ -381,8 +383,7 @@ Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const 
         const uint32_t n = r.u(8);
         p.events.block = static_cast<uint8_t>(r.u(5)), p.events.resent = r.u(1) != 0;
         for (uint32_t i = 0; i < n; ++i) p.events.list.push_back(read_event(r));
-        if (on_event)
-            for (const GameEvent& e : p.events.list) on_event(e);
+        if (on_events) on_events(p.events);
     }
     if (p.mask & 4) p.ghosts = read_ghosts(r, lookup);
     return p;
@@ -412,8 +413,8 @@ void write(BitWriter& w, const Events& e) {
 
 void write(BitWriter& w, const Ghosts& g, const Lookup& lookup) {
     if (g.list.size() > 255) throw std::runtime_error("object updates: over 255 in a packet");
-    const auto list = [&](uint16_t id) -> const Components& {
-        const Components* c = lookup(id);
+    const auto list = [&](uint16_t id) -> const Object& {
+        const Object* c = lookup(id);
         if (!c) throw std::runtime_error("object update: no component list for id " + std::to_string(id));
         return *c;
     };
@@ -438,6 +439,56 @@ void write(BitWriter& w, const Ghosts& g, const Lookup& lookup) {
         if (b.bits() > 0x7ff) throw std::runtime_error("object update: over 2047 bits");
         w.u(e.initial, 1), w.u(static_cast<uint32_t>(b.bits()), 11), w.append(b);
     }
+}
+
+bool EventQueue::take(int seq, size_t max_bits, Events& out) {
+    constexpr size_t kHeader = 14;
+    if (!lost_.empty()) {  // whole or not at all
+        BitWriter w;
+        write(w, lost_.front());
+        if (w.bits() > max_bits) return false;
+        out = std::move(lost_.front());
+        out.resent = true;
+        lost_.pop_front();
+    } else {
+        if (((next_ - oldest_) & 31) >= 14) return false;
+        out = {};
+        size_t bits = kHeader;
+        while (!waiting_.empty() && out.list.size() < 255) {
+            BitWriter w;
+            write(w, waiting_.front());
+            if (bits + w.bits() > max_bits) break;
+            bits += w.bits();
+            out.list.push_back(std::move(waiting_.front()));
+            waiting_.pop_front();
+        }
+        if (out.list.empty()) return false;
+        out.block = static_cast<uint8_t>(next_);
+        done_[static_cast<size_t>(next_)] = false;
+        next_ = (next_ + 1) & 31;
+    }
+    flying_[seq] = out;
+    return true;
+}
+
+void EventQueue::report(int seq, bool delivered) {
+    auto it = flying_.find(seq);
+    if (it == flying_.end()) return;  // that packet had no events
+    if (delivered) done_[it->second.block] = true;
+    else lost_.push_back(std::move(it->second));
+    flying_.erase(it);
+    while (oldest_ != next_ && done_[static_cast<size_t>(oldest_)]) oldest_ = (oldest_ + 1) & 31;
+}
+
+std::vector<GameEvent> EventOrder::receive(const Events& e) {
+    std::vector<GameEvent> out;
+    if (((e.block - next_) & 31) < 16) early_.emplace(e.block, e);  // else a repeat of one handed over
+    for (auto it = early_.find(next_); it != early_.end(); it = early_.find(next_)) {
+        out.insert(out.end(), it->second.list.begin(), it->second.list.end());
+        early_.erase(it);
+        next_ = (next_ + 1) & 31;
+    }
+    return out;
 }
 
 // ---- component lists ----

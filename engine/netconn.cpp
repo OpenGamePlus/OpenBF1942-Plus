@@ -29,7 +29,7 @@ void goodbye(const Link& l, uint32_t reason, std::vector<Datagram>& out) {
 }
 
 bool send_data(Link& l, const std::vector<uint8_t>& payload, std::vector<Datagram>& out) {
-    if (!l.open) return false;
+    if (l.next_seq() < 0) return false;
     Packet p = of(Data);
     l.seq = (l.seq + 1) & 63;
     p.seq = l.seq, p.payload = payload;
@@ -38,9 +38,24 @@ bool send_data(Link& l, const std::vector<uint8_t>& payload, std::vector<Datagra
     return true;
 }
 
+// The peer's acknowledgement: what became of each data packet since the last one it reported on.
+void confirm(Link& l, const Packet& p, std::vector<Event>& events) {
+    const int ahead = (p.ack - l.confirmed) & 63;
+    if (ahead > ((l.seq - l.confirmed) & 63)) return;  // stale, or a packet never sent
+    for (int k = ahead - 1; k >= 0; --k) {
+        Packet q = of(Data);
+        q.seq = l.confirmed = (l.confirmed + 1) & 63;
+        events.push_back(event(k < 32 && (p.ack_bits >> k & 1) ? Event::Delivered : Event::Lost, l, q));
+    }
+}
+
 // Ping / pong / data / disconnect on an open link; false when the peer has closed it.
 bool handle(Link& l, const Packet& p, uint32_t now, std::vector<Datagram>& out, std::vector<Event>& events) {
     l.last_heard = now;
+    if (p.type == Ping || p.type == Pong) {
+        if (p.flag == 1) l.acks.received(p.seq, false);
+        confirm(l, p, events);
+    }
     if (p.type == Ping) {
         Packet r = of(Pong);
         r.echo = p.time, r.time = now, r.flag = l.sent_data, r.pad = l.server ? 5 : 0;
@@ -55,7 +70,7 @@ bool handle(Link& l, const Packet& p, uint32_t now, std::vector<Datagram>& out, 
         int before = l.acks.last;
         l.acks.received(p.seq);
         // delivered when newer than the last; repeats and late packets are dropped, the stream managers cope with gaps
-        if (l.acks.last != before) events.push_back(event(Event::Data, l, p));
+        if (l.acks.last != before) confirm(l, p, events), events.push_back(event(Event::Data, l, p));
     } else if (p.type == Disconnect) {
         goodbye(l, p.reason, out);
         events.push_back(event(Event::Disconnected, l, p));

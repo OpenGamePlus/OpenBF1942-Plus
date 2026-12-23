@@ -128,7 +128,7 @@ static void test_replica() {
     assert(kit.size() == 2 && is(kit[0], {{C::Kit, 0, 0}}) && is(kit[1], {{C::Firearm, 8, 4}}));
     assert(components(con, "Nothing").empty() && throws([&] { components(con, "Loop"); }));
 
-    std::map<uint16_t, Components> ids{{1, {{C::Player}}}, {520, car[0]}, {521, car[1]}, {600, {{C::Soldier, 30}}}};
+    std::map<uint16_t, Object> ids{{1, {{{C::Player}}, {}}}, {520, {car[0], {}}}, {521, {car[1], {}}}, {600, {{{C::Soldier, 30}}, {}}}};
     const Lookup lookup = [&](uint16_t id) { auto it = ids.find(id); return it == ids.end() ? nullptr : &it->second; };
     Actions a;
     a.first = 41, a.list.resize(3);
@@ -158,7 +158,7 @@ static void test_replica() {
     BitWriter w;
     w.u(7, 6), write(w, a), write(w, ev), write(w, g, lookup);
     int seen = 0;
-    Payload p = read_payload(w.bytes(), lookup, [&](const GameEvent&) { ++seen; });
+    Payload p = read_payload(w.bytes(), lookup, [&](const Events& e) { seen = static_cast<int>(e.list.size()); });
     assert(seen == 8 && p.mask == 7 && p.actions.first == 41 && p.actions.list[1].button(kFire) && !p.actions.list[1].button(kUse));
     assert(std::fabs(p.actions.list[1].axis(kThrottle) - 1) < 0.01f && std::fabs(p.actions.list[0].axis(kThrottle)) < 0.01f);
     assert(p.events.block == 7 && p.events.list[0].f == ev.list[0].f && p.events.list[1].n == ev.list[1].n && p.events.list[2].s == ev.list[2].s);
@@ -175,13 +175,69 @@ static void test_replica() {
     ids.erase(521);  // unknown object: skipped by its length, the rest still read
     p = read_payload(w.bytes(), lookup);
     assert(!p.ghosts.list[1].known && p.ghosts.list[1].states.empty() && p.ghosts.list[2].states[0].n[11] == -2);
-    ids[520].pop_back();  // a wrong list reads a wrong number of bits
+    ids[600].states.resize(1), ids[600].states[0].n[8] = 3;  // an update reads on top of what is known
+    assert(read_payload(w.bytes(), lookup).ghosts.control.states[0].n[8] == 3);
+    ids[520].parts.pop_back();  // a wrong list reads a wrong number of bits
     assert(throws([&] { read_payload(w.bytes(), lookup); }));
     assert(throws([&] { read_payload({0x02, 0x01, 0x00, 0x00, 0x00}, lookup); }));  // an unknown event
     for (size_t n = 0; n + 1 < w.bytes().size(); ++n) {  // cut anywhere: an error, never a read past the end
         std::vector<uint8_t> cut(w.bytes().begin(), w.bytes().begin() + static_cast<std::ptrdiff_t>(n));
         assert(throws([&] { read_payload(cut, lookup); }));
     }
+
+    // What became of each data packet: one lost on the way, one lost at the end (a ping tells), a full window stops
+    {
+        const Address sa{0x7f000001, 1}, ca{0x7f000001, 2};
+        Server srv;
+        Client cl(sa, "", 0);
+        const auto both = [&](uint32_t now) {
+            srv.update(now), cl.update(now);
+            for (int i = 0; i < 6; ++i) deliver(cl.out, sa, srv, ca, now), deliver(srv.out, ca, cl, sa, now);
+        };
+        both(0);
+        assert(cl.state() == Client::Connected && cl.link().next_seq() == 1);
+        std::string log;
+        const auto collect = [&] {
+            for (const Event& e : srv.events)
+                if (e.kind == Event::Delivered || e.kind == Event::Lost) log += (e.kind == Event::Lost ? "-" : "+") + std::to_string(e.packet.seq);
+            srv.events.clear();
+        };
+        for (int i = 1; i <= 4; ++i) {
+            assert(srv.send(0, {static_cast<uint8_t>(i)}));
+            if (i == 2 || i == 4) srv.out.clear();
+            both(static_cast<uint32_t>(i));
+        }
+        cl.send({9});
+        both(5), collect();
+        assert(log == "+1-2+3");
+        both(3000), both(3001), collect();
+        assert(log == "+1-2+3-4");
+        int sent = 0;
+        while (srv.send(0, {1})) ++sent;
+        assert(sent == 30 && srv.links()[0].next_seq() == -1);
+    }
+
+    // Reliable events: 60 through a link that loses every third packet, reported three packets late
+    EventQueue q2;
+    EventOrder order;
+    std::vector<uint32_t> got;
+    std::deque<std::pair<int, bool>> reports;
+    for (uint32_t i = 0; i < 60; ++i) q2.push({kAck, {i}, {}, {}});
+    for (int seq = 1; seq < 400 && !q2.idle(); ++seq) {
+        Events e;
+        if (q2.take(seq & 63, 14 + 39 * 2, e)) {  // two events a block
+            assert(e.list.size() <= 2);
+            if (seq % 3) {
+                auto now = order.receive(e);
+                for (const GameEvent& x : now) got.push_back(x.n[0]);
+                assert(order.receive(e).empty());  // a repeat
+            }
+        }
+        reports.push_back({seq & 63, seq % 3 != 0});
+        if (reports.size() > 3) q2.report(reports.front().first, reports.front().second), reports.pop_front();
+    }
+    assert(got.size() == 60 && q2.idle());
+    for (uint32_t i = 0; i < 60; ++i) assert(got[i] == i);
 }
 
 int main() {
@@ -1118,12 +1174,13 @@ int main() {
         BitReader rr(w.bytes());
         assert(rr.u(1) == 1 && rr.s(6) == -5 && rr.f32() == 1.5f && std::fabs(rr.sfloat(10) + 0.5f) < 2e-3f && rr.string() == "Berlin" && rr.u(32) == 0xdeadbeef);
         Acks acks;
-        for (int q : {0, 1, 2}) acks.received(q);
-        assert(acks.bits == 7 && acks.last == 2);
-        acks.received(5), acks.received(5), acks.received(4);  // a gap of two, a repeat, a late one (not marked)
-        assert(acks.bits == ((7u << 3) | 1) && acks.last == 5);
-        acks.received(1);  // 60 ahead mod 64: old, ignored
-        for (int q = 6; q < 64 + 6; ++q) acks.received(q);  // wraps at 64
+        for (int q : {1, 2, 3}) acks.received(q);  // the first packet carries 1
+        assert(acks.bits == 7 && acks.last == 3);
+        acks.received(5), acks.received(5), acks.received(4);  // a gap of one, a repeat, a late one (not marked)
+        acks.received(6, false);  // a ping says 6 was sent: it never came
+        assert(acks.bits == ((7u << 3) | 2) && acks.last == 6);
+        acks.received(1);  // 59 ahead mod 64: old, ignored
+        for (int q = 7; q < 64 + 6; ++q) acks.received(q);  // wraps at 64
         assert(acks.bits == 0xffffffffu && acks.last == 5);
     }
 
@@ -1233,17 +1290,21 @@ int main() {
         a.out.clear();
 
         // Data: 6-bit sequence from 1, wrapping at 64; acknowledgements on every packet; in order, repeats dropped
-        for (int i = 0; i < 70; ++i) assert(a.send({static_cast<uint8_t>(i)}));
-        assert(parse(a.out[63].data).seq == 0 && parse(a.out[69].data).seq == 6);
-        std::vector<Datagram> again = {a.out[69]};
-        deliver(a.out, S, srv, A, 4100);
+        std::vector<Datagram> again;
+        for (int i = 0; i < 70; ++i) {
+            assert(a.send({static_cast<uint8_t>(i)}));
+            assert(parse(a.out.back().data).seq == (i + 1) % 64);
+            again = {a.out.back()};
+            deliver(a.out, S, srv, A, 4100);
+            if (i % 20 == 19) srv.send(0, {0}), deliver(srv.out, A, a, S, 4100);  // reports, or the window fills
+        }
         auto got = take(srv.events, Event::Data);
         assert(got.size() == 70 && got[0].packet.seq == 1 && got[69].packet.payload[0] == 69);
         deliver(again, S, srv, A, 4100);
         assert(srv.events.empty());  // a repeat is not delivered twice
         assert(srv.send(0, {1, 2}));
         Packet sd = parse(srv.out[0].data);
-        assert(sd.type == Data && sd.seq == 1 && sd.ack == 6 && sd.ack_bits == 0xffffffffu && sd.connection == 0);
+        assert(sd.type == Data && sd.seq == 4 && sd.ack == 6 && sd.ack_bits == 0xffffffffu && sd.connection == 0);
         srv.out.clear();
         a.send({1}), a.send({2}), a.send({3});
         a.out.erase(a.out.begin() + 1);  // the middle one is lost: no resend at this layer
@@ -1251,7 +1312,7 @@ int main() {
         assert(take(srv.events, Event::Data).size() == 2);
         srv.update(4200);  // pings carry the acknowledgements too
         Packet sp = parse(srv.out[0].data);
-        assert(sp.type == Ping && sp.flag == 1 && sp.seq == 1 && sp.ack == 9 && (sp.ack_bits & 7) == 5);
+        assert(sp.type == Ping && sp.flag == 1 && sp.seq == 4 && sp.ack == 9 && (sp.ack_bits & 7) == 5);
         srv.out.clear();
 
         // Disconnect from the client: three copies of reason 13, the server answers three and forgets the link

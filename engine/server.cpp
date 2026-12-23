@@ -19,6 +19,7 @@ using namespace obf::net;
 static volatile std::sig_atomic_t stop = 0;
 
 static void log_event(uint32_t now, const Event& e) {
+    if (e.kind == Event::Delivered || e.kind == Event::Lost) return;
     const Packet& p = e.packet;
     std::string who = e.peer.str() + (e.id >= 0 ? " id " + std::to_string(e.id) : "");
     std::printf("[%8.3f] %s ", now / 1000.0, who.c_str());
@@ -47,6 +48,7 @@ static void log_event(uint32_t now, const Event& e) {
                         p.message.empty() ? "" : ", message: ", p.message.c_str());
             break;
         case Event::TimedOut: std::printf("timed out\n"); break;
+        case Event::Delivered: case Event::Lost: break;
         case Event::Malformed: std::printf("malformed datagram: %s\n", e.error.c_str()); break;
     }
 }
