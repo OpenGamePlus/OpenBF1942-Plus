@@ -1281,6 +1281,37 @@ int main() {
         assert(q.winner == 2 && !ev.empty() && ev.back() == "team 2 wins");
     }
 
+    // Tickets and bleed scale with the player limit / 16 (Berlin's 80 / 100 and 5 a minute with 32 players); flags worth
+    // more than 100 bleed no faster; a single player script sets its own limit, times the bot percentage; a human's
+    // death may cost more
+    {
+        Vfs v;
+        Con c(v);
+        c.mode = "conquest";
+        c.settings["game"].push_back({"setnumberoftickets", {"1", "80"}}), c.settings["game"].push_back({"setnumberoftickets", {"2", "100"}}), c.settings["game"].push_back({"setticketlostpermin", {"2", "5"}});
+        c.settings["game"].push_back({"maxnrofplayers", {"18"}});  // single player only
+        Conquest q = conquest_from(c, 32);
+        assert(q.players == 32 && q.tickets[1] == 160 && q.start_tickets[2] == 200 && q.bleed[2] == 10);
+        ConquestFlag f;
+        f.team = 1, f.area_value = 110, q.flags = {f};
+        const std::vector<std::array<int, 3>> none = {{0, 0, 0}};
+        for (int i = 0; i < 610; ++i) q.update(0.1f, none);  // 61 s
+        assert(q.tickets[2] == 190 && q.tickets[1] == 160);
+        q.death(1, 2, 20);
+        assert(q.tickets[1] == 140);
+        c.mode = "singleplayeraxis";
+        q = conquest_from(c, 32, 1.5f);
+        assert(q.players == 27 && q.tickets[1] == 135 && q.bleed[2] == 7.5f);  // bleed: set before the limit, 16 x 1.5
+        c.mode = "objectivemode";
+        assert(conquest_from(c, 32).tickets[1] == 80);
+        GameOptions o;
+        o.skirmish(1, 1, 2, 4, 150);
+        assert(o.ai_skill == 0.25f && o.team_ratio[0] == 3 && o.team_ratio[1] == 4 && o.death_cost == 20 && o.bot_share == 1.5f);
+        o.skirmish(2, 4, 4, 1, 1000);
+        assert(o.ai_skill == 1 && o.team_ratio[0] == 3 && o.team_ratio[1] == 1 && o.death_cost == 1 && o.bot_share == 4);
+        assert(aim_scale(0.75f) == 1 && aim_scale(1) < 1 && aim_scale(0.25f) > 1);
+    }
+
     // TDM: no tickets lost (deaths or fewer flags); kill +3 to the killer's team, death -1; first at the score limit wins.
     {
         Conquest q;
@@ -1900,6 +1931,36 @@ int main() {
         ei.mouse_x = 500;
         menu_layout(field, ei, 800, 600);
         assert(!ei.focus);
+
+        // sliders (TransformNode(100, 10, 46, 7) [BfSliderNode 1-4 on 'S/Skill', half a unit wide]): the cursor, a press
+        // beside it, the drag with rounding, the release; the fixed one rounds up to its interval
+        MemeObject* skill = obj("IntData", "S/Skill", {{"value", 2}});
+        MemeObject* slide = obj("BfSliderNode", "", {{"minimum_value", 1}, {"maximum_value", 4}, {"number_visible", 0.5}});
+        slide->fields["data"].obj = skill;
+        slide->fields["cursor_node"].obj = obj("PictureNode", "", {});
+        MemeObject* track = obj("TransformNode", "", {{"x", 100}, {"y", 10}, {"width", 46}, {"height", 7}});
+        track->fields["transformed_node"].obj = slide;
+        MenuInput si;
+        f = menu_layout(track, si, 800, 600);
+        const float cw = 0.5f * 46 / 3, room = 46 - cw;
+        assert(f.quads.size() == 1 && std::fabs(f.quads[0].x - 100 - room / 3) < 0.01f && std::fabs(f.quads[0].w - cw) < 0.01f);
+        si.mouse_x = 145, si.mouse_y = 12, si.click = si.down = true;  // the right end: there by widths
+        menu_layout(track, si, 800, 600);
+        assert(skill->num("value") == 4 && si.drag == slide);
+        si.click = false, si.mouse_x = 145 - room / 3 * 2 - 2, si.mouse_y = 300;  // held, off the track: 2 units and a bit back
+        menu_layout(track, si, 800, 600);
+        assert(skill->num("value") == 2);
+        si.down = false, si.mouse_x = 100;
+        menu_layout(track, si, 800, 600);
+        assert(skill->num("value") == 2 && !si.drag);
+        slide->cls = "BfFixedSliderNode";
+        slide->fields["minimum_value"].num = 50, slide->fields["maximum_value"].num = 400, slide->fields["number_visible"].num = 1, slide->fields["interval"].num = 5;
+        skill->fields["value"].num = 1000;  // out of range: clamped
+        menu_layout(track, si, 800, 600);
+        assert(skill->num("value") == 400);
+        si.mouse_x = 120.3f, si.mouse_y = 12, si.click = true;
+        menu_layout(track, si, 800, 600);
+        assert(std::fmod(skill->num("value"), 5) == 0 && skill->num("value") > 190 && skill->num("value") < 210);
     }
     {  // profiles (profiles.md): Settings/Profile.con names the current one; the menu's Profile/... calls list, use,
        // create and delete them; the profile panel (Profile/ShowMainProfile) is shown until one is used
@@ -1957,6 +2018,17 @@ int main() {
         assert(slurp(pr / "New_One" / "GeneralOptions.con") == "rem *** Generated ***\n\ngame.setPlayerName \"Carl Q\"\ngame.setConnection 4\n");
         assert(slurp(st / "Profile.con") == "rem ** New_One **\ngame.setProfile \"New_One\"");
         assert(slurp(st / "Sound.con") == "rem ** New_One **\nrun Profiles/New_One/Sound.con\n" && !fs::exists(st / "Sound.con.obf-tmp"));
+
+        // options: lines replaced (any case, line ends kept) or added; only in the current, listed profile
+        std::ofstream(pr / "New_One" / "SinglePlayerSettings.con", std::ios::binary) << "rem x\r\ngame.setskirmishaiskill 2\r\nGame.setCampaignAiSkill 3\r\n";
+        assert(p.set_options("SinglePlayerSettings.con", {{"Game.setSkirmishAiSkill", "4"}, {"Game.setSavedSkirmishMap", "Wake"}}));
+        assert(slurp(pr / "New_One" / "SinglePlayerSettings.con") == "rem x\r\nGame.setSkirmishAiSkill 4\r\nGame.setCampaignAiSkill 3\r\nGame.setSavedSkirmishMap Wake\n");
+        std::string map;
+        skirmish_load(p, m, map);
+        assert(map == "Wake");
+        p.current = "../Profiles/New_One";
+        assert(p.options("SinglePlayerSettings.con").empty() && !p.set_options("SinglePlayerSettings.con", {}));
+        p.current = "New_One";
 
         // delete: Custom, Default and the current profile are kept; another listed one goes
         list.selected = 0;  // Custom

@@ -3,6 +3,7 @@
 #pragma once
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "meme.h"
@@ -24,6 +25,10 @@ struct Profiles {
     // Use (and create) the profile the menu names, with that player name: "" on success, else why not. Writes the
     // profile's GeneralOptions.con and the Settings/*.con files that point at it, each through a temporary file.
     std::string use(const std::string& name, const std::string& player);
+    // The options in one of the current profile's files ("" without a listed profile), and setting some of them: their
+    // lines (command, value) replaced or added, the others kept. False when not written.
+    std::string options(const std::string& file) const;
+    bool set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values);
     // Delete a profile folder; refused (false) for Custom, Default, the current one and anything not a folder under
     // Profiles/.
     bool remove(const std::string& folder);
@@ -32,5 +37,10 @@ struct Profiles {
 // A Profile/... game call of the menu on p: fills Profile/ProfileList (rows "player\tprofile"), Profile/ProfileName,
 // Options/General/PlayerName and sets Profile/ShowMainProfile, ShowProfile, ShowProfileError. False for other calls.
 bool profile_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& list);
+
+// The skirmish screen's settings: from the current profile's SinglePlayerSettings.con and GeneralOptions.con into the
+// menu's variables, and back. map: the level's folder name ("" none saved).
+void skirmish_load(const Profiles& p, const Meme& meme, std::string& map);
+bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map);
 
 }  // namespace obf

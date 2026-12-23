@@ -48,6 +48,7 @@ struct CtfSoldier {  // a living soldier
 struct Conquest {
     std::vector<ConquestFlag> flags;
     std::array<float, 3> tickets{0, 100, 100}, bleed{0, 0, 0};  // [team]; bleed: tickets lost per minute
+    int players = 16;  // the server's player limit, which scales tickets and bleed (16: as the scripts say)
     std::array<float, 3> bleed_timer{-1, -1, -1};  // [team]: seconds to its next ticket lost (-1: not running)
     int winner = 0;  // 0 playing, -1 a draw
     // GamePlayMode as the dedicated server numbers it: 1 CTF, 2 conquest, 3 TDM, 4 co-op. Tickets count in conquest and
@@ -72,12 +73,14 @@ struct Conquest {
 
     // present[i][team]: living soldiers of each team inside flag i's radius. Returns what changed, for display.
     std::vector<std::string> update(float dt, const std::vector<std::array<int, 3>>& present);
-    void death(int team, int killer = 0);  // a soldier of `team` died, killed by team `killer` (0: none, a fall)
+    // a soldier of `team` died, killed by team `killer` (0: none, a fall), costing its team `cost` tickets
+    void death(int team, int killer = 0, int cost = 1);
     int owned(int team) const;
 };
 
 // Flags: ControlPoint instances of the level; tickets: game.setNumberOfTickets / setTicketLostPerMin.
-Conquest conquest_from(const Con& con);
+// players: the server's limit; share: the bot percentage / 100, of a single player script's own limit.
+Conquest conquest_from(const Con& con, int players = 16, float share = 1);
 
 // The team a joining player or bot goes to (the server's PlayerManager::getTeamToAddPlayer): the one under its share
 // r1 : r2 of n1 + n2 players, else the one that ends nearer to it, else by the coin.

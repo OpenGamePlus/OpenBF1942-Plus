@@ -99,8 +99,7 @@ The outposts are neutral, with `timeToGetControl 10` (seconds?) in their templat
 
 The team holding flags worth 100 or more makes the other lose tickets. El Alamein's outposts count 50 each, so our reading is ([weapons.md](../formats/weapons.md)):
 - one outpost: no bleed;
-- two: the Axis lose 5 a minute;
-- three: 7.5 a minute.
+- two or three: the Axis lose 5 × player limit / 16 a minute (10 with `game.serverMaxPlayers 32`). Berlin's recording already agrees; El Alamein is a second check.
 
 Read both teams' ticket counters at each of these moments:
 

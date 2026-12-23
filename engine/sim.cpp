@@ -1,6 +1,6 @@
 // Headless game runner: loads a level and runs the scripted demo of obf_mapview --shot without a window or GL.
 // usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])
-//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]
+//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -21,7 +21,7 @@ using namespace obf;
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr, "usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])\n"
-                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]\n");
+                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%%] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]\n");
         return 2;
     }
     try {
@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
         Camera cam;
         std::string mode = "conquest";
         float sim_seconds = 10;
+        int skirmish[4] = {};  // --skirmish: skill, ratio, lives, percentage of bots
         for (int i = 4; i < argc; ++i) {
             if (!std::strcmp(argv[i], "--play") && i + 1 < argc) opt.play = argv[++i];
             else if (!std::strcmp(argv[i], "--drive") && i + 1 < argc) opt.drive = argv[++i];
@@ -41,12 +42,16 @@ int main(int argc, char** argv) {
             else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) opt.time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
             else if (!std::strcmp(argv[i], "--max-players") && i + 1 < argc) opt.max_players = std::clamp(std::atoi(argv[++i]), 2, 64);
             else if (!std::strcmp(argv[i], "--friendly-fire") && i + 1 < argc) opt.friendly_fire = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 200.0f) / 100;
+            else if (!std::strcmp(argv[i], "--skirmish") && i + 4 < argc) {
+                for (int k = 0; k < 4; ++k) skirmish[k] = std::atoi(argv[++i]);
+            }
             else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 36000.0f);
             else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
                 cam = {std::stof(argv[i + 1]), std::stof(argv[i + 2]), std::stof(argv[i + 3]), std::stof(argv[i + 4]), std::stof(argv[i + 5])};
                 i += 5;
             }
         }
+        if (skirmish[0]) opt.skirmish(std::atoi(opt.play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3]);
         Vfs vfs;
         vfs.mount_mod(argv[1], argv[2]);
         std::string lvl = "bf1942/levels/" + lower(argv[3]) + "/";

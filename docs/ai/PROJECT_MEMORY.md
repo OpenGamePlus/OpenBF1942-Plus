@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-23 — Skirmish as the original's, back to the menu, ticket scale verified
+
+- A skirmish now loads the level's `SinglePlayerAxis` / `Allied` scripts, not conquest, with the screen's sliders working (AI skill, unit ratio, death penalty, percentage of bots) and kept in the profile; Esc or the round's end returns to the menu. Checked by clicks and a live run (menu, game, menu, game, menu, quit); all 65 mod/level runs with those scripts load and play 120 s.
+- Our conquest was wrong in two ways, found in the Mac client and confirmed on the Berlin recording: starting tickets and bleed scale with the player limit / 16 (160 / 200 from 80 / 100 with 32 players), and flags worth more than 100 do not bleed faster (10.0 a minute with 110). Sweep of the 78 conquest runs: clean, stuck sidesteps unchanged at 3,188.
+- Reviewed Toresu45/openbf42-client (references.md): facts for the template numbering, authentication and checksums that E0 / E2 lack; read, not ported. Open: `timeToNextWave`, the level thumbnail, the original's level filter.
+
 ## 2026-12-20 — Full documentation review
 
 - Four parallel reviews against the code: the AI layer and architecture (SYSTEM_SUMMARY tree, contracts, commands; boundaries matched to the real includes; roadmap and debt brought up to date from the `shortcut:` comments), the format docs (meme.md reordered, hud.md `.dif` decoded, coverage.md), vehicles / weapons / network / guides (one gearbox model description, current "ours" values), and the six READMEs, README.txt and the bug template (menu, obf_server, controls).

@@ -47,6 +47,10 @@ The original opens on the profile panel whether a profile exists or not: the `Pr
 
 `PostShowEvent` (called with the navigation's `PostShow`): when `IsMainMenu` is false it starts a 2 s timer, which `BfMenu::updateMainMenu` counts down by the frame time to below 1 and then sets `IsMainMenu`.
 
+## Skirmish settings
+
+`Profiles/<p>/SinglePlayerSettings.con` holds `Game.setSkirmishAiSkill`, `…BotRatio`, `…NrOfLives` (1–4), `…Team` (1 axis, 2 allies), `…Difficulty` (1 custom, 2 easy, …) and `Game.setSavedSkirmishMap <level>`; `GeneralOptions.con` holds `game.setSkirmishPercentageOfBots` and `…PercentageOfCpu`. The game reads them when the skirmish screen opens and writes them when a skirmish starts. The engine does the same, in the current profile only when it is listed; it replaces those lines and keeps the rest of the file. A newly chosen level is saved in lower case.
+
 ## In the engine
 
 `engine/profile.*`: `Profiles::load`, `use`, `remove` and `profile_call` (the functions above). `obf_mapview <BF1942_DIR> <mod> --menu` reads the profiles at the start and writes to the install as the original does; `--profiles <Settings dir>` points it at another folder (a copy, for tests). How the writes are kept safe:
@@ -55,4 +59,4 @@ The original opens on the profile panel whether a profile exists or not: the `Pr
 - a new profile is only created under `Profiles/`, from a name without path characters;
 - a delete takes only a folder from the list, never `Custom`, `Default` or the current profile (the last two are ours), not through a link, and only when its real parent is `Profiles/`.
 
-Differences: selecting a row only fills the edit boxes (USE makes it current); the player name loses `"` and control characters (the original's `GeneralOptions::makeValidPlayerName` is unread); the profile's other options are not rewritten; `Custom` is not looked up in the lexicon.
+Differences: selecting a row only fills the edit boxes (USE makes it current); the player name loses `"` and control characters (the original's `GeneralOptions::makeValidPlayerName` is unread); of the profile's other options only the skirmish settings are written; `Custom` is not looked up in the lexicon.

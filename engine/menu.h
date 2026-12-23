@@ -31,6 +31,7 @@ struct MenuInput {
     const std::map<std::string, std::string>* words = nullptr;  // lexicon: BfLocaleStringData key -> text
     float mouse_x = -1, mouse_y = -1;                        // menu units
     bool click = false;                                      // left button pressed this frame
+    bool down = false;                                       // and still held (a slider's drag)
     float now = 0;                                           // seconds
     std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state,
                                                              // pointer in / out of event action nodes
@@ -61,6 +62,9 @@ struct MenuInput {
     // Kept by menu_layout: the edit box (BfEditNode) a click focused, while it is drawn, and its caret (bytes in).
     const MemeObject* focus = nullptr;
     size_t caret = 0;
+    // Kept by menu_layout: the slider dragged, and where in its cursor the mouse holds it.
+    const MemeObject* drag = nullptr;
+    float grab = 0;
 };
 
 struct MenuFrame {

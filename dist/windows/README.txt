@@ -36,13 +36,13 @@ Controls (your game profile's keys are used when it has them)
   R reload, 1-9 weapons, G detonate explosive packs, shift walk,
   E get in / out of a vehicle, 1-8 change seat, left ctrl crouch, Z prone,
   space jump (falling: parachute), V first / third person, F1-F7 radio,
-  F10 frees the mouse, Esc quits. Aircraft: W / S throttle, the mouse or
+  F10 frees the mouse, Esc returns to the menu (or
+  quits, without one). Aircraft: W / S throttle, the mouse or
   the arrows pitch and roll, A / D rudder.
 
 What to expect
   An early prototype. The menu reaches a skirmish; campaign, multiplayer and
-  the options screens do nothing yet, nor do the skirmish sliders. There is
-  no online play. Tanks and soldiers move at the original's speeds; cars are
+  the options screens do nothing yet. There is no online play. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 
 Reporting a problem

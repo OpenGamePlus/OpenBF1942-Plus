@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <chrono>
 #include <thread>
@@ -115,6 +116,69 @@ std::string Profiles::use(const std::string& name, const std::string& player) {
         if (!write(settings / file, text)) return "cannot write " + (settings / file).string();
     load();
     return "";
+}
+
+std::string Profiles::options(const std::string& file) const {
+    for (const Entry& e : list)  // only a listed folder, so never a path
+        if (low(e.folder) == low(current)) return read(settings / "Profiles" / e.folder / file);
+    return "";
+}
+
+bool Profiles::set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values) {
+    const auto e = std::find_if(list.begin(), list.end(), [&](const Entry& x) { return low(x.folder) == low(current); });
+    if (e == list.end()) return false;
+    std::istringstream in(options(file));
+    std::string body;
+    std::vector<bool> put(values.size());
+    for (std::string l; std::getline(in, l);) {
+        const std::string end = !l.empty() && l.back() == '\r' ? "\r\n" : "\n";
+        if (end.size() == 2) l.pop_back();
+        std::string cmd;
+        std::istringstream(l) >> cmd;
+        for (size_t i = 0; i < values.size(); ++i)
+            if (low(cmd) == low(values[i].first)) l = values[i].first + " " + values[i].second, put[i] = true;
+        body += l + end;
+    }
+    for (size_t i = 0; i < values.size(); ++i)
+        if (!put[i]) body += values[i].first + " " + values[i].second + "\n";
+    return write(settings / "Profiles" / e->folder / file, body);
+}
+
+namespace {
+
+// The menu variable of each skirmish option, by file (the Mac client's saveSinglePlayerSettings, saveGeneralOptions).
+const std::vector<std::pair<const char*, const char*>> kSkirmish = {{"Game.setSkirmishAiSkill", "Skirmish/SkirmishAiSkill"},
+                                                                    {"Game.setSkirmishBotRatio", "Skirmish/SkirmishBotRatio"},
+                                                                    {"Game.setSkirmishNrOfLives", "Skirmish/SkirmishNrOfLives"},
+                                                                    {"Game.setSkirmishTeam", "Campaign/Team"},
+                                                                    {"Game.setSkirmishDifficulty", "Skirmish/SkirmishDifficultyLevel"}};
+const std::vector<std::pair<const char*, const char*>> kGeneral = {{"game.setSkirmishPercentageOfBots", "Options/General/SkirmishPercentageOfBots"},
+                                                                   {"game.setSkirmishPercentageOfCpu", "Options/General/SkirmishPercentageOfCpu"}};
+
+}  // namespace
+
+void skirmish_load(const Profiles& p, const Meme& meme, std::string& map) {
+    const std::string single = p.options("SinglePlayerSettings.con"), general = p.options("GeneralOptions.con");
+    for (auto* set : {&kSkirmish, &kGeneral})
+        for (auto& [cmd, var] : *set)
+            if (std::string v = con_arg(set == &kSkirmish ? single : general, cmd); !v.empty())
+                if (MemeObject* o = meme.named(var)) o->fields["value"].num = std::atoi(v.c_str());
+    if (MemeObject* o = meme.named("Skirmish/SkirmishCustom"))  // difficulty 1 is "custom": the sliders are shown
+        if (const MemeObject* d = meme.named("Skirmish/SkirmishDifficultyLevel")) o->fields["value"].num = d->num("value") == 1;
+    map = con_arg(single, "Game.setSavedSkirmishMap");
+}
+
+bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map) {
+    auto values = [&](auto& set) {
+        std::vector<std::pair<std::string, std::string>> v;
+        for (auto& [cmd, var] : set)
+            if (const MemeObject* o = meme.named(var)) v.push_back({cmd, std::to_string(static_cast<int>(o->num("value")))});
+        return v;
+    };
+    auto single = values(kSkirmish);
+    const std::string saved = con_arg(p.options("SinglePlayerSettings.con"), "Game.setSavedSkirmishMap");
+    single.push_back({"Game.setSavedSkirmishMap", low(saved) == low(map) ? saved : map});  // the original's spelling kept
+    return p.set_options("SinglePlayerSettings.con", single) && p.set_options("GeneralOptions.con", values(kGeneral));
 }
 
 bool Profiles::remove(const std::string& folder) {

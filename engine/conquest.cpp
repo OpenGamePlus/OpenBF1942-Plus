@@ -12,11 +12,11 @@ int Conquest::owned(int team) const {
     return static_cast<int>(std::count_if(flags.begin(), flags.end(), [&](const ConquestFlag& f) { return f.team == team; }));
 }
 
-// Dedicated server killPlayer / ScoreManager::scoreEvent: one ticket (ticketLosePerDeath) in conquest and co-op; scores
+// Dedicated server killPlayer / ScoreManager::scoreEvent: a ticket (a human's death: ticketLosePerDeath) in conquest and co-op; scores
 // in every mode: death -1, kill +3 to the killer's team, team kill (own team or self) -3 instead (unverified for self).
-void Conquest::death(int team, int killer) {
+void Conquest::death(int team, int killer, int cost) {
     if (team < 1 || team > 2 || winner) return;
-    if (tickets_count()) tickets[static_cast<size_t>(team)] = std::max(0.0f, tickets[static_cast<size_t>(team)] - 1);
+    if (tickets_count()) tickets[static_cast<size_t>(team)] = std::max(0.0f, tickets[static_cast<size_t>(team)] - static_cast<float>(cost));
     score[static_cast<size_t>(team)] -= 1;
     if (killer >= 1 && killer <= 2) score[static_cast<size_t>(killer)] += killer != team ? 3 : -3;
 }
@@ -64,9 +64,9 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
     }
     if (!tickets_count()) return events;  // shortcut: CTF's flag rules not implemented
     // Dedicated server gameStatusPlaying: while the flags a team holds sum to an areaValue of 100 or more, the other
-    // team loses its setTicketLostPerMin x sum / 100 a minute, a whole ticket at a time (both teams can bleed at once);
-    // below 100 its countdown starts over. shortcut: the two scale constants are unread data, taken as 60 s and 100
-    // (minutes, percent); the faster bleed of a team that has no spawn group and nobody alive is not implemented.
+    // team loses its bleed a minute, a whole ticket at a time (both teams can bleed at once); below 100 its countdown
+    // starts over. Checked on the Berlin recording: flags worth 110, 10.0 tickets a minute. shortcut: a team without a
+    // spawn group (faster with nobody alive, else x sum / 100) is not told apart.
     for (int t = 1; t <= 2; ++t) {
         size_t lose = static_cast<size_t>(3 - t);
         int sum = 0;
@@ -77,7 +77,7 @@ std::vector<std::string> Conquest::update(float dt, const std::vector<std::array
             continue;
         }
         if (bleed_timer[lose] <= 0) bleed_timer[lose] = per;
-        bleed_timer[lose] -= static_cast<float>(sum) / 100 * dt;
+        bleed_timer[lose] -= dt;
         while (bleed_timer[lose] < 0 && tickets[lose] > 0) tickets[lose] = std::max(0.0f, tickets[lose] - 1), bleed_timer[lose] += per;
     }
     if (tickets[1] <= 0 || tickets[2] <= 0) {
@@ -206,7 +206,7 @@ std::vector<std::string> Conquest::update_ctf(float dt, const std::vector<CtfSol
     return events;
 }
 
-Conquest conquest_from(const Con& con) {
+Conquest conquest_from(const Con& con, int players, float share) {
     Conquest q;
     q.mode = con.mode == "ctf" ? 1 : con.mode == "tdm" ? 3 : con.mode == "coop" ? 4 : con.mode == "objectivemode" ? 5 : 2;
     auto ot = con.templates.find("objecttemplate");
@@ -284,16 +284,24 @@ Conquest conquest_from(const Con& con) {
             }
         q.flags.push_back(f);
     }
+    // The server (gamaStatusFirstPreGame, setTicketLostPerMin) scales tickets and bleed by its player limit / 16; the
+    // recording has it: Berlin's 80 / 100 start as 160 / 200 with 32 players. A single player script sets its own limit
+    // (game.maxNrofPlayers, else 16) times the bot percentage. Objective mode's tickets are percentages (ours): as they are.
+    const bool single = con.mode.rfind("singleplayer", 0) == 0;
+    q.players = single ? std::clamp(static_cast<int>(16 * share), 2, 64) : players;
+    auto scale = [&] { return q.mode == 5 ? 1.0f : static_cast<float>(q.players) / 16; };
     auto g = con.settings.find("game");
     if (g != con.settings.end())
         for (auto& [m, a] : g->second) {
+            if (single && m == "maxnrofplayers" && !a.empty()) q.players = std::clamp(static_cast<int>(std::atof(a[0].c_str()) * share), 2, 64);
             if (a.size() < 2) continue;
             int team = std::atoi(a[0].c_str());
             float v = static_cast<float>(std::atof(a[1].c_str()));
             if (team < 1 || team > 2 || !std::isfinite(v)) continue;
             if (m == "setnumberoftickets") q.tickets[static_cast<size_t>(team)] = v;
-            if (m == "setticketlostpermin") q.bleed[static_cast<size_t>(team)] = v;
+            if (m == "setticketlostpermin") q.bleed[static_cast<size_t>(team)] = v * scale();  // by the limit set so far
         }
+    for (int t = 1; t <= 2; ++t) q.tickets[static_cast<size_t>(t)] = std::floor(q.tickets[static_cast<size_t>(t)] * scale());
     q.start_tickets = q.tickets;
     if (auto m = con.settings.find("objectivemanager"); m != con.settings.end())
         for (auto& [k, a] : m->second)

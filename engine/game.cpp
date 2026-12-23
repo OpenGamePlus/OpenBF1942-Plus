@@ -26,6 +26,15 @@ constexpr float kRunSpeed = 6.13f;
 
 }  // namespace
 
+void GameOptions::skirmish(int team, int skill, int ratio, int lives, int bots_percent) {
+    static const int own[] = {1, 3, 1, 1}, enemy[] = {1, 4, 2, 3}, cost[] = {1, 5, 10, 20};
+    const auto level = [](int v) { return static_cast<size_t>(std::clamp(v, 1, 4) - 1); };
+    ai_skill = 0.25f * static_cast<float>(level(skill) + 1);
+    team_ratio[team == 1 ? 0 : 1] = static_cast<float>(own[level(ratio)]), team_ratio[team == 1 ? 1 : 0] = static_cast<float>(enemy[level(ratio)]);
+    death_cost = cost[level(lives)];
+    bot_share = static_cast<float>(std::clamp(bots_percent, 50, 400)) / 100;
+}
+
 Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& info_, std::vector<DrawItem>& scene_,
            const std::vector<SpawnPoint>& spawns, const GameOptions& opt_, Camera cam_, bool objects)
     : phys(hm_, info_.world_size, info_.water_level), cam(cam_), vfs(vfs_), con(con_), hm(hm_), info(info_), scene(scene_), opt(opt_) {
@@ -133,7 +142,8 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     }
     // Conquest (engine/conquest.*): flags change hands, tickets run down. Bots of both teams start on the spawn points
     // their team owns: a SpawnPoint's setGroup is a ControlPoint's spawnGroupId, owned by that flag's team (0: nobody).
-    game = conquest_from(con);
+    game = conquest_from(con, opt.max_players, opt.bot_share);
+    opt.max_players = game.players;
     game.score_limit = opt.score_limit, game.time_limit = opt.time_limit * 60;
     // Strategic AI: co-op's mode script runs the level's ai.con (as the original's single player); in conquest we
     // run it as well (ours: the original has no bots there), so bots of both modes follow the level's strategies.
@@ -353,7 +363,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         // come with the first spawn wave.
         int count[3] = {};
         if (team == 1 || team == 2) ++count[team];
-        for (int n = 1; n < opt.max_players; ++n) ++count[team_to_add(count[1], count[2], 1, 1, rng() & 1)];
+        for (int n = 1; n < opt.max_players; ++n) ++count[team_to_add(count[1], count[2], opt.team_ratio[0], opt.team_ratio[1], rng() & 1)];
         std::vector<const SpawnPt*> places[3];
         for (const SpawnPt& sp : spawn_points)
             if (int tm = spawn_team(sp, 2)) places[tm].push_back(&sp);
@@ -1471,7 +1481,7 @@ void Game::player_dies(int killer) {
     player_dead = true, player_died_at = game_time(), respawn_at = next_wave(game_time());
     phys.character_position(player, player_died);  // the camera stays with the body
     phys.set_character_active(player, false);
-    game.death(team, killer);
+    game.death(team, killer, opt.death_cost);
     std::printf("you died\n");
 }
 
@@ -1831,7 +1841,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t)) {
                 st.next_fire = t + st.weapon.interval * (st.weapon.interval > 1 ? 1.0f : 2.0f);
                 float l = dist;
-                std::normal_distribution<float> err(0.0f, 0.01f);
+                std::normal_distribution<float> err(0.0f, 0.01f * aim_scale(opt.ai_skill));
                 float dir[3] = {f[0] / fl + err(rng), f[1] / fl + err(rng), f[2] / fl + err(rng)}, pos[3], vel[3];
                 l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
                 for (int i = 0; i < 3; ++i) pos[i] = o[i] + dir[i] / l * 1.0f, vel[i] = dir[i] / l * st.weapon.velocity;
@@ -2056,7 +2066,7 @@ void Game::think(float t, float step) {
         phys.character_position(player, ppos);
         ppos[1] += posture == 2 ? 0.3f : posture == 1 ? 0.8f : 1.2f;
     }
-    std::normal_distribution<float> err(0.0f, 0.035f);
+    std::normal_distribution<float> err(0.0f, 0.035f * aim_scale(opt.ai_skill));
     for (size_t bi = 0; bi < bots.size(); ++bi) {
         Bot& b = bots[bi];
         if (b.dead) continue;

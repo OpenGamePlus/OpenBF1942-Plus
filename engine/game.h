@@ -39,9 +39,21 @@ struct GameOptions {
     // (retail ServerSettings.con: 100 each); the server scales damage to the shooter's own team by it, clamped to 0-200 %
     float friendly_fire = 1;
     int max_players = 32;    // --max-players: game.serverMaxPlayers (retail 32); bots fill the places the player leaves
+    // A skirmish's settings (skirmish()); the defaults are a server's (serverCoopAiSkill 75, team ratios 1)
+    float ai_skill = 0.75f;           // 0-1: how well bots aim
+    float team_ratio[2] = {1, 1};     // axis : allied players
+    float bot_share = 1;              // times the single player script's player limit
+    int death_cost = 1;               // tickets the player's death costs (a bot's: 1)
     std::string player_name = "Player";  // the profile's game.setPlayerName
     bool nav_check = false;  // --nav-check: also generate the infantry grid where the level has a map, print how far they agree
+    // The skirmish screen's sliders (1 easy .. 4 impossible) and percentage of bots, for the player's team 1 / 2, as the
+    // Mac client's SingleplayerMenu::convertSinglePlayerSettings.
+    void skirmish(int team, int skill, int ratio, int lives, int bots_percent);
 };
+
+// The bots' aim error against that at skill 0.75: 1 - 0.75 x skill, the first term of the original's
+// WeaponFireArm::setBotSkill (its others and the absolute error unread: ours are guessed).
+constexpr float aim_scale(float skill) { return (1 - 0.75f * skill) / (1 - 0.75f * 0.75f); }
 
 // One frame of player input (keys and mouse, already mapped).
 struct GameInput {

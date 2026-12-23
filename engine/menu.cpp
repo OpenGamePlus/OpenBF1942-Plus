@@ -254,8 +254,41 @@ struct Painter {
                 animate(n);
             } else if (c == "BfNewListBoxNode") {
                 list_box(n, s);
-            }  // other nodes (event actions, edit boxes, sliders, ...) draw nothing here and go on
+            } else if (c == "BfSliderNode" || c == "BfFixedSliderNode") {
+                slider(n, s, depth);
+            }  // other nodes draw nothing here and go on
         }
+    }
+
+    // A slider's cursor over the rectangle, number_visible units of its range wide. A press beside it moves it towards
+    // the mouse a width at a time, then it follows until the button is up; the value is rounded for whole numbers
+    // (IntData::set), up to the next interval in a fixed slider, and kept in the range. (The Mac client's
+    // BfSliderNode::onButtonPress, onUpdate, alignValue; BfFixedSliderNode::onUpdate.)
+    void slider(const MemeObject* n, const State& s, int depth) {
+        MemeObject* data = n->obj("data");
+        const float lo = static_cast<float>(n->num("minimum_value")), hi = static_cast<float>(n->num("maximum_value"));
+        if (!data || !data->fields.count("value") || hi <= lo) return;
+        double& v = data->fields["value"].num;
+        const float cw = static_cast<float>(n->num("number_visible")) * s.w / (hi - lo), room = s.w - cw;
+        if (cw <= 0 || room <= 0) return;
+        v = std::clamp(v, static_cast<double>(lo), static_cast<double>(hi));
+        float at = room * (static_cast<float>(v) - lo) / (hi - lo);
+        const float mouse = std::clamp(in.mouse_x - s.x, 0.0f, s.w);
+        if (in.click && hover(s, s.w, s.h)) {
+            while (mouse < at) at = std::max(0.0f, at - cw);
+            while (mouse > at + cw && at < room) at = std::min(room, at + cw);
+            in.drag = n, in.grab = mouse - at;
+        }
+        if (in.drag == n) {
+            at = std::clamp(mouse - in.grab, 0.0f, room);
+            v = lo + at / room * (hi - lo);
+            if (data->cls == "IntData") v = std::round(v);
+            if (double step = n->num("interval"); step > 0) v = std::ceil(v / step) * step;
+            v = std::clamp(v, static_cast<double>(lo), static_cast<double>(hi));
+        }
+        State c = s;
+        c.x += at, c.w = cw;
+        paint(n->obj("cursor_node"), c, depth + 1);
     }
 
     // An edit box shows its string. A click in the enclosing rectangle focuses a BfEditNode, one outside ends it; while
@@ -291,7 +324,7 @@ struct Painter {
                 }
             }
         }
-        label(text(data, in), n->str("font"), "", s);
+        label(text(n->cls == "BfEditNodeInt" ? n->obj("int") : data, in), n->str("font"), "", s);
         const DifFont* f = font(n->str("font"));
         if (in.focus == n && f && std::fmod(in.now, 0.8f) < 0.4f) {
             State c = s;
@@ -456,6 +489,7 @@ MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
     float dt = in.prev_now < 0 ? 0.0f : std::max(0.0f, in.now - in.prev_now);
     in.prev_now = in.now;
     Painter p{in, static_cast<float>(w) / kMenuW, static_cast<float>(h) / kMenuH, {}, {}, 0, dt};
+    if (!in.down && !in.click) in.drag = nullptr;
     p.paint(root, {});
     if (!p.focus_seen) in.focus = nullptr;  // hidden or gone: typing ends
     for (MemeObject* a : p.due) run(a, p.out.calls);

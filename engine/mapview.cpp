@@ -71,16 +71,21 @@ SDL_Window* open_window(bool gles, int w, int h, SDL_GLContext* ctx) {
     return win;
 }
 
-// The level list of the skirmish screen: every level of the mod stack (folders with init/terrain.con), with the
-// game calls behind that screen. shortcut: all levels, also a parent mod's; the original's own filter is unread.
+constexpr int kNext = 3, kClosed = 4;  // run(): the round is over (--maplist, --rounds), the window was closed; Esc is 0
+
+// The level list of the skirmish screen: the levels of the mod stack with single player scripts, which a skirmish
+// loads, with the game calls behind that screen. shortcut: the original's own filter (flags of its level list) is unread.
 struct Skirmish {
     std::vector<std::string> levels;  // folder names, the list's rows in order
     std::string start;                // the level StartSkirmish chose
     std::string team = "1";           // Campaign/Team when it was chosen (1 axis, 2 allies, as the menu's team list)
+    std::array<std::string, 4> settings;  // the sliders then: AI skill, bot ratio, lives (1-4), percentage of bots
+    std::string profile;              // whose settings the screen shows
+    bool loaded = false;
 };
 
 void skirmish_levels(const Vfs& vfs, Skirmish& sk, MenuInput::List& list) {
-    const std::string tail = "/init/terrain.con";
+    const std::string tail = "/singleplayeraxis.con";
     for (const std::string& p : vfs.paths("bf1942/levels/"))
         if (p.size() > tail.size() && p.compare(p.size() - tail.size(), tail.size(), tail) == 0 && p.find('/', 14) == p.size() - tail.size())
             sk.levels.push_back(p.substr(14, p.size() - tail.size() - 14));
@@ -93,20 +98,32 @@ void skirmish_levels(const Vfs& vfs, Skirmish& sk, MenuInput::List& list) {
 }
 
 // A game call of the skirmish screen; false for the others.
-bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list, const Meme& meme) {
+bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list, const Meme& meme, Profiles& profiles) {
     if (call == "Skirmish/ScrollUpSkirmishLevelsList") --list.first;  // menu_layout clamps it
     else if (call == "Skirmish/ScrollDownSkirmishLevelsList") ++list.first;
     else if (call == "Skirmish/StartSkirmish") {
         if (list.selected < 0 || list.selected >= static_cast<int>(sk.levels.size())) return true;
         sk.start = sk.levels[static_cast<size_t>(list.selected)];
         if (const MemeObject* t = meme.named("Campaign/Team")) sk.team = t->num("value") == 2 ? "2" : "1";
-    } else return call == "Skirmish/InitSkirmish" || call == "Skirmish/SelectSkirmishLevel";  // the list keeps the choice
+        const char* from[] = {"Skirmish/SkirmishAiSkill", "Skirmish/SkirmishBotRatio", "Skirmish/SkirmishNrOfLives", "Options/General/SkirmishPercentageOfBots"};
+        for (size_t i = 0; i < 4; ++i)
+            if (const MemeObject* v = meme.named(from[i])) sk.settings[i] = std::to_string(static_cast<int>(v->num("value")));
+        if (!skirmish_save(profiles, meme, sk.start)) std::printf("menu: the skirmish settings were not saved (no current profile, or not writable)\n");
+    } else if (call == "Skirmish/InitSkirmish") {  // the profile's settings, once a profile: the screen keeps later changes
+        if (sk.loaded && sk.profile == profiles.current) return true;
+        sk.loaded = true, sk.profile = profiles.current;
+        std::string map;
+        skirmish_load(profiles, meme, map);
+        for (size_t i = 0; i < sk.levels.size(); ++i)
+            if (sk.levels[i] == lower(map)) list.first = list.selected = static_cast<int>(i);  // menu_layout clamps first
+    } else return call == "Skirmish/SelectSkirmishLevel";  // the list keeps the choice
     return true;
 }
 
 // --menu: the original front end from menu/Battlefield (C4: drawn, buttons switch screens; the skirmish screen's
-// calls are run, the other game calls printed). A started skirmish leaves its level and team in sk.
-int run_menu(int argc, char** argv, Skirmish& sk) {
+// calls are run, the other game calls printed). A started skirmish leaves its level, team and settings in sk. again:
+// back from a game, so the profile is chosen already.
+int run_menu(int argc, char** argv, Skirmish& sk, bool again) {
     std::string shot;
     std::vector<std::array<float, 2>> clicks;  // --click x y (repeatable): with --shot, clicks there (menu units) at 4 s, 5 s, ...
     std::vector<std::array<std::string, 2>> paths;  // --path layer screen (repeatable): show a screen at the start
@@ -135,6 +152,7 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
     // the game's side: no menu file sets InitEffect to 0, which starts the opening (background, then the menu after
     // 2 s); unverified, read from menu/Background and menu/BattlefieldMenu
     if (MemeObject* v = meme.named("InitEffect")) v->fields["value"].num = 0;
+    if (MemeObject* v = meme.named("Profile/ShowMainProfile"); v && again) v->fields["value"].num = 0;
     for (auto& [layer, screen] : paths) {  // as a SetPathAction would
         MemeObject *l = meme.named(layer), *d = meme.named(screen);
         if (!l || !d) throw std::runtime_error("--path: no " + (l ? screen : layer));
@@ -249,13 +267,20 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
         }
         if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
             in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = true;
+        in.down = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+        if (MemeObject* v = meme.named("Skirmish/SkirmishOverallDifficulty")) {  // the Mac client's SkirmishMenu::update
+            double sum = 0;
+            for (const char* n : {"Skirmish/SkirmishAiSkill", "Skirmish/SkirmishBotRatio", "Skirmish/SkirmishNrOfLives"})
+                if (const MemeObject* o = meme.named(n)) sum += o->num("value");
+            v->fields["value"].num = std::floor(sum / 3 * 25);
+        }
         if (!shot.empty() && typing.count(frame)) in.typed = typing[frame];
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
         MenuFrame f = menu_layout(root, in, W, H);
         for (auto& c : f.calls)
             if (c == "Exit/Exit") running = 0;
-            else if (skirmish_call(c, sk, levels, meme)) running = running && sk.start.empty();
+            else if (skirmish_call(c, sk, levels, meme, profiles)) running = running && sk.start.empty();
             else if (profile_call(c, profiles, meme, profile_list)) {
             } else if (c == "PostShowEvent") {
                 if (const MemeObject* v = meme.named("IsMainMenu"); post_show == 0 && v && v->num("value") == 0) post_show = 2;
@@ -275,24 +300,36 @@ int run_menu(int argc, char** argv, Skirmish& sk) {
 
 int run(int argc, char** argv) {
     if (argc >= 4 && !std::strcmp(argv[3], "--menu")) {
-        Skirmish sk;
-        int r = run_menu(argc, argv, sk);
-        if (sk.start.empty()) return r;
-        // the game as `<level> --play <team>` starts it (the menu's --shot and --gles carried over)
-        std::printf("menu: skirmish on %s, team %s\n", sk.start.c_str(), sk.team.c_str());
-        std::vector<std::string> args = {argv[0], argv[1], argv[2], sk.start, "--play", sk.team};
-        for (int i = 4; i < argc; ++i)
-            if (!std::strcmp(argv[i], "--gles")) args.push_back(argv[i]);
-            else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) args.insert(args.end(), {argv[i], argv[i + 1]});
-        std::vector<char*> a;
-        for (std::string& s : args) a.push_back(s.data());
-        return run(static_cast<int>(a.size()), a.data());
+        for (bool again = false, shot = false;; again = true) {  // the menu, a game, and back to the menu
+            Skirmish sk;
+            int r = run_menu(argc, argv, sk, again);
+            if (sk.start.empty()) return r;
+            // the game as these options start it (the menu's --shot and --gles carried over); --rounds 1: it ends, 10 s
+            // after the round
+            std::printf("menu: skirmish on %s, team %s\n", sk.start.c_str(), sk.team.c_str());
+            std::vector<std::string> args = {argv[0], argv[1], argv[2], sk.start, "--play", sk.team, "--mode", sk.team == "2" ? "singleplayerallied" : "singleplayeraxis",
+                                             "--skirmish", sk.settings[0], sk.settings[1], sk.settings[2], sk.settings[3], "--rounds", "1"};
+            for (int i = 4; i < argc; ++i)
+                if (!std::strcmp(argv[i], "--gles")) args.push_back(argv[i]);
+                else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = true, args.insert(args.end(), {argv[i], argv[i + 1]});
+            std::vector<char*> a;
+            for (std::string& s : args) a.push_back(s.data());
+            try {
+                r = run(static_cast<int>(a.size()), a.data());
+            } catch (const std::exception& e) {  // a level that does not load
+                if (shot) throw;
+                std::fprintf(stderr, "error: %s\n", e.what());
+                SDL_Quit();
+                continue;
+            }
+            if (shot || r == kClosed) return r;
+        }
     }
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; profiles from <mod>/Settings, written there);\n"
-                     "  a skirmish started there plays as <level> --play <team> (with --shot, the game's shot)\n"
-                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit, from a game back here; profiles from <mod>/Settings, written there);\n"
+                     "  a skirmish started there plays as <level> --play <team> --mode singleplayeraxis|singleplayerallied --skirmish ... (with --shot, the game's shot)\n"
+                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%%] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -304,6 +341,7 @@ int run(int argc, char** argv) {
                      "  (default 10) of conquest and prints flag changes and tickets\n"
                      "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP|GPM_OBJECTIVEMODE> <mod> lines (the original's maplist.con);\n"
                      "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n"
+                     "  --skirmish: the skirmish screen's AI skill, bot ratio and lives (1 easy - 4 impossible) and percentage of bots (50-400)\n"
                      "  --friendly-fire: percent of damage dealt to your own team (game.server*FriendlyFire*; default 100)\n"
                      "  --max-players: players including you, the rest bots, both teams alike (game.serverMaxPlayers; 2-64, default 32)\n"
                      "  --rounds: rounds on each level before the next (game.serverNumberOfRounds; default 1, -1 the same level forever)\n");
@@ -316,11 +354,12 @@ int run(int argc, char** argv) {
     bool gles = false;       // --gles: OpenGL ES 3.0 instead of desktop GL 3.3
     bool look_demo = false;  // --shot vehicle demo: keep the gun straight ahead (--fire-ahead)
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
+    int skirmish[4] = {};    // --skirmish: skill, ratio, lives, percentage of bots
     int score_limit = 0;
     float time_limit = 0;  // --time-limit, minutes
     int max_players = 32;     // --max-players
     float friendly_fire = 1;  // --friendly-fire, percent / 100
-    bool rotate = false;   // --maplist / --rounds: return 3 once a round has ended, for main to load the next one
+    bool rotate = false;   // --maplist / --rounds: return kNext once a round has ended, for main to load the next one
     float sim_seconds = 10;  // --shot with --play: seconds of AI after the demo (--sim)
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
@@ -344,6 +383,9 @@ int run(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
         else if (!std::strcmp(argv[i], "--max-players") && i + 1 < argc) max_players = std::clamp(std::atoi(argv[++i]), 2, 64);
         else if (!std::strcmp(argv[i], "--friendly-fire") && i + 1 < argc) friendly_fire = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 200.0f) / 100;
+        else if (!std::strcmp(argv[i], "--skirmish") && i + 4 < argc) {
+            for (int k = 0; k < 4; ++k) skirmish[k] = std::atoi(argv[++i]);
+        }
         else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 3600.0f);
         else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
             cx = std::stof(argv[i + 1]), cy = std::stof(argv[i + 2]), cz = std::stof(argv[i + 3]);
@@ -392,6 +434,7 @@ int run(int argc, char** argv) {
     if (opt.player_name.empty()) opt.player_name = Controls::player_name(argv[1], "bf1942");
     if (opt.player_name.empty()) opt.player_name = "Player";
     opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty(), opt.score_limit = score_limit, opt.time_limit = time_limit, opt.friendly_fire = friendly_fire, opt.max_players = max_players;
+    if (skirmish[0]) opt.skirmish(std::atoi(play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3]);
     Game game(vfs, con, hm, info, scene, spawns, opt, Camera{cx, cy, cz, yaw, pitch}, objects);
     {  // the game's texts (radio menu and messages), a loose file of the mod folder; without it keys are shown
         std::ifstream lex(std::filesystem::path(argv[1]) / "Mods" / argv[2] / "lexiconAll.dat", std::ios::binary);
@@ -463,14 +506,15 @@ int run(int argc, char** argv) {
     float mouse_dt = 0, mouse_sum[2] = {}, mouse_rate[2] = {};
     std::vector<float> projectiles;
     Uint32 next_at = 0;  // --maplist: when the next level loads
-    bool next = false;
+    bool next = false, closed = false;
     while (running) {
         SDL_Event ev;
         float mouse_x = 0, mouse_y = 0;  // this frame's look motion (turrets when driving)
         bool toggle_view = false;        // V: first / third person
         Camera& cam = game.cam;
         while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT || (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE)) running = false;
+            if (ev.type == SDL_QUIT) running = false, closed = true;
+            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_c) show_collision = !show_collision;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_v && !ev.key.repeat) toggle_view = true;
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_RIGHT) look = true;
@@ -603,7 +647,7 @@ int run(int argc, char** argv) {
     SDL_GL_DeleteContext(ctx);
     SDL_DestroyWindow(win);
     SDL_Quit();
-    return next ? 3 : 0;
+    return closed ? kClosed : next ? kNext : 0;
 }
 
 // A map list (--maplist): game.addLevel <level> <mode> <mod> lines as the original's Settings/maplist.con; mode
@@ -636,7 +680,10 @@ int main(int argc, char** argv) {
         for (int i = 4; i + 1 < argc; ++i)
             if (!std::strcmp(argv[i], "--maplist")) maplist = argv[i + 1];
             else if (!std::strcmp(argv[i], "--rounds")) rounds = std::max(-1, std::atoi(argv[i + 1])), rounds = rounds == 0 ? 1 : rounds;
-        if ((!maplist && rounds == 1) || argc < 4) return run(argc, argv);
+        if ((!maplist && rounds == 1) || argc < 4) {
+            int r = run(argc, argv);
+            return r == kNext || r == kClosed ? 0 : r;
+        }
         // Without a map list the level given is the only entry (its --mode and mod as given).
         auto list = maplist ? read_maplist(maplist) : std::vector<std::array<std::string, 3>>{{argv[3], "", argv[2]}};
         if (list.empty()) throw std::runtime_error("map list has no level");
@@ -662,7 +709,7 @@ int main(int argc, char** argv) {
                 at = (at + 1) % list.size(), left = static_cast<size_t>(std::max(rounds, 1));
                 continue;
             }
-            if (r != 3) return r;
+            if (r != kNext) return r == kClosed ? 0 : r;
             failed = 0;
             if (rounds == -1 || --left >= 1) continue;  // another round on this level
             at = (at + 1) % list.size(), left = static_cast<size_t>(std::max(rounds, 1));
