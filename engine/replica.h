@@ -66,6 +66,7 @@ public:
     // The block to put in the data packet of sequence `seq`, at most max_bits long; false: none to send.
     bool take(int seq, size_t max_bits, Events& out);
     void report(int seq, bool delivered);  // of a data packet, in the order sent (Event::Delivered / Lost)
+    bool settled(int block) const { return ((block - oldest_) & 31) >= ((next_ - oldest_) & 31); }  // it and all before arrived
     bool idle() const { return waiting_.empty() && lost_.empty() && flying_.empty(); }
 
 private:
@@ -91,6 +92,7 @@ struct Component {
     Kind kind = Body;
     int a = 0, b = 0;  // Body: mobile physics, hit points; Soldier: hit points; Engine: gears; Firearm: magSize, numOfMag;
                        // Spawns: groups of the level
+    std::vector<std::string> parts{};  // lower-case templates that share it, the first is the one read
 };
 
 // One component's state; only the fields whose mask bit is set travel. Integers and scalars are kept under the number

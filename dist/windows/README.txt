@@ -28,8 +28,8 @@ Playing
    Level names are the .rfa names in Mods\bf1942\Archives\bf1942\levels
    (without the _000 / _003 patch suffix).
    obf_mapview.exe with no arguments lists every option.
-   obf_server.exe is a first piece of our own server: it only logs
-   connections for now (no game yet).
+   obf_server.exe is our own server. It runs a level with its bots, but
+   only our test client can join for now (not the game's window).
 
 Controls (your game profile's keys are used when it has them)
   WASD move, mouse look and aim, left mouse fire, right mouse zoom,

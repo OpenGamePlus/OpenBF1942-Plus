@@ -1,6 +1,7 @@
 // Physics (ADR 0004): Jolt owns rigid bodies, contacts and collision queries; the Refractor vehicle parts
 // (Spring wheels, Engine) are ours and act on Jolt bodies as forces. Spec: docs/formats/vehicles.md
 #pragma once
+#include <array>
 #include <map>
 #include <memory>
 #include <utility>
@@ -165,6 +166,12 @@ public:
     void drive(int vehicle, float throttle, float yaw, float pitch = 0, float roll = 0);
     void reset_vehicle(int vehicle, const Mat4& world);  // back at `world`, at rest, controls and parts reset
     void set_velocity(int vehicle, float x, float y, float z);
+    // Networked play. spin: rad/s, world. part_angles: yaw, pitch, roll in
+    // degrees of the parts that have moved (joint()'s), by name, the first of each; setting one turns all of its name.
+    void spin(int vehicle, float out[3]) const;
+    void set_motion(int vehicle, const Mat4& world, const float velocity[3], const float spin[3]);
+    std::map<std::pair<int, std::string>, std::array<float, 3>> part_angles(int vehicle) const;  // by seat and template
+    void set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle);
     void look(int vehicle, float x, float y, int seat = 0);  // c_PIMouseLookX / Y in [-1, 1]: that seat's turrets and guns
     // Local transform of a moving part for build_object (identity for parts that do not move).
     Mat4 joint(int vehicle, const std::string& name, int occurrence) const;

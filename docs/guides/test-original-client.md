@@ -1,6 +1,6 @@
 # Joining our server with the original client (roadmap E1 / E2)
 
-A 10-minute check: the original `BF1942.exe` joins `obf_server`, our transport-level server. `obf_server` answers the connection request, keeps the link alive and logs everything that happens. It sends no game data yet. After connecting, the client waits for the server's first game event (the Challenge, [network.md](../formats/network.md#game-events)), so **expect it to hang on the connecting screen, then time out or show a message**. That is the expected result. What matters is the log: whether the original accepts our handshake, pings and pongs, and how long it waits.
+A 10-minute check: the original `BF1942.exe` joins `obf_server`, our server. Started without a game, as in step 1, it answers the connection request, keeps the link alive and logs everything that happens, but sends no game data. After connecting, the client waits for the server's first game event (the Challenge, [network.md](../formats/network.md#game-events)), so **expect it to hang on the connecting screen, then time out or show a message**. That is the expected result. What matters is the log: whether the original accepts our handshake, pings and pongs, and how long it waits.
 
 **Privacy.** The log holds IP addresses of your machines, but no player name, CD key or packet contents (only sizes and the 6-bit stream-manager mask). Keep it outside the repository anyway; give the agent its path or paste it.
 
@@ -46,11 +46,21 @@ Then quit the client (Esc / Alt+F4 if it hangs). If it disconnects cleanly, the 
 
 Restart `obf_server` with `--password secret` and join again as in step 2 (no password). Note the message the client shows; the log should show `denied, reason 17`.
 
-## 4. Hand it over
+## 4. Optional: with a game (3 min)
+
+Start it with a level and join again as in step 2:
+
+```
+build/obf_server "<BF1942_DIR>" bf1942 berlin --port 14567 --seconds 300 | tee ~/obf_server-game-<date>.log
+```
+
+Now it sends what a recorded original server sent on joining. Whether the original client accepts it is **unknown**: note how far it gets (connecting, loading, the spawn screen, in the game) and what it says or whether it crashes. This log holds the player's name when the client takes part in a kill.
+
+## 5. Hand it over
 
 Give the agent:
 
-1. the path of `~/obf_server-<date>.log` (or its contents);
+1. the paths of the logs (or their contents);
 2. the notes table;
 3. anything odd: no lines at all (the client went elsewhere: check no original server is running and that you joined `<WSL_IP>`), `malformed datagram` lines, a crash.
 

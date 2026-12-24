@@ -27,6 +27,7 @@
 #include "dds.h"
 #include "mat.h"
 #include "menu.h"
+#include "netgame.h"
 #include "meme.h"
 #include "nav.h"
 #include "physics.h"
@@ -1184,6 +1185,30 @@ int main() {
         assert(acks.bits == 0xffffffffu && acks.last == 5);
     }
 
+    // Networked play (netgame.h): input as actions and back, rotations, seats. The whole of it: obf_sim --net, on game data
+    {
+        using namespace obf;
+        using namespace obf::net;
+        GameInput in;
+        in.forward = 1, in.right = -1, in.fire = in.crouch = in.use = true, in.select = 2;
+        float turn = 0, up = 0;
+        GameInput out = from_action(to_action(in, 10, -4, true), Action{}, true, turn, up);
+        assert(std::fabs(out.forward - 1) < 0.01f && std::fabs(out.right + 1) < 0.01f && out.fire && out.crouch && out.use && !out.jump && out.select == 2);
+        assert(std::fabs(turn - 10) < 0.1f && std::fabs(up + 4) < 0.1f);
+        out = from_action(to_action(in, 0, 0, true), to_action(in, 0, 0, true), true, turn, up);
+        assert(out.fire && !out.use && out.select == -1 && turn == 0 && up == 0);  // held keys: "use" counts once
+        in = {}, in.throttle = -1, in.look_x = 0.5f, in.seat = 1;
+        out = from_action(to_action(in, 0, 0, false), Action{}, false, turn, up);
+        assert(std::fabs(out.throttle + 1) < 0.01f && std::fabs(out.look_x - 0.5f) < 0.01f && out.seat == 1 && out.forward == 0);
+        for (float yaw : {-170.0f, -90.0f, 0.0f, 45.0f, 180.0f}) {
+            const Mat4 m = rotation_ypr(yaw, 20, -30), n = from_quat(to_quat(m));
+            for (int i = 0; i < 12; ++i) assert(std::fabs(m.m[i] - n.m[i]) < 1e-4f);
+        }
+        const std::vector<std::string> game{"ship", "mg", "gun", "mg"}, wire{"ship", "gun", "mg", "mg"};
+        assert(same_seat(game, 0, wire) == 0 && same_seat(game, 1, wire) == 2 && same_seat(game, 2, wire) == 1 && same_seat(game, 3, wire) == 3);
+        assert(same_seat(game, 4, wire) == -1 && same_seat(game, 1, {"ship"}) == -1);
+    }
+
     // UDP sockets (udp.h): a packet from one loopback socket to another, an empty socket, address parsing
     {
         using namespace obf::net;
@@ -1241,6 +1266,18 @@ int main() {
         assert(ackn.type == Acknowledge && ackn.connection == 0);
         deliver(a.out, S, srv, A, 180);
         assert(take(srv.events, Event::Connected).size() == 1 && srv.links()[0].open);
+
+        {   // The Acknowledge is lost: the client's next packet opens the connection as well
+            Server one;
+            Client c(S, "", 0);
+            deliver(c.out, S, one, C, 0);
+            deliver(one.out, C, c, S, 0);
+            c.out.clear();
+            assert(c.state() == Client::Connected && !one.links()[0].open);
+            c.update(1);  // its first ping
+            deliver(c.out, S, one, C, 1);
+            assert(one.links()[0].open && take(one.events, Event::Connected).size() == 1);
+        }
 
         Client b(S, "pw", 200);  // a second client gets the next id, carried in byte 0 of its packets
         deliver(b.out, S, srv, B, 200);

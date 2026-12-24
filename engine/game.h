@@ -46,6 +46,9 @@ struct GameOptions {
     int death_cost = 1;               // tickets the player's death costs (a bot's: 1)
     std::string player_name = "Player";  // the profile's game.setPlayerName
     bool nav_check = false;  // --nav-check: also generate the infantry grid where the level has a map, print how far they agree
+    // Networked play: a server's game has no local player, people take places among the bots (add_human); bots false: the
+    // places nobody took stay empty.
+    bool server = false, bots = true;
     // The skirmish screen's sliders (1 easy .. 4 impossible) and percentage of bots, for the player's team 1 / 2, as the
     // Mac client's SingleplayerMenu::convertSinglePlayerSettings.
     void skirmish(int team, int skill, int ratio, int lives, int bots_percent);
@@ -69,6 +72,35 @@ struct GameInput {
     bool view = false;      // pressed this frame: first / third person
     int radio = -1;         // F1..F8 pressed this frame (0-based): radio menu, then message
     int seat = -1;          // number key in a vehicle: move to that seat (0-based)
+};
+
+// Networked play: what a server's game shows of a soldier and of a vehicle (engine/netgame.* carries them).
+struct SoldierState {
+    int life = 0;              // rises at each spawn; 0: has not spawned yet
+    bool human = false, dead = true;
+    int team = 0, kit = 1;
+    std::string tmpl, name;
+    float pos[3] = {}, vel[3] = {}, yaw = 0, pitch = 0;  // degrees; pitch up positive
+    float hp = 0;
+    int veh = -1, seat = -1;   // index in the vehicle list
+    std::string lower, upper;  // animation states
+    std::string weapon;        // in hand
+    int rounds = -1, mags = -1;  // of that weapon; -1: no limit
+    bool parachute = false;
+    int kills = 0, deaths = 0;   // kills: less those of its own team
+    float spawn_in = 0;          // dead: seconds to the next spawn wave
+};
+struct VehicleState {
+    std::string name;
+    int life = 1;              // rises each time it comes back
+    bool wrecked = false;
+    float hp = 0;
+    Mat4 at = Mat4::identity();
+    float vel[3] = {}, spin[3] = {};
+    using Part = std::pair<int, std::string>;             // seat, template (lower case)
+    std::map<Part, std::array<int, 2>> ammo;              // by weapon: rounds, magazines; -1: no limit
+    std::map<Part, std::array<float, 3>> angles;          // of its moving parts: yaw, pitch, roll, degrees
+    std::vector<std::string> seats;                       // templates, lower case; [0] the driver's
 };
 
 // The lower / upper body animation states a soldier's skinned parts should play; empty: as loaded.
@@ -116,6 +148,8 @@ struct Deviation {
     float update(const WeaponDef& w, int pose, bool forward, bool side, bool airborne, float ticks);
 };
 
+void deviate(float vel[3], float dev, std::mt19937& rng);  // a shot's velocity off its line, dev in cm per metre
+
 struct Camera {
     float x = -1, y = 0, z = 0, yaw = 0.6f, pitch = -0.5f;  // x < 0: not set (default corner)
     float fov = 1.0f;  // vertical field of view (radians); the hand weapon's zoomFov when zoomed
@@ -138,6 +172,18 @@ public:
     const char* control_map() const;
     HudInfo hud_info() const;                            // what the on-screen HUD shows now
     void print_weapon() const;
+
+    // A server's game (engine/game_net.cpp). Soldiers by index: the places of the game.
+    void serve(float t, float dt);                       // one step
+    int add_human(const std::string& name, int team);    // takes a bot's place (team 0: the one with fewer people); -1: full
+    void remove_human(int who);                          // a bot takes the place over
+    void human_input(int who, const GameInput& in, float turn, float up);  // for the next step; turn, up: degrees, on foot
+    void human_spawn(int who, int team, int kit);        // the spawn screen's answer: comes with the next wave
+    std::vector<SoldierState> soldier_states() const;
+    std::vector<VehicleState> vehicle_states() const;
+    const Conquest& rules() const { return game; }
+    std::string kit_template(int tm, int kit) const { auto k = kits.find({tm, kit}); return k == kits.end() ? "" : k->second; }
+    std::map<int, std::array<float, 2>> spawn_groups(std::map<int, int>& teams) const;  // group: x and z of its first point; its team
 
     // The vehicle under control: its template, position and engine load 0..1; "" on foot.
     struct LoopSound {
@@ -242,6 +288,7 @@ private:
         int team = 0;  // of its crew; 0 empty
         float len = 0, throttle = 0, muzzles_at = -1;
         float hp = 100;
+        int life = 1;  // rises each time it comes back
         int material = 0;
         bool wrecked = false;
         size_t wreck_first = 0, wreck_parts = 0;  // the wreck detail level, drawn once destroyed
@@ -341,7 +388,21 @@ private:
         size_t waypoint = 0;
         int path_goal = -1;       // flag index the path leads to
         float replan_at = 0;
+        int life = 0, kills = 0, deaths = 0;
+        // Someone plays it: driven by the input that came over the network. Its weapons; the one in hand is `weapon`.
+        bool human = false, wants_spawn = false, fire_held = false, lying = false;
+        GameInput in;
+        float pitch = 0, move_f = 0, move_r = 0;
+        std::vector<std::pair<WeaponDef, Ammo>> loadout;
+        size_t slot = 0;
     };
+    void equip(Bot& b);                                     // its kit's weapons, full
+    void arm(Bot& b, size_t slot);                          // a person's weapon in hand
+    void drive_human(Bot& b, size_t bi, float t, float step);
+    void enter(Bot& b, size_t bi);
+    bool fire_seat(Veh& v, size_t s, int tm, float t);      // the seat's weapon, if ready
+    void soldier_view(const Bot& b, SoldierView& v) const;  // its animation states and the weapon they hold
+    int vehicle_at(const float p[3]) const;                 // the one to get into from there; -1
 
     const VehicleDef* def_for(const std::string& name);
     float ground(float x, float z) const;
@@ -363,6 +424,7 @@ private:
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();
     void walk(float forward, float right, bool jump, bool slow);
+    void walk(int ch, float yaw, int pose, float forward, float right, bool jump, bool slow);
     void fire(float t);
     float game_time() const { return now; }
     // Respawn waves (the dedicated server's gameStatusPlaying, game.serverSpawnTime 20 / serverSpawnDelay 3, the retail
@@ -494,6 +556,7 @@ private:
     struct Killer {
         std::string name, weapon;  // the shooter's name, its weapon's (or vehicle's) template name
         int team = 0;
+        int who = -1;  // a bot's index
     };
     std::map<int, Killer> killers_;  // shot id -> who fired it
     std::map<int, std::pair<std::vector<std::string>, std::vector<std::string>>> names_;  // team -> first, second names
@@ -501,7 +564,10 @@ private:
     std::string display(const std::string& tmpl) const;  // a template's name as written (Sherman, Panzerschreck)
     void kill_line(const Killer* k, const std::string& victim);  // "Killer [weapon] Victim" in the killer's colour
     void announce(int patch);  // a GamePlay.ssc announcement to the player, in its language
-    void heal(float t);        // the player's medic pack in use
+    // A medic pack in use by the soldier at p (source: as in SoundEvent)
+    void heal(float t, const float p[3], int tm, const std::string& tmpl, float& hp, const WeaponDef& pack, Ammo& ammo, float& next, float& shot, int source);
+    void hurt(Bot& b, float d, int tag, const Killer* k = nullptr);
+    void parachute_of(const std::string& tmpl);  // chute_k and hands from a soldier template
     float healed_sound_ = -10;
     void radio(int key);
     struct RadioLine {

@@ -257,7 +257,7 @@ Conquest conquest_from(const Con& con, int players, float share) {
         }
         if (t == ot->second.end() || lower(t->second.type) != "controlpoint") continue;
         ConquestFlag f;
-        f.name = inst.name;
+        f.name = f.tmpl = inst.name;
         auto num = [](const std::vector<std::string>& a) {
             float v = static_cast<float>(std::atof(a[0].c_str()));
             return std::isfinite(v) ? v : 0.0f;

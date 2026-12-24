@@ -1,19 +1,27 @@
-// Headless transport-level server (and test client) for the original game's protocol: accepts connections, keeps
-// them alive and logs every connection event. It sends no game data yet, so an original client that connects then
-// waits for the game's events. See docs/guides/test-original-client.md.
-// usage: obf_server [--port 14567] [--password p] [--seconds n]
-//        obf_server --connect a.b.c.d:port [--password p] [--seconds n]
+// Dedicated server without a window. With a game and a level it runs that game and shows it to our clients over the
+// original's protocol; without them it only holds connections, for tests with the original client (it then waits for the
+// game's events). --connect is a test client: with a game it joins, spawns, walks about and logs what it is shown.
+// See docs/guides/test-original-client.md.
+// usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--no-bots] [--port 14567] [--password p] [--seconds n]
+//        obf_server [--port 14567] [--password p] [--seconds n]
+//        obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 
 #include "netconn.h"
+#include "netgame.h"
 
+using namespace obf;
 using namespace obf::net;
 
 static volatile std::sig_atomic_t stop = 0;
@@ -53,20 +61,60 @@ static void log_event(uint32_t now, const Event& e) {
     }
 }
 
+// One round of a level with everything it is built from
+struct Round {
+    Vfs vfs;
+    TerrainInfo info;
+    std::optional<Heightmap> ground;
+    std::optional<Con> con;
+    std::vector<DrawItem> scene;
+    std::vector<SpawnPoint> spawns;
+    std::unique_ptr<Game> game;
+
+    Round(const std::string& dir, const std::string& mod, const std::string& level, const std::string& mode, const GameOptions& opt) {
+        vfs.mount_mod(dir, mod);
+        const auto t = vfs.read("bf1942/levels/" + lower(level) + "/init/terrain.con");
+        info = parse_terrain_con(std::string(t.begin(), t.end()));
+        ground = load_heightmap(vfs.read(info.heightmap + ".raw"), info.y_scale);
+        con.emplace(vfs);
+        con->load_level(level, mode);
+        std::map<std::string, int> skipped;
+        scene = build_scene(*con, vfs, skipped, [](const std::string& n) {  // as obf_mapview
+            return n == "parachute" || n.rfind("1p", 0) == 0 || n.find("1pbody") != std::string::npos;
+        }, &spawns);
+        game = std::make_unique<Game>(vfs, *con, *ground, info, scene, spawns, opt, Camera{}, true);
+    }
+};
+
+static const char* const kUsage =
+    "usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--no-bots] [--port 14567] [--password p] [--seconds n]\n"
+    "       obf_server [--port 14567] [--password p] [--seconds n]\n"
+    "       obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]\n";
+
 int main(int argc, char** argv) {
     uint16_t port = 14567;
-    std::string password, connect;
+    std::string password, connect, mode = "conquest", name;
+    std::vector<std::string> what;  // <BF1942_DIR> <mod> <level>
+    GameOptions opt;
+    opt.server = true;
+    int team = 0;
     double seconds = 0;  // 0: until Ctrl+C
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = static_cast<uint16_t>(std::atoi(argv[++i]));
         else if (!std::strcmp(argv[i], "--password") && i + 1 < argc) password = argv[++i];
         else if (!std::strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--connect") && i + 1 < argc) connect = argv[++i];
-        else {
-            std::fprintf(stderr, "usage: obf_server [--port 14567] [--password p] [--seconds n]\n"
-                                 "       obf_server --connect a.b.c.d:port [--password p] [--seconds n]\n");
-            return 2;
-        }
+        else if (!std::strcmp(argv[i], "--mode") && i + 1 < argc) mode = lower(argv[++i]);
+        else if (!std::strcmp(argv[i], "--name") && i + 1 < argc) name = argv[++i];
+        else if (!std::strcmp(argv[i], "--team") && i + 1 < argc) team = std::clamp(std::atoi(argv[++i]), 0, 2);
+        else if (!std::strcmp(argv[i], "--max-players") && i + 1 < argc) opt.max_players = std::clamp(std::atoi(argv[++i]), 2, 64);
+        else if (!std::strcmp(argv[i], "--no-bots")) opt.bots = false;
+        else if (argv[i][0] != '-' && what.size() < 3) what.push_back(argv[i]);
+        else what.assign(4, "");  // not understood
+    }
+    if (what.size() != (connect.empty() ? 3u : 2u) && !what.empty()) {
+        std::fputs(kUsage, stderr);
+        return 2;
     }
     std::signal(SIGINT, [](int) { stop = 1; });
     try {
@@ -74,47 +122,113 @@ int main(int argc, char** argv) {
         auto clock = [&] {
             return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
         };
-        auto flush = [&](std::vector<Event>& ev) {
-            for (const Event& e : ev) log_event(clock(), e);
+        auto flush = [&](std::vector<Event>& ev, bool data) {
+            for (const Event& e : ev)
+                if (data || (e.kind != Event::Data && e.kind != Event::Ping && e.kind != Event::Pong)) log_event(clock(), e);
             ev.clear();
             std::fflush(stdout);
         };
         auto over = [&] { return stop || (seconds > 0 && clock() >= seconds * 1000); };
+        auto rest = [] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); };
         if (!connect.empty()) {
             Socket s;
             Address to = Address::parse(connect);
             Client c(to, password, clock());
             std::printf("connecting from %s to %s\n", s.local().str().c_str(), to.str().c_str());
-            uint32_t last_data = 0;
+            std::unique_ptr<Vfs> vfs;
+            std::unique_ptr<Con> con;
+            GameClient g(name.empty() ? "Player" : name, team, [&](const std::string& level, const std::string& m) -> const Con* {
+                std::printf("[%8.3f] the server plays %s (%s)\n", clock() / 1000.0, level.c_str(), m.c_str());
+                con.reset(), vfs = std::make_unique<Vfs>();
+                vfs->mount_mod(what[0], what[1]);
+                con = std::make_unique<Con>(*vfs);
+                con->load_level(level, m);
+                return con.get();
+            });
+            uint32_t next = 0, said = 0, asked = 0;
             while (!over() && c.state() != Client::Closed) {
                 uint32_t now = clock();
-                if (c.state() == Client::Connected && now - last_data >= 1000) {  // a test payload: stream-manager mask 0
-                    BitWriter w;
-                    w.u(0, 6);
-                    c.send(w.bytes());
-                    last_data = now;
-                }
                 pump(s, c, now);
-                flush(c.events);
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                if (!what.empty())
+                    for (const Event& e : c.events) g.receive(e);
+                flush(c.events, what.empty());
+                now = clock();
+                if (c.state() == Client::Connected && now >= next) {
+                    next = std::max(next + (what.empty() ? 1000 : 33), now);
+                    if (what.empty()) {  // a test payload: stream-manager mask 0
+                        BitWriter w;
+                        w.u(0, 6);
+                        c.send(w.bytes());
+                        continue;
+                    }
+                    const auto all = g.soldiers();
+                    const auto me = all.find(g.me());
+                    const bool dead = me == all.end() || me->second.dead;
+                    if (g.playing() && dead && now - asked >= 2000) g.spawn(1), asked = now;
+                    GameInput in;  // the walk: ahead in a wide circle, a burst every other second
+                    if (!dead) in.forward = 1, in.fire = now / 1000 % 2 == 0, in.jump = now / 1000 % 5 == 0;
+                    g.send(c, to_action(in, dead ? 0.0f : 1.0f, 0, true));
+                    if (g.playing() && me != all.end() && now - said >= 1000) {
+                        said = now;
+                        const SoldierState& b = me->second;
+                        const auto alive = std::count_if(all.begin(), all.end(), [](const auto& p) { return !p.second.dead; });
+                        std::printf("[%8.3f] %s, team %d, %s at %.1f %.1f %.1f, %.0f hp, %s %d/%d; %zu players, %ld alive, %zu vehicles, tickets %.0f / %.0f, rtt %d ms, actions waiting %u\n",
+                                    now / 1000.0, b.name.c_str(), b.team, b.dead ? "dead" : "alive", b.pos[0], b.pos[1], b.pos[2], b.hp, b.weapon.c_str(), b.rounds, b.mags,
+                                    all.size(), static_cast<long>(alive), g.vehicles().size(), g.tickets(1), g.tickets(2), c.link().rtt, static_cast<unsigned>(g.waiting()));
+                    }
+                }
+                rest();
             }
             c.disconnect();
             pump(s, c, clock());
-            flush(c.events);
+            flush(c.events, what.empty());
             return 0;
         }
         Socket s(Address{0, port});
         Server srv;
         srv.password = password;
-        std::printf("obf_server listening on %s (transport only: no game data is sent)\n", s.local().str().c_str());
+        srv.max_clients = opt.max_players;
+        GameServer host;
+        if (!name.empty()) host.name = name;
+        std::unique_ptr<Round> round;
+        auto begin = [&] {
+            auto fresh = std::make_unique<Round>(what[0], what[1], what[2], mode, opt);
+            host.start(*fresh->con, *fresh->game);
+            round = std::move(fresh);
+        };
+        if (!what.empty()) {
+            host.level = lower(what[2]), host.mode = mode;
+            begin();
+        }
+        std::printf("obf_server listening on %s (%s)\n", s.local().str().c_str(), what.empty() ? "transport only: no game data is sent" : (host.level + ", " + mode).c_str());
+        std::fflush(stdout);
+        const float step = 1 / (2 * kTickRate);  // the game's steps: two a tick
+        float t = 0;
+        uint32_t next = clock(), won = 0, slow = 0;
         while (!over()) {
             pump(s, srv, clock());
-            flush(srv.events);
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (!what.empty())
+                for (const Event& e : srv.events) host.receive(srv, e);
+            flush(srv.events, what.empty());
+            if (round && clock() >= next) {
+                host.actions();
+                for (int i = 0; i < 2; ++i) t += step, round->game->serve(t, step);
+                host.send(srv);
+                const uint32_t now = clock();
+                next += now / 1000 != next / 1000 ? 34 : 33;  // 30 a second
+                if (now > next + 250) next = now, ++slow;  // it cannot keep up: time slows down rather than pile up
+                if (slow && now % 10000 < 40) std::printf("[%8.3f] the server fell behind %u times\n", now / 1000.0, slow), slow = 0;
+                if (round->game->rules().winner && !won) {
+                    won = std::max(now, 1u);
+                    std::printf("[%8.3f] round over, winner %d; the next one in 10 s\n", now / 1000.0, round->game->rules().winner);
+                }
+                if (won && now - won >= 10000) begin(), t = 0, won = 0, next = clock();
+            }
+            rest();
         }
         while (!srv.links().empty()) srv.disconnect(srv.links().front().id);
         pump(s, srv, clock());
-        flush(srv.events);
+        flush(srv.events, true);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "obf_server: %s\n", e.what());
         return 1;

@@ -761,6 +761,35 @@ void Physics::set_velocity(int vehicle, float x, float y, float z) {
     p_->sys.GetBodyInterface().SetLinearVelocity(p_->vehicles.at(static_cast<size_t>(vehicle)).id, Vec3(x, y, z));
 }
 
+void Physics::spin(int vehicle, float out[3]) const {
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    Vec3 w = v.def.fixed ? Vec3::sZero() : p_->sys.GetBodyInterface().GetAngularVelocity(v.id);
+    out[0] = w.GetX(), out[1] = w.GetY(), out[2] = w.GetZ();
+}
+
+void Physics::set_motion(int vehicle, const Mat4& world, const float velocity[3], const float spin[3]) {
+    Impl::Vehicle& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    Vec3 c0(world.m[0], world.m[1], world.m[2]), c1(world.m[4], world.m[5], world.m[6]), c2(world.m[8], world.m[9], world.m[10]);
+    Quat rot = Mat44(Vec4(c0.Normalized(), 0), Vec4(c1.Normalized(), 0), Vec4(c2.Normalized(), 0), Vec4(0, 0, 0, 1)).GetQuaternion().Normalized();
+    BodyInterface& bi = p_->sys.GetBodyInterface();
+    bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, v.def.fixed ? EActivation::DontActivate : EActivation::Activate);
+    if (!v.def.fixed) bi.SetLinearAndAngularVelocity(v.id, Vec3(velocity[0], velocity[1], velocity[2]), Vec3(spin[0], spin[1], spin[2]));
+}
+
+std::map<std::pair<int, std::string>, std::array<float, 3>> Physics::part_angles(int vehicle) const {
+    std::map<std::pair<int, std::string>, std::array<float, 3>> out;
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    for (const auto& [key, a] : v.angle)
+        if (auto j = v.def.joints.find(key); j != v.def.joints.end()) out.insert({{j->second.seat, key.first}, a});
+    return out;
+}
+
+void Physics::set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle) {
+    auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    for (auto j = v.def.joints.lower_bound({name, 0}); j != v.def.joints.end() && j->first.first == name; ++j)
+        if (j->second.seat == seat) v.angle[j->first] = angle;
+}
+
 // Land engine (vehicles.md, engine model). From the Mac client (PhysicsEngine, Engine::handleUpdate, EngineTemplate):
 // the driven wheels chase state x differential x 3.5 / G, G the gear table below at gear / gears; the state follows
 // input - load - state / 2, clamped to -1 .. 1.2, and shifts up above setGearUp, down below setGearDown; the load is the

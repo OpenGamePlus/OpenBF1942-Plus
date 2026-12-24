@@ -86,13 +86,13 @@ Connection request (type 1, 84 bytes): byte 0 is 1 and the header's type bits ar
 
 **Our connections (`engine/netconn.*`, `obf_server`).** Server and client side of the transport as above, as pure state machines (clock in ms passed in). Tested in memory and on loopback between two of ours; not yet against an original program ([test-original-client.md](../guides/test-original-client.md)).
 
-- Server: a request is checked (transport version: below `0x1002` denied 23, above 24; wrong password 17; full 2; no free id 7) and answered with Accepted (the lowest free id, 0 for the first client; its clock in ms) or Denied. A repeated request before the Acknowledge repeats the Accepted. Clients are told apart by address. Keep-alive starts when the Acknowledge arrives.
+- Server: a request is checked (transport version: below `0x1002` denied 23, above 24; wrong password 17; full 2; no free id 7) and answered with Accepted (the lowest free id, 0 for the first client; its clock in ms) or Denied. A repeated request before the Acknowledge repeats the Accepted. Clients are told apart by address. The connection opens, and keep-alive starts, when the Acknowledge or any later packet of that client arrives (**ours**: a lost Acknowledge is not repeated).
 - Client: sends the request, resends it every second until answered (**ours**: one request was enough in the recordings), gives up after the timeout; on Accepted sends the Acknowledge (byte 0 the id received) and again whenever Accepted repeats.
 - Both: a ping at once, then every 3 s, flag 1 once data has been sent; every ping answered by a pong echoing its clock (the server's pong pads 5, ours otherwise 0); round trip from the echo. Data packets numbered from 1, as in the recording, wrapping at 64; other packets repeat the last data sequence in their header (**unverified**). Every packet carries the acknowledgement of the peer's data. A data payload newer than the last is delivered; repeats and late packets are dropped. Every acknowledgement received tells, for each data packet since the last one reported on, whether it arrived; a ping or pong with flag 1 repeats the last data sequence, so a packet lost at the end is noticed too (it marks that sequence as sent and not received). At most 30 packets wait for a report; then no more data goes out. **No resends at this layer:** the stream managers above decide what to send again.
 - **Events, reliable** (`EventQueue`, `EventOrder` in `engine/replica.*`): numbered blocks (5 bits, from 0), at most 14 not yet reported delivered; a lost block goes out again whole, with its number and the section's flag set; the receiver hands blocks over in order and drops repeats. The flag as *sent again* and the limit of 14 come from openbf42-client; the recording has no loss, so its flag is always 0 (**unverified**).
 - Silence for 30 s ends a connection (**ours**, the original's timeout not measured). Disconnect: three copies at once (spacing not measured), reason 13 when the client quits; the side that receives one answers with three of its own, echoing the reason.
 - Byte 0 is both the connection id and the request marker (1): a packet with byte 0 = 1 is read as a request only when its header type is 1, as in the recording's request; a client given id 1 sends no type-1 packet, so it still works. That the original decides by the type too is **unverified**.
-- `obf_server` (`[--port 14567] [--password p] [--seconds n]`) accepts connections, keeps them alive and logs every connection event; it sends no game data yet, so an original client that connects waits for the server's first game event (the Challenge) and is expected to time out or show a message. `obf_server --connect <ip>:<port>` is our test client: it connects and sends an empty payload (stream-manager mask 0) every second.
+- `obf_server` without a game accepts connections, keeps them alive and logs every connection event, no game data sent: an original client that connects waits for the server's first game event (the Challenge) and is expected to time out or show a message. With a game: "Our networked game" below.
 
 Every data packet in the recording had the next sequence number (no loss on one machine); 89 of 14,163 acknowledgements lagged the latest packet sent, the ones in flight. Pings and pongs do not advance the sequence.
 
@@ -228,6 +228,24 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 Ids 3 (Debug, s32) and 18 (Vote) are registered too. Networkable ids of the level's objects and vehicles start above 512; the template numbers follow the load order ([conscript.md](conscript.md#what-the-engine-loads-by-itself); on Berlin 1741 the Soviet soldier, 2544 the Hanomag, 2827 the Panzer IV, 2949 the T34-85, 2982 the T34). The player's own vehicle is not among the ghost entries while driven (its position comes in the control object), and the engine's gear field of the other tanks stayed at 1 on this recording (bots hardly drove them).
 
 A second client with the same CD key gets 20 packets of handshake and no more until the server restarts (confirmed).
+
+### Our networked game
+
+`engine/netgame.*` on top of the transport and the payloads; **ours** unless marked, tested between our own programs only.
+
+- **Joining**, in the recorded order: server ServerInfo, ServerInfo2, Challenge; client ConnectionType 0, CreatePlayer, ChallengeResponse (empty; the server does not check it yet); server SetLevel, SessionId, Map, the player's camera, then CreateObject for every flag, vehicle, soldier and kit, CreatePlayer for every place, DataBaseComplete (513, 514), GameStatus 3, WelcomeMsg, GameRules, GameStatus 1, TimerSync; client CreatePlayerAck, DatabaseCompleteAck, ConnectionType 5; server Simulation, and object updates begin.
+- **Ids:** player n has 1 + 2n and its camera 2 + 2n; 513 spawns, 514 score, objects from 515 on, each followed by those of its seats and weapons. They run on through the round, as recorded.
+- **Object updates**, 30 a second: the fields that changed since they were last sent to that client, or were in a lost packet. Order: ticks since the last update over 1 + distance / 50 m, until 1,200 bytes. An object's updates start once its CreateObject is known to have arrived. Control states are always whole (no *delta*).
+- **Actions:** the client repeats every action the server has not reported applied, 15 at most; the server applies one a tick, two when more than four wait.
+- **Dying:** ExitVehicle if riding, ScoreMsg 4, SetDefaultVehicle to the camera. **Spawning**, with the next wave after SpawnRequest: the old body and kit go, CreateObject soldier, SetDefaultVehicle, ScoreMsg 7, CreateObject kit, HandlePickup. A new round: ResetMap and the whole joining sequence from SetLevel.
+- **Check:** `obf_sim <BF1942_DIR> <mod> <level> --net 5`. Two clients, 60 ms each way, 5 % lost; after 3 s at rest names, teams, scores, hit points, places, weapons, rounds, animation names, turret angles, flags and tickets must equal the game's, within what the format holds (a heading near 180° is up to 0.6° off in a 16-bit quaternion). Clean on the 78 levels of the three mods.
+
+Measured on the 2026-11-13 recording for it:
+
+- On foot a soldier turns 5.99° per unit of `MouseLookX` (right is positive heading). A unit of `MouseLookY` moves the soldier's look field (0x10) by 0.0262, 1/38 of its range; the range as ±85° is **unverified**.
+- Rotations are the conjugate of the usual active quaternion: checked with soldiers' run directions and with the vehicles' `CreateObject` angles.
+- Speeds on foot: 6.13 m/s ahead, 4.08 sideways and back, 2.05 walking or crouched.
+- Animation state numbers follow the order in which `AnimationStateMachine.createState`, `copyState` and `copyState2` make them; it fits up to 313. From about 350 on the recorded numbers do not (open).
 
 ## Next
 

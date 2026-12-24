@@ -1,0 +1,888 @@
+#include "netgame.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <stdexcept>
+
+namespace obf::net {
+
+namespace {
+
+constexpr float kDeg = 57.29578f;
+constexpr uint16_t kSpawnsId = 513, kScoreId = 514, kFirstObject = 515;  // as in the recording
+constexpr size_t kPacketBits = 1200 * 8;  // under every usual MTU with room for the headers
+// Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
+// look field by 1 / 38 of its range; that range as +-85 degrees is ours (unverified).
+constexpr float kTurn = 5.99f, kUpRange = 85.0f, kUp = kUpRange / 38;
+const char* const kCamera = "multiplayerfreecamera";
+
+uint16_t player_net(int who) { return static_cast<uint16_t>(1 + 2 * who); }
+uint16_t player_camera(int who) { return static_cast<uint16_t>(2 + 2 * who); }
+
+// Fields of each component we fill, as mask bits
+uint32_t used(const Component& c) {
+    switch (c.kind) {
+        case Component::Body: return 0x3u | (c.a ? 0xcu : 0u) | (c.b ? 0x10u : 0u);
+        case Component::Soldier: return 0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x40 | 0x80 | 0x100 | 0x800;
+        case Component::Bundle: return 0x7;
+        case Component::Firearm: return 0x3;
+        case Component::Kit: return 0xe;
+        case Component::ControlPoint: return 0x1;
+        case Component::Player: return 1u << 1 | 1u << 3 | 1u << 11 | 1u << 13 | 1u << 23;
+        case Component::Score: return 1u << 8 | 1u << 9 | 1u << 19 | 1u << 20;
+        case Component::Spawns: return c.a >= 32 ? 0xffffffffu : (1u << std::max(c.a, 0)) - 1;
+        case Component::Camera: return 0x3;
+        default: return 0;
+    }
+}
+
+template <class A>
+bool apart(const A& a, const A& b, float by) {
+    for (size_t i = 0; i < a.size(); ++i)
+        if (std::fabs(a[i] - b[i]) > by) return true;
+    return false;
+}
+
+// Which of the used fields differ enough to be worth sending
+uint32_t changed(const Component& c, const State& a, const State& b) {
+    uint32_t m = 0;
+    for (size_t i = 0; i < a.n.size(); ++i)
+        if (a.n[i] != b.n[i]) m |= 1u << i;
+    for (size_t i = 0; i < a.f.size(); ++i)
+        if (std::fabs(a.f[i] - b.f[i]) > 0.0005f) m |= 1u << i;
+    const auto bit = [&](int i, bool on) { if (on) m |= 1u << i; };
+    if (c.kind == Component::Body) {
+        bit(0, apart(a.rotation, b.rotation, 0.0005f)), bit(1, apart(a.position, b.position, 0.005f));
+        bit(2, apart(a.velocity, b.velocity, 0.02f)), bit(3, apart(a.spin, b.spin, 0.01f));
+    } else if (c.kind == Component::Soldier) {
+        bit(0, apart(a.position, b.position, 0.005f)), bit(1, apart(a.velocity, b.velocity, 0.02f)), bit(2, apart(a.rotation, b.rotation, 0.0005f));
+    } else if (c.kind == Component::Spawns) {
+        for (const auto& [i, g] : a.groups) {
+            auto o = b.groups.find(i);
+            bit(i, o == b.groups.end() || o->second.team != g.team || o->second.active != g.active);
+        }
+    }
+    return m & used(c);
+}
+
+// The fields of `mask` as sent; the rest stay as they last were, so that slow changes add up until they are worth it
+void keep(const Component& c, State& sent, const State& now, uint32_t mask) {
+    const State old = sent;
+    sent = now;
+    const auto bit = [&](int i) { return (mask >> i & 1) != 0; };
+    for (size_t i = 0; i < sent.f.size(); ++i)
+        if (!bit(static_cast<int>(i))) sent.f[i] = old.f[i];
+    const bool body = c.kind == Component::Body;
+    if (!body && c.kind != Component::Soldier) return;
+    if (!bit(body ? 1 : 0)) sent.position = old.position;
+    if (!bit(body ? 0 : 2)) sent.rotation = old.rotation;
+    if (!bit(body ? 2 : 1)) sent.velocity = old.velocity;
+    if (!bit(3)) sent.spin = old.spin;
+}
+
+GameEvent make(uint8_t id, std::vector<uint32_t> n = {}, std::vector<float> f = {}, std::vector<std::string> s = {}) {
+    return {id, std::move(n), std::move(f), std::move(s)};
+}
+
+int spawn_group_count(const Con& con) {
+    auto s = con.settings.find("spawnpointmanager");
+    if (s == con.settings.end()) return 0;
+    return static_cast<int>(std::min<size_t>(32, static_cast<size_t>(std::count_if(s->second.begin(), s->second.end(), [](const auto& l) { return l.first == "group"; }))));
+}
+
+const ConObject* find_template(const Con& con, const std::string& name) {
+    auto ts = con.templates.find("objecttemplate");
+    if (ts == con.templates.end()) return nullptr;
+    auto t = ts->second.find(lower(name));
+    return t == ts->second.end() ? nullptr : &t->second;
+}
+
+int item_index(const Con& con, const std::string& weapon) {
+    if (const ConObject* t = find_template(con, weapon))
+        for (const auto& [k, a] : t->props)
+            if (k == "itemindex" && !a.empty()) return std::clamp(std::atoi(a[0].c_str()), 0, 255);
+    return 0;
+}
+
+const std::vector<Components>& lists(const Con& con, std::map<std::string, std::vector<Components>>& cache, const std::string& tmpl) {
+    auto it = cache.find(tmpl);
+    if (it == cache.end()) it = cache.emplace(tmpl, components(con, tmpl)).first;
+    return it->second;
+}
+
+void euler(const Mat4& m, float out[3]) {  // rotation_ypr's angles
+    out[0] = std::atan2(m.m[8], m.m[10]) * kDeg, out[1] = std::asin(std::clamp(-m.m[9], -1.0f, 1.0f)) * kDeg, out[2] = std::atan2(m.m[1], m.m[5]) * kDeg;
+}
+
+std::string folder(const std::string& path) {  // "bf1942/levels/berlin/" and padding -> "berlin"
+    std::string s = path.substr(0, path.find('\0'));
+    while (!s.empty() && s.back() == '/') s.pop_back();
+    return lower(s.substr(s.rfind('/') == std::string::npos ? 0 : s.rfind('/') + 1));
+}
+
+std::string plain(const std::string& s) { return s.substr(0, s.find('\0')); }
+
+// A player's name as others may show it: printable, at most 31 bytes
+std::string clean_name(const std::string& s) {
+    std::string out;
+    for (char c : plain(s))
+        if (static_cast<unsigned char>(c) >= 32 && c != 127 && out.size() < 31) out += c;
+    return out.empty() ? "Player" : out;
+}
+
+}  // namespace
+
+int same_seat(const std::vector<std::string>& from, int i, const std::vector<std::string>& to) {
+    if (i <= 0 || static_cast<size_t>(i) >= from.size()) return i == 0 ? 0 : -1;
+    const std::string& name = from[static_cast<size_t>(i)];
+    auto before = std::count(from.begin() + 1, from.begin() + i, name);
+    for (size_t k = 1; k < to.size(); ++k)
+        if (to[k] == name && before-- == 0) return static_cast<int>(k);
+    return -1;
+}
+
+std::array<float, 4> to_quat(const Mat4& w) {
+    const auto m = [&](int r, int c) { return w.m[c * 4 + r]; };
+    float x, y, z, s;
+    if (const float t = m(0, 0) + m(1, 1) + m(2, 2); t > 0) {
+        const float k = std::sqrt(t + 1) * 2;
+        s = k / 4, x = (m(2, 1) - m(1, 2)) / k, y = (m(0, 2) - m(2, 0)) / k, z = (m(1, 0) - m(0, 1)) / k;
+    } else if (m(0, 0) > m(1, 1) && m(0, 0) > m(2, 2)) {
+        const float k = std::sqrt(1 + m(0, 0) - m(1, 1) - m(2, 2)) * 2;
+        s = (m(2, 1) - m(1, 2)) / k, x = k / 4, y = (m(0, 1) + m(1, 0)) / k, z = (m(0, 2) + m(2, 0)) / k;
+    } else if (m(1, 1) > m(2, 2)) {
+        const float k = std::sqrt(1 + m(1, 1) - m(0, 0) - m(2, 2)) * 2;
+        s = (m(0, 2) - m(2, 0)) / k, x = (m(0, 1) + m(1, 0)) / k, y = k / 4, z = (m(1, 2) + m(2, 1)) / k;
+    } else {
+        const float k = std::sqrt(1 + m(2, 2) - m(0, 0) - m(1, 1)) * 2;
+        s = (m(1, 0) - m(0, 1)) / k, x = (m(0, 2) + m(2, 0)) / k, y = (m(1, 2) + m(2, 1)) / k, z = k / 4;
+    }
+    return {-x, -y, -z, s};
+}
+
+Mat4 from_quat(const std::array<float, 4>& q) {
+    const float x = -q[0], y = -q[1], z = -q[2], w = q[3];
+    Mat4 r = Mat4::identity();
+    r.m[0] = 1 - 2 * (y * y + z * z), r.m[1] = 2 * (x * y + w * z), r.m[2] = 2 * (x * z - w * y);
+    r.m[4] = 2 * (x * y - w * z), r.m[5] = 1 - 2 * (x * x + z * z), r.m[6] = 2 * (y * z + w * x);
+    r.m[8] = 2 * (x * z + w * y), r.m[9] = 2 * (y * z - w * x), r.m[10] = 1 - 2 * (x * x + y * y);
+    return r;
+}
+
+std::vector<std::string> animation_states(const Con& con) {
+    std::vector<std::string> out;
+    std::string cur;
+    if (auto s = con.settings.find("animationstatemachine"); s != con.settings.end())
+        for (const auto& [m, a] : s->second) {
+            if (m == "createstate" && !a.empty()) out.push_back(cur = lower(a[0]));
+            if ((m != "copystate" && m != "copystate2") || a.size() < 2) continue;
+            std::string name = cur;  // the state just made, for another weapon
+            const std::string from = lower(a[1]);
+            if (size_t i = name.find(from); i != std::string::npos) name.replace(i, from.size(), lower(a[0]));
+            out.push_back(name);
+        }
+    return out;
+}
+
+Action to_action(const GameInput& in, float turn, float up, bool on_foot) {
+    Action a;
+    a.axis(kThrottle, on_foot ? in.forward : in.throttle), a.axis(kYaw, on_foot ? in.right : in.yaw);
+    a.axis(kPitch, in.pitch), a.axis(kRoll, in.roll);
+    a.axis(kLookX, on_foot ? turn / kTurn : in.look_x), a.axis(kLookY, on_foot ? -up / kUp : in.look_y);
+    const std::pair<bool, int> keys[] = {{in.fire, kFire}, {in.jump, kJump}, {in.use, kUse}, {in.slow, kWalk}, {in.alt_fire, kAltFire},
+                                         {in.reload, kReload}, {in.detonate, kDrop}, {in.prone, kLie}, {in.crouch, kCrouch}};
+    for (auto [on, key] : keys)
+        if (on) a.press(key);
+    const int slot = on_foot ? in.select : in.seat;
+    if (slot >= 0 && slot < 9) a.press(kSelect1 + slot);
+    return a;
+}
+
+GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& turn, float& up) {
+    // The rest position is 2047 of 4095, a hair under the middle
+    const auto axis = [&](int i) { return a.axes[static_cast<size_t>(i)] == 2047 ? 0.0f : a.axis(i); };
+    const auto stick = [&](int i) { const float v = axis(i); return std::fabs(v) < 0.02f ? 0.0f : std::clamp(v, -1.0f, 1.0f); };
+    const auto pressed = [&](int key) { return a.button(key) && !prev.button(key); };
+    GameInput in;
+    (on_foot ? in.forward : in.throttle) = stick(kThrottle), (on_foot ? in.right : in.yaw) = stick(kYaw);
+    in.pitch = stick(kPitch), in.roll = stick(kRoll);
+    if (!on_foot) in.look_x = stick(kLookX), in.look_y = stick(kLookY);
+    turn = on_foot ? axis(kLookX) * kTurn : 0, up = on_foot ? -axis(kLookY) * kUp : 0;
+    in.fire = a.button(kFire), in.jump = a.button(kJump), in.slow = a.button(kWalk), in.alt_fire = a.button(kAltFire), in.crouch = a.button(kCrouch);
+    in.use = pressed(kUse), in.reload = pressed(kReload), in.detonate = pressed(kDrop), in.prone = pressed(kLie);
+    for (int i = 0; i < 9; ++i)
+        if (pressed(kSelect1 + i)) in.select = in.seat = i;
+    return in;
+}
+
+// ---- server ----
+
+int GameServer::number(const std::string& tmpl) const {
+    const ConObject* t = find_template(*con_, tmpl);
+    return t ? t->id : 0;
+}
+
+uint16_t GameServer::create(const std::string& tmpl, const float pos[3], const float rot[3]) {
+    const std::string key = lower(tmpl);
+    const std::vector<Components>& ls = lists(*con_, parts_, key);
+    if (ls.empty()) return 0;  // not networked: a mod's template without an info
+    const uint16_t count = static_cast<uint16_t>(ls.size());
+    const auto taken = [&](uint32_t id) {
+        for (uint32_t i = 0; i < count; ++i)
+            if (id + i > 0xffff || things_.count(static_cast<uint16_t>(id + i))) return true;
+        return false;
+    };
+    uint32_t id = next_;
+    for (int tries = 0; taken(id); ++tries) {  // ids run on; past the end they start again where free
+        if (tries > 0x20000) throw std::runtime_error("network: no free object ids");
+        id = id + count > 0xffff ? kFirstObject : id + 1;
+    }
+    for (uint16_t i = 0; i < count; ++i) things_[static_cast<uint16_t>(id + i)] = {{ls[i], std::vector<State>(ls[i].size())}, lower(tmpl), static_cast<uint16_t>(id)};
+    next_ = id + count > 0xffff ? kFirstObject : static_cast<uint16_t>(id + count);
+    Root r;
+    r.tmpl = lower(tmpl), r.count = count;
+    std::copy(pos, pos + 3, r.pos), std::copy(rot, rot + 3, r.rot);
+    roots_[static_cast<uint16_t>(id)] = r;
+    broadcast(created(static_cast<uint16_t>(id)));
+    return static_cast<uint16_t>(id);
+}
+
+void GameServer::destroy(uint16_t root) {
+    auto r = roots_.find(root);
+    if (r == roots_.end()) return;
+    broadcast(make(kDestroyObject, {root}));
+    for (int i = 0; i < r->second.count; ++i) {
+        const uint16_t id = static_cast<uint16_t>(root + i);
+        things_.erase(id);
+        for (Peer& p : peers_) p.seen.erase(id);
+    }
+    roots_.erase(r);
+}
+
+GameEvent GameServer::created(uint16_t root) const {
+    const Root& r = roots_.at(root);
+    return make(kCreateObject, {static_cast<uint32_t>(number(r.tmpl)), root, 1}, {r.pos[0], r.pos[1], r.pos[2], r.rot[0], r.rot[1], r.rot[2]});
+}
+
+GameEvent GameServer::player_event(size_t i) const {
+    const Place& s = places_[i];
+    const int who = static_cast<int>(i);
+    // The last flag marks people here (ours: its meaning in the original is open)
+    return make(kCreatePlayer, {static_cast<uint32_t>(game_->soldier_states()[i].team), 0, 0, static_cast<uint32_t>(who), player_net(who), player_camera(who), player_camera(who), 0, s.human},
+                {}, {s.name});
+}
+
+void GameServer::put(Peer& p, GameEvent e) { p.events.push(std::move(e)); }
+
+void GameServer::broadcast(const GameEvent& e) {
+    for (Peer& p : peers_)
+        if (p.who >= 0) put(p, e);
+}
+
+size_t GameServer::people() const {
+    return static_cast<size_t>(std::count_if(peers_.begin(), peers_.end(), [](const Peer& p) { return p.who >= 0; }));
+}
+
+std::vector<std::string> GameServer::seats(uint16_t root) const {
+    std::vector<std::string> out;
+    for (int i = 0; i < roots_.at(root).count; ++i) {
+        const Components& l = things_.at(static_cast<uint16_t>(root + i)).o.parts;
+        out.push_back(l.empty() || l[0].parts.empty() ? "" : l[0].parts[0]);
+    }
+    return out;
+}
+
+void GameServer::start(const Con& con, Game& game) {
+    for (Peer& p : peers_)
+        if (p.who >= 0) {
+            for (const auto& [id, r] : roots_) put(p, make(kDestroyObject, {id}));
+            for (size_t i = 0; i < places_.size(); ++i) put(p, make(kDestroyPlayer, {static_cast<uint32_t>(i)}));
+            p.seen.clear(), p.creating.clear(), p.flying.clear(), p.actions.clear(), p.control = 0, p.playing = false;
+        }
+    con_ = &con, game_ = &game;
+    things_.clear(), roots_.clear(), places_.clear(), vehicles_.clear(), flags_.clear(), states_.clear(), parts_.clear();
+    next_ = kFirstObject, winner_ = 0, tick_ = 0;
+    const std::vector<std::string> names = animation_states(con);
+    for (size_t i = 0; i < names.size() && i < 2046; ++i) states_.emplace(names[i], static_cast<int>(i));
+
+    things_[kSpawnsId] = {{{{Component::Spawns, spawn_group_count(con), 0, {}}}, std::vector<State>(1)}, "", kSpawnsId};
+    things_[kScoreId] = {{{{Component::Score, 0, 0, {}}}, std::vector<State>(1)}, "", kScoreId};
+    std::vector<int> again;
+    std::vector<Peer*> back;
+    for (Peer& p : peers_)
+        if (p.who >= 0) back.push_back(&p), p.who = -1;  // nothing is broadcast until each is welcomed below
+    for (Peer* p : back) again.push_back(game.add_human(p->name, p->team));
+    const float none[3] = {};
+    for (size_t i = 0; i < game.rules().flags.size(); ++i) flags_[static_cast<int>(i)] = create(game.rules().flags[i].tmpl, game.rules().flags[i].pos, none);
+    for (const VehicleState& v : game.vehicle_states()) {
+        float rot[3];
+        euler(v.at, rot);
+        vehicles_.push_back({create(v.name, v.at.m + 12, rot), v.life});
+    }
+    const std::vector<SoldierState> soldiers = game.soldier_states();
+    places_.resize(soldiers.size());
+    for (size_t i = 0; i < soldiers.size(); ++i) {
+        things_[player_net(static_cast<int>(i))] = {{{{Component::Player, 0, 0, {}}}, std::vector<State>(1)}, "", player_net(static_cast<int>(i))};
+        things_[player_camera(static_cast<int>(i))] = {{{{Component::Camera, 0, 0, {}}}, std::vector<State>(1)}, kCamera, player_camera(static_cast<int>(i))};
+        places_[i].name = soldiers[i].name, places_[i].human = soldiers[i].human;
+    }
+    update();
+    for (size_t k = 0; k < back.size(); ++k) {
+        back[k]->who = again[k];
+        if (again[k] < 0) continue;  // no place left: it stays connected without one
+        put(*back[k], make(kResetMap, {0}));
+        welcome(*back[k]);
+    }
+}
+
+// What a client needs to know on joining, in the recorded order. shortcut: the recorded constants whose meaning is open
+// go as they were seen; the content checks (Challenge, CheckSum) are roadmap E2.
+void GameServer::welcome(Peer& p) {
+    std::string path = "bf1942/levels/" + level + "/";
+    path += '\0';
+    put(p, make(kSetLevel, {10, 50, 300, 211, 80, 100, 2, 300, 2}, {}, {path, mode + ".con"}));
+    put(p, make(kSessionId, {}, {}, {"_ClientID_" + std::to_string(p.link)}));
+    put(p, make(kMap, {1, 0}, {}, {level, "bf1942"}));
+    put(p, make(kCreateObject, {static_cast<uint32_t>(number(kCamera)), player_camera(p.who), 0}));
+    put(p, player_event(static_cast<size_t>(p.who)));  // its own first: that is how our client knows which it is
+    for (const auto& [id, r] : roots_) put(p, created(id));
+    for (size_t i = 0; i < places_.size(); ++i) {
+        const Place& s = places_[i];
+        const uint32_t n = static_cast<uint32_t>(i);
+        if (static_cast<int>(i) != p.who) put(p, player_event(i));
+        if (s.soldier) put(p, make(kSetDefaultVehicle, {n, s.dead ? player_camera(static_cast<int>(i)) : s.soldier}));
+        if (s.kit) put(p, make(kHandlePickup, {n, s.kit}));
+        if (s.item) put(p, make(kSetVehicle, {n, s.item}));
+    }
+    put(p, make(kDataBaseComplete, {kSpawnsId, kScoreId}));
+    put(p, make(kGameStatus, {3}));
+    put(p, make(kWelcomeMsg, {0}, {}, {name}));
+    put(p, make(kGameRules, {1, 1, 300, 0, 1}, {1.0f, 1.0f}));
+    put(p, make(kGameStatus, {1}));
+    put(p, make(kTimerSync, {300, 0}));
+}
+
+void GameServer::receive(Server& link, const Event& e) {
+    auto at = std::find_if(peers_.begin(), peers_.end(), [&](const Peer& p) { return p.link == e.id; });
+    if (e.kind == Event::Connected && at == peers_.end()) {
+        Peer p;
+        p.link = e.id;
+        put(p, make(kServerInfo, {}, {}, {"BF1942", "bf1942", "BF1942"}));
+        put(p, make(kServerInfo2, {}, {}, {name}));
+        put(p, make(kChallenge, {0}, {}, {"", "bf1942", ""}));
+        peers_.push_back(std::move(p));
+        return;
+    }
+    if (at == peers_.end()) return;
+    Peer& p = *at;
+    if (e.kind == Event::Disconnected || e.kind == Event::TimedOut) {
+        if (p.who >= 0 && game_) game_->remove_human(p.who);
+        peers_.erase(at);
+        return;
+    }
+    if (e.kind == Event::Delivered || e.kind == Event::Lost) {
+        const int seq = e.packet.seq;
+        p.events.report(seq, e.kind == Event::Delivered);
+        while (!p.creating.empty() && p.events.settled(p.creating.front().first)) {
+            for (uint16_t id : p.creating.front().second)
+                if (auto r = roots_.find(id); r != roots_.end())
+                    for (int i = 0; i < r->second.count; ++i) p.seen[static_cast<uint16_t>(id + i)].ready = true;
+            p.creating.pop_front();
+        }
+        auto f = p.flying.find(seq);
+        if (f == p.flying.end()) return;
+        if (e.kind == Event::Lost)
+            for (const auto& [id, masks] : f->second)
+                if (auto s = p.seen.find(id); s != p.seen.end() && s->second.lost.size() == masks.size())
+                    for (size_t i = 0; i < masks.size(); ++i) s->second.lost[i] |= masks[i];
+        p.flying.erase(f);
+        return;
+    }
+    if (e.kind != Event::Data) return;
+    std::vector<GameEvent> list;
+    try {
+        const Payload d = read_payload(e.packet.payload, [](uint16_t) { return nullptr; }, [&](const Events& ev) { list = p.order.receive(ev); });
+        for (size_t i = 0; i < d.actions.list.size(); ++i) {
+            const int32_t n = static_cast<int32_t>(static_cast<uint32_t>(d.actions.first) + i);
+            const int32_t newest = p.actions.empty() ? p.last : p.actions.back().first;
+            if (n > newest && n - newest <= 1000) p.actions.push_back({n, d.actions.list[i]});
+        }
+        while (p.actions.size() > 60) p.actions.pop_front();
+    } catch (const std::runtime_error&) {
+        return link.disconnect(p.link);  // nothing it says can be trusted any more
+    }
+    for (const GameEvent& g : list) {
+        if (g.id == kCreatePlayer && p.who < 0) p.name = clean_name(g.s[0]), p.team = static_cast<int>(g.n[0]);
+        else if (g.id == kChallengeResponse && p.who < 0 && game_) {
+            const int who = game_->add_human(p.name.empty() ? "Player" : p.name, p.team);
+            if (who < 0) return link.disconnect(p.link, kFull);
+            update();  // the others hear of the change before it gets everything
+            p.who = who;
+            welcome(p);
+        } else if (g.id == kDatabaseCompleteAck && p.who >= 0) {
+            p.playing = true;
+            put(p, make(kSimulation, {1}, {0.2f}));
+        } else if (g.id == kSpawnRequest && p.who >= 0) {
+            game_->human_spawn(p.who, static_cast<int>(g.n[0]), static_cast<int>(g.n[1]));
+        }
+    }
+}
+
+void GameServer::actions() {
+    if (!game_) return;
+    for (Peer& p : peers_) {
+        if (p.who < 0) continue;
+        // One a tick; a queue longer than 4 is worked off two at a time so that a late burst does not stay as delay
+        const bool on_foot = places_[static_cast<size_t>(p.who)].veh < 0;
+        for (int n = p.actions.size() > 4 ? 2 : 1; n > 0 && !p.actions.empty(); --n) {
+            float turn, up;
+            const GameInput in = from_action(p.actions.front().second, p.prev, on_foot, turn, up);
+            game_->human_input(p.who, in, turn, up);
+            p.last = p.actions.front().first, p.prev = p.actions.front().second;
+            p.actions.pop_front();
+        }
+    }
+}
+
+// The game's state into the objects, and the events for what came, went or changed hands
+void GameServer::update() {
+    const auto set = [](Thing& t, Component::Kind k, const auto& fill) {
+        for (size_t i = 0; i < t.o.parts.size(); ++i)
+            if (t.o.parts[i].kind == k) fill(t.o.parts[i], t.o.states[i]);
+    };
+    const std::vector<VehicleState> vehicles = game_->vehicle_states();
+    for (size_t i = 0; i < vehicles.size() && i < vehicles_.size(); ++i) {
+        const VehicleState& v = vehicles[i];
+        auto& [root, life] = vehicles_[i];
+        if (life != v.life) {  // back at its spawner: a new object
+            float rot[3];
+            euler(v.at, rot);
+            destroy(root);
+            root = create(v.name, v.at.m + 12, rot), life = v.life;
+        }
+        if (!root) continue;
+        const std::vector<std::string> own = seats(root);
+        for (int k = 0; k < roots_.at(root).count; ++k) {
+            Thing& t = things_.at(static_cast<uint16_t>(root + k));
+            const int seat = same_seat(own, k, v.seats);
+            if (k == 0)
+                set(t, Component::Body, [&](const Component& c, State& s) {
+                    if (&s != &t.o.states[0]) return;  // other bodies of the vehicle stay where they were made
+                    s.position = {v.at.m[12], v.at.m[13], v.at.m[14]}, s.rotation = to_quat(v.at);
+                    std::copy(v.vel, v.vel + 3, s.velocity.begin()), std::copy(v.spin, v.spin + 3, s.spin.begin());
+                    s.n[4] = v.wrecked ? 0 : std::clamp(static_cast<int>(std::ceil(v.hp)), 0, std::max(c.b, 0));
+                });
+            set(t, Component::Bundle, [&](const Component& c, State& s) {
+                for (const std::string& part : c.parts)
+                    if (auto a = v.angles.find({seat, part}); a != v.angles.end()) {
+                        for (size_t x = 0; x < 3; ++x) s.f[x] = std::remainder(a->second[x], 360.0f) / 180;
+                        break;
+                    }
+            });
+            set(t, Component::Firearm, [&](const Component& c, State& s) {
+                for (const std::string& part : c.parts)
+                    if (auto a = v.ammo.find({seat, part}); a != v.ammo.end()) s.n[0] = std::min(a->second[0], c.a), s.n[1] = std::min(a->second[1], c.b);
+            });
+        }
+    }
+    const std::vector<SoldierState> soldiers = game_->soldier_states();
+    for (size_t i = 0; i < soldiers.size() && i < places_.size(); ++i) {
+        const SoldierState& b = soldiers[i];
+        Place& s = places_[i];
+        const int who = static_cast<int>(i);
+        const uint32_t n = static_cast<uint32_t>(i);
+        if (s.name != b.name || s.human != b.human) {  // the place changed hands
+            s.name = b.name, s.human = b.human;
+            broadcast(make(kDestroyPlayer, {n}));
+            broadcast(player_event(i));
+        }
+        if (!s.dead && (b.dead || b.life != s.life)) {
+            if (s.item) broadcast(make(kExitVehicle, {1, n}));
+            broadcast(make(kScoreMsg, {4, n}));
+            broadcast(make(kSetDefaultVehicle, {n, player_camera(who)}));
+            s.dead = true, s.veh = s.seat = -1, s.item = 0;
+        }
+        if (!b.dead && (s.dead || b.life != s.life)) {
+            const float rot[3] = {b.yaw, 0, 0};
+            if (s.soldier) destroy(s.soldier);  // the body lies until its player is back
+            if (s.kit) destroy(s.kit);
+            s.soldier = create(b.tmpl, b.pos, rot), s.life = b.life, s.dead = false;
+            if (s.soldier) broadcast(make(kSetDefaultVehicle, {n, s.soldier}));
+            broadcast(make(kScoreMsg, {7, n}));
+            const std::string kit = game_->kit_template(b.team, b.kit);
+            s.kit = kit.empty() ? uint16_t{0} : create(kit, b.pos, rot);
+            if (s.kit) broadcast(make(kHandlePickup, {n, s.kit}));
+        }
+        if (!b.dead && (b.veh != s.veh || b.seat != s.seat)) {
+            if (s.item) broadcast(make(kExitVehicle, {0, n}));
+            s.veh = b.veh, s.seat = b.seat;
+            s.item = b.veh < 0 ? uint16_t{0} : vehicles_[static_cast<size_t>(b.veh)].first;
+            if (s.item) s.item = static_cast<uint16_t>(s.item + std::max(0, same_seat(vehicles[static_cast<size_t>(b.veh)].seats, b.seat, seats(s.item))));
+            if (s.item) broadcast(make(kSetVehicle, {n, s.item}));
+        }
+        State& p = things_.at(player_net(who)).o.states[0];
+        p.n[1] = b.team, p.n[3] = std::min(b.deaths, 255), p.n[11] = b.kills, p.n[13] = static_cast<int>(std::ceil(b.spawn_in)), p.n[23] = b.kit;
+        State& cam = things_.at(player_camera(who)).o.states[0];
+        cam.position = {b.pos[0], b.pos[1] + 2, b.pos[2]}, cam.rotation = to_quat(rotation_ypr(b.yaw, 0, 0));
+        if (!s.soldier) continue;
+        set(things_.at(s.soldier), Component::Soldier, [&](const Component& c, State& t) {
+            t.n[7] = b.dead ? 0 : std::clamp(static_cast<int>(std::ceil(b.hp)), 0, std::max(c.a, 0));
+            for (auto [bit, name] : {std::pair<size_t, const std::string&>{5, b.lower}, {6, b.upper}})
+                if (auto a = states_.find(name); a != states_.end()) t.n[bit] = a->second;
+            if (b.dead) return;
+            std::copy(b.pos, b.pos + 3, t.position.begin()), std::copy(b.vel, b.vel + 3, t.velocity.begin());
+            t.rotation = to_quat(rotation_ypr(b.yaw, 0, 0)), t.f[4] = b.pitch / kUpRange;
+            t.n[8] = item_index(*con_, b.weapon), t.n[11] = b.parachute ? 0x10 : 0;
+        });
+        if (!s.kit) continue;
+        for (int k = 0; k < roots_.at(s.kit).count; ++k) {
+            Thing& t = things_.at(static_cast<uint16_t>(s.kit + k));
+            set(t, Component::Kit, [&](const Component&, State& x) { x.n[1] = who, x.n[2] = 1, x.n[3] = b.team; });
+            set(t, Component::Firearm, [&](const Component& c, State& x) {
+                if (!c.parts.empty() && c.parts[0] == lower(b.weapon)) x.n[0] = std::min(b.rounds, c.a), x.n[1] = std::min(b.mags, c.b);
+            });
+        }
+    }
+    const Conquest& q = game_->rules();
+    for (const auto& [i, id] : flags_)
+        if (id) set(things_.at(id), Component::ControlPoint, [&](const Component&, State& s) { s.n[0] = q.flags[static_cast<size_t>(i)].team; });
+    State& score = things_.at(kScoreId).o.states[0];
+    for (size_t t = 1; t <= 2; ++t) score.n[8 + 11 * (t - 1)] = q.score[t], score.n[9 + 11 * (t - 1)] = static_cast<int>(std::ceil(q.tickets[t]));
+    if (auto s = con_->settings.find("spawnpointmanager"); s != con_->settings.end()) {
+        std::map<int, int> teams;
+        const auto at = game_->spawn_groups(teams);
+        int bit = 0;
+        for (const auto& [m, a] : s->second) {
+            if (m != "group" || a.empty() || bit >= 32) continue;
+            const int g = std::atoi(a[0].c_str());
+            State::Group& out = things_.at(kSpawnsId).o.states[0].groups[bit++];
+            if (auto p = at.find(g); p != at.end())
+                out = {static_cast<uint8_t>(teams[g]), static_cast<uint8_t>(std::clamp(p->second[0] / 8, 0.0f, 255.0f)), static_cast<uint8_t>(std::clamp(p->second[1] / 8, 0.0f, 255.0f)), teams[g] != 0};
+        }
+    }
+    if (q.winner != winner_) winner_ = q.winner, broadcast(make(kGameStatus, {2}));
+}
+
+void GameServer::send(Server& link) {
+    if (!game_) return;
+    ++tick_;
+    update();
+    if (tick_ % 300 == 0) broadcast(make(kTimerSync, {300, tick_ / 30}));
+    const std::vector<SoldierState> soldiers = game_->soldier_states();
+    for (Peer& p : peers_) send(link, p, soldiers);
+}
+
+void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& soldiers) {
+    int seq = -1;
+    for (const Link& l : link.links())
+        if (l.id == p.link) seq = l.next_seq();
+    if (seq < 0) return;  // the client reports late: nothing until it does
+    Events ev;
+    const bool events = p.events.take(seq, kPacketBits, ev);
+    BitWriter body;
+    if (events) {
+        write(body, ev);
+        std::vector<uint16_t> ids;
+        for (const GameEvent& e : ev.list)
+            if (e.id == kCreateObject) ids.push_back(static_cast<uint16_t>(e.n[1]));
+            else if (e.id == kDataBaseComplete) ids.push_back(0);  // marks the players and managers, below
+        if (!ev.resent) p.creating.push_back({ev.block, ids});
+    }
+    std::vector<std::pair<uint16_t, std::vector<uint32_t>>> carried;
+    Ghosts g;
+    g.tick = tick_;
+    if (p.playing && p.who >= 0) {
+        const Lookup lookup = [&](uint16_t id) -> const Object* {
+            auto t = things_.find(id);
+            return t == things_.end() ? nullptr : &t->second.o;
+        };
+        const Place& me = places_[static_cast<size_t>(p.who)];
+        const uint16_t control = !me.dead && me.item ? me.item : !me.dead && me.soldier ? me.soldier : player_camera(p.who);
+        const SoldierState& s = soldiers[static_cast<size_t>(p.who)];
+        if (control != p.control) {  // what it no longer controls comes as an update again
+            if (auto o = p.seen.find(p.control); o != p.seen.end()) o->second.states.clear();
+            p.control = control;
+        }
+        const auto here = p.seen.find(control);
+        if (control == player_camera(p.who) || (here != p.seen.end() && here->second.ready)) {
+            Control& c = g.control;
+            g.has_control = true;
+            c.input = p.last, c.id = control, c.position = {s.pos[0], s.pos[1], s.pos[2]};
+            c.states = things_.at(control).o.states;
+            for (size_t i = 0; i < c.states.size(); ++i) c.states[i].mask = used(things_.at(control).o.parts[i]);
+        }
+        BitWriter empty;
+        write(empty, g, lookup);
+        size_t bits = body.bits() + empty.bits();
+        struct Due { float weight; uint16_t id; std::vector<uint32_t> masks; };
+        std::vector<Due> due;
+        for (const auto& [id, t] : things_) {
+            if (id == control || t.o.parts.empty()) continue;
+            if (id < kSpawnsId && id % 2 == 0) continue;  // cameras: only their own player's matters
+            Seen& seen = p.seen[id];
+            if (!seen.ready && id >= kFirstObject) continue;
+            const bool first = seen.states.empty();
+            if (first) seen.lost.assign(t.o.parts.size(), 0);
+            Due d{0, id, {}};
+            uint32_t any = 0;
+            for (size_t i = 0; i < t.o.parts.size(); ++i) {
+                d.masks.push_back(first ? used(t.o.parts[i]) : changed(t.o.parts[i], t.o.states[i], seen.states[i]) | seen.lost[i]);
+                any |= d.masks.back();
+            }
+            if (!any) continue;
+            float far = 0;
+            if (const Component::Kind k = t.o.parts[0].kind; k == Component::Body || k == Component::Soldier) {
+                const Vec& at = t.o.states[0].position;
+                far = std::hypot(at[0] - s.pos[0], at[2] - s.pos[2]);
+            }
+            d.weight = static_cast<float>(tick_ - seen.at) / (1 + far / 50);
+            due.push_back(std::move(d));
+        }
+        std::sort(due.begin(), due.end(), [](const Due& a, const Due& b) { return a.weight != b.weight ? a.weight > b.weight : a.id < b.id; });
+        for (Due& d : due) {
+            if (g.list.size() >= 255) break;
+            const Thing& t = things_.at(d.id);
+            Seen& seen = p.seen[d.id];
+            Ghosts one;
+            one.has_control = false;
+            Ghost u;
+            u.id = d.id, u.initial = seen.states.empty(), u.states = t.o.states;
+            for (size_t i = 0; i < u.states.size(); ++i) u.states[i].mask = d.masks[i];
+            // Its size: written alone against the packet's reference position
+            one.has_control = g.has_control, one.control = g.control;
+            one.list.push_back(u);
+            BitWriter w;
+            write(w, one, lookup);
+            const size_t size = w.bits() - empty.bits();
+            if (bits + size > kPacketBits) continue;  // a smaller one may still fit
+            bits += size;
+            if (seen.states.empty()) seen.states = t.o.states;
+            for (size_t i = 0; i < seen.states.size(); ++i) keep(t.o.parts[i], seen.states[i], t.o.states[i], d.masks[i]);
+            seen.at = tick_;
+            std::fill(seen.lost.begin(), seen.lost.end(), 0);
+            carried.push_back({d.id, std::move(d.masks)});
+            g.list.push_back(std::move(u));
+        }
+        write(body, g, lookup);
+    } else if (!events) {
+        return;
+    }
+    BitWriter w;
+    w.u((events ? 2u : 0u) | (p.playing && p.who >= 0 ? 4u : 0u), 6), w.append(body);
+    p.flying[seq] = std::move(carried);
+    link.send(p.link, w.bytes());
+}
+
+// ---- client ----
+
+const State* GameClient::state(uint16_t id, Component::Kind k) const {
+    auto t = things_.find(id);
+    if (t == things_.end()) return nullptr;
+    for (size_t i = 0; i < t->second.o.parts.size() && i < t->second.o.states.size(); ++i)
+        if (t->second.o.parts[i].kind == k) return &t->second.o.states[i];
+    return nullptr;
+}
+
+void GameClient::handle(const GameEvent& e) {
+    const auto id = [&](size_t i) { return static_cast<uint16_t>(e.n[i]); };
+    switch (e.id) {
+        case kServerInfo2: server_name = e.s[0]; break;
+        case kChallenge:
+            events_.push(make(kConnectionType, {0}));
+            events_.push(make(kCreatePlayer, {static_cast<uint32_t>(team_ & 7), 0, 0, 0, 0, 0, 0, 0, 0}, {}, {name_}));
+            events_.push(make(kChallengeResponse, {0, 0, 0, 0, 0}, {}, {"", ""}));  // shortcut: unanswered; the original server checks it (E2)
+            break;
+        case kSetLevel: {
+            things_.clear(), players_.clear(), flags_.clear(), parts_.clear(), templates_.clear(), states_.clear();
+            playing_ = false, me_ = -1, winner = 0;
+            std::string mode = plain(e.s[1]);
+            if (size_t dot = mode.rfind('.'); dot != std::string::npos) mode.erase(dot);
+            con_ = on_level_(folder(e.s[0]), lower(mode));
+            if (!con_) throw std::runtime_error("network: the level " + folder(e.s[0]) + " cannot be loaded");
+            states_ = animation_states(*con_);
+            if (auto ts = con_->templates.find("objecttemplate"); ts != con_->templates.end())
+                for (const auto& [name, t] : ts->second) templates_[t.id] = name;
+            break;
+        }
+        case kCreateObject: {
+            auto t = templates_.find(static_cast<int>(e.n[0]));
+            if (!con_ || t == templates_.end()) break;
+            const std::vector<Components>& ls = lists(*con_, parts_, t->second);
+            for (size_t i = 0; i < ls.size() && id(1) + i <= 0xffff; ++i)
+                things_[static_cast<uint16_t>(id(1) + i)] = {{ls[i], std::vector<State>(ls[i].size())}, t->second, id(1)};
+            if (!ls.empty() && !ls[0].empty() && ls[0][0].kind == Component::ControlPoint) flags_.push_back(id(1));
+            if (!ls.empty() && !ls[0].empty() && e.f.size() >= 6) {
+                State& s = things_[id(1)].o.states[0];
+                s.position = {e.f[0], e.f[1], e.f[2]}, s.rotation = to_quat(rotation_ypr(e.f[3], e.f[4], e.f[5]));
+            }
+            break;
+        }
+        case kDestroyObject: {
+            auto t = things_.find(id(0));
+            const uint16_t root = t == things_.end() ? id(0) : t->second.root;
+            for (auto i = things_.lower_bound(root); i != things_.end() && i->second.root == root;) i = things_.erase(i);
+            flags_.erase(std::remove(flags_.begin(), flags_.end(), root), flags_.end());
+            break;
+        }
+        case kCreatePlayer: {
+            Player& p = players_[static_cast<int>(e.n[3])];
+            p = {};
+            p.name = clean_name(e.s[0]), p.team = static_cast<int>(e.n[0]), p.net = id(4), p.camera = id(5), p.human = e.n[8] != 0;
+            things_[p.net] = {{{{Component::Player, 0, 0, {}}}, std::vector<State>(1)}, "", p.net};
+            if (me_ < 0) me_ = static_cast<int>(e.n[3]);
+            break;
+        }
+        case kDestroyPlayer: players_.erase(static_cast<int>(e.n[0])); break;
+        case kSetDefaultVehicle: {
+            auto p = players_.find(static_cast<int>(e.n[0]));
+            if (p == players_.end()) break;
+            p->second.controls = id(1);
+            if (state(id(1), Component::Soldier)) p->second.soldier = id(1);
+            break;
+        }
+        case kSetVehicle:
+            if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.controls = id(1);
+            break;
+        case kExitVehicle:
+            if (auto p = players_.find(static_cast<int>(e.n[1])); p != players_.end()) p->second.controls = p->second.soldier;
+            break;
+        case kHandlePickup:
+            if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.kit = id(1);
+            break;
+        case kDataBaseComplete:
+            spawns_ = id(0), score_ = id(1);
+            things_[spawns_] = {{{{Component::Spawns, con_ ? spawn_group_count(*con_) : 0, 0, {}}}, std::vector<State>(1)}, "", spawns_};
+            things_[score_] = {{{{Component::Score, 0, 0, {}}}, std::vector<State>(1)}, "", score_};
+            events_.push(make(kCreatePlayerAck, {static_cast<uint32_t>(std::max(me_, 0))}));
+            events_.push(make(kDatabaseCompleteAck));
+            events_.push(make(kConnectionType, {5}));
+            playing_ = true;
+            break;
+        case kGameStatus: winner = e.n[0] == 2; break;
+        default: break;
+    }
+}
+
+void GameClient::receive(const Event& e) {
+    if (e.kind == Event::Delivered || e.kind == Event::Lost) return events_.report(e.packet.seq, e.kind == Event::Delivered);
+    if (e.kind != Event::Data) return;
+    const Payload d = read_payload(e.packet.payload, [&](uint16_t id) -> const Object* {
+        auto t = things_.find(id);
+        return t == things_.end() ? nullptr : &t->second.o;
+    }, [&](const Events& ev) {
+        for (const GameEvent& g : order_.receive(ev)) handle(g);
+    });
+    if (!(d.mask & 4)) return;
+    tick = std::max(tick, d.ghosts.tick);
+    for (const Ghost& g : d.ghosts.list) {
+        if (g.kind != Ghost::Update) continue;
+        if (g.known) things_.at(g.id).o.states = g.states;
+        else ++unknown;
+    }
+    if (!d.ghosts.has_control) return;
+    const Control& c = d.ghosts.control;
+    // shortcut: control states against a baseline (the original server's) are not resolved; ours sends whole ones
+    if (c.known && !c.delta) things_.at(c.id).o.states = c.states;
+    applied = std::max(applied, c.input);
+    while (!unread_.empty() && sent_ - static_cast<int32_t>(unread_.size()) + 1 <= applied) unread_.pop_front();
+}
+
+void GameClient::spawn(int kit) {
+    auto p = players_.find(me_);
+    events_.push(make(kSpawnRequest, {static_cast<uint32_t>(p == players_.end() ? 0 : p->second.team), static_cast<uint32_t>(std::clamp(kit, 0, 4))}));
+}
+
+void GameClient::send(Client& link, const Action& a) {
+    if (playing_) {
+        unread_.push_back(a), ++sent_;
+        if (unread_.size() > 15) unread_.pop_front();  // what a packet holds; older ones are lost for good
+    }
+    const int seq = link.link().next_seq();
+    if (seq < 0) return;
+    Events ev;
+    const bool events = events_.take(seq, kPacketBits, ev);
+    if (!events && !playing_) return;
+    BitWriter w;
+    w.u((playing_ ? 1u : 0u) | (events ? 2u : 0u), 6);
+    if (playing_) {
+        Actions list;
+        list.first = sent_ - static_cast<int32_t>(unread_.size()) + 1;
+        list.list.assign(unread_.begin(), unread_.end());
+        write(w, list);
+    }
+    if (events) write(w, ev);
+    link.send(w.bytes());
+}
+
+std::map<uint16_t, VehicleState> GameClient::vehicles() const {
+    std::map<uint16_t, VehicleState> out;
+    for (const auto& [id, t] : things_) {
+        if (t.root != id || t.o.parts.empty() || t.o.parts[0].kind != Component::Body) continue;
+        VehicleState v;
+        const State& s = t.o.states[0];
+        v.name = t.tmpl, v.at = from_quat(s.rotation), v.hp = static_cast<float>(s.n[4]);
+        std::copy(s.position.begin(), s.position.end(), v.at.m + 12);
+        std::copy(s.velocity.begin(), s.velocity.end(), v.vel), std::copy(s.spin.begin(), s.spin.end(), v.spin);
+        v.wrecked = (s.mask & 0x10 || s.n[4] == 0) && s.n[4] <= 0;
+        for (auto i = things_.find(id); i != things_.end() && i->second.root == id; ++i)
+            for (size_t k = 0; k < i->second.o.parts.size(); ++k) {
+                const Component& c = i->second.o.parts[k];
+                const State& x = i->second.o.states[k];
+                if (c.kind == Component::Bundle)
+                    for (const std::string& part : c.parts) v.angles[{i->first - id, part}] = {x.f[0] * 180, x.f[1] * 180, x.f[2] * 180};
+                if (c.kind == Component::Firearm)
+                    for (const std::string& part : c.parts) v.ammo[{i->first - id, part}] = {x.n[0], x.n[1]};
+                if (k == 0) v.seats.push_back(c.parts.empty() ? "" : c.parts[0]);
+            }
+        out.emplace(id, std::move(v));
+    }
+    return out;
+}
+
+std::map<int, SoldierState> GameClient::soldiers() const {
+    std::map<int, SoldierState> out;
+    for (const auto& [n, p] : players_) {
+        SoldierState b;
+        b.name = p.name, b.team = p.team, b.human = p.human;
+        if (const State* s = state(p.net, Component::Player)) b.deaths = s->n[3], b.kills = s->n[11], b.spawn_in = static_cast<float>(s->n[13]), b.kit = s->n[23];
+        if (const State* s = state(p.soldier, Component::Soldier)) {
+            b.life = p.soldier, b.tmpl = things_.at(p.soldier).tmpl, b.dead = p.controls == p.camera || s->n[7] <= 0;
+            std::copy(s->position.begin(), s->position.end(), b.pos), std::copy(s->velocity.begin(), s->velocity.end(), b.vel);
+            float rot[3];
+            euler(from_quat(s->rotation), rot);
+            b.yaw = rot[0], b.pitch = s->f[4] * kUpRange, b.hp = static_cast<float>(s->n[7]), b.parachute = (s->n[11] & 0x10) != 0;
+            const auto anim = [&](int i) { return i >= 0 && static_cast<size_t>(i) < states_.size() ? states_[static_cast<size_t>(i)] : std::string(); };
+            b.lower = anim(s->n[5]), b.upper = anim(s->n[6]);
+            // The kit's item with that index; its rounds, if it has any, are an object of their own
+            const auto kit = things_.find(p.kit);
+            const ConObject* k = kit == things_.end() ? nullptr : find_template(*con_, kit->second.tmpl);
+            for (size_t c = 0; k && c < k->props.size() && b.weapon.empty(); ++c)
+                if (const auto& [m, a] = k->props[c]; m == "addtemplate" && !a.empty() && item_index(*con_, a[0]) == s->n[8]) b.weapon = a[0];
+            for (auto i = kit; !b.weapon.empty() && i != things_.end() && i->second.root == p.kit; ++i)
+                for (size_t c = 0; c < i->second.o.parts.size(); ++c)
+                    if (const Component& w = i->second.o.parts[c]; w.kind == Component::Firearm && !w.parts.empty() && w.parts[0] == lower(b.weapon))
+                        b.rounds = i->second.o.states[c].n[0], b.mags = i->second.o.states[c].n[1];
+        }
+        if (auto t = things_.find(p.controls); t != things_.end() && p.controls != p.soldier && p.controls != p.camera)
+            b.veh = t->second.root, b.seat = p.controls - t->second.root;
+        out.emplace(n, std::move(b));
+    }
+    return out;
+}
+
+std::vector<int> GameClient::flag_teams() const {
+    std::vector<int> out;
+    for (uint16_t id : flags_) {
+        const State* s = state(id, Component::ControlPoint);
+        out.push_back(s ? s->n[0] : 0);
+    }
+    return out;
+}
+
+float GameClient::tickets(int team) const {
+    const State* s = state(score_, Component::Score);
+    return s && (team == 1 || team == 2) ? static_cast<float>(s->n[team == 1 ? 9 : 20]) : 0.0f;
+}
+
+}  // namespace obf::net

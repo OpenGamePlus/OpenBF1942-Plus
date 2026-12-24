@@ -521,11 +521,11 @@ Component component(const ConObject& t, bool root) {
     const int hit_points = number(t, "hasarmor") ? number(t, "maxhitpoints") : 0;
     auto it = kinds.find(type);
     const C::Kind k = it != kinds.end() ? it->second : type == "playercontrolobject" && !root ? C::Seat : C::Body;
-    if (k == C::Body) return {k, number(t, "hasmobilephysics"), hit_points};
-    if (k == C::Soldier) return {k, hit_points, 0};
-    if (k == C::Engine) return {k, number(t, "setnumberofgears", 1), 0};
-    if (k == C::Firearm) return {k, number(t, "magsize"), number(t, "numofmag")};
-    return {k, 0, 0};
+    if (k == C::Body) return {k, number(t, "hasmobilephysics"), hit_points, {}};
+    if (k == C::Soldier) return {k, hit_points, 0, {}};
+    if (k == C::Engine) return {k, number(t, "setnumberofgears", 1), 0, {}};
+    if (k == C::Firearm) return {k, number(t, "magsize"), number(t, "numofmag"), {}};
+    return {k, 0, 0, {}};
 }
 
 struct Builder {
@@ -561,11 +561,20 @@ struct Builder {
                         for (const std::string& a : *v) p.controls += ' ' + lower(a);
                 }
             }
+            p.c.parts = {p.name};
             const auto same = [&](const Part& o) {
                 return !o.unique && (o.name == p.name || (!p.controls.empty() && o.controls == p.controls));
             };
-            if (inf->count("setforcenetworkableid") && !root) forced.push_back({component(t, true)});
-            else if (p.unique || std::none_of(out.begin(), out.end(), same)) out.push_back(std::move(p));
+            auto shared = p.unique ? out.end() : std::find_if(out.begin(), out.end(), same);
+            if (inf->count("setforcenetworkableid") && !root) {
+                Component c = component(t, true);
+                c.parts = {p.name};
+                forced.push_back({std::move(c)});
+            } else if (shared == out.end()) {
+                out.push_back(std::move(p));
+            } else if (std::vector<std::string>& names = shared->c.parts; std::find(names.begin(), names.end(), p.name) == names.end()) {
+                names.push_back(p.name);
+            }
         }
         for (const auto& [method, args] : t.props) {
             if (method != "addtemplate" || args.empty()) continue;

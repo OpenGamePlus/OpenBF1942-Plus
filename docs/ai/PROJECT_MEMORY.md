@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-23 — `obf_server` runs the game and shows it (E1)
+
+- `engine/netgame.*` and `engine/game_net.cpp`: people take bots' places, their actions drive soldiers and vehicles, and each client gets the original's events and object updates. `obf_sim --net` compares a client's picture with the game after a run with lost packets: equal, within the format's precision, on every level of the three mods (78 runs).
+- That check found: slow changes dropped as if sent, seats with the same gun confused, and a connection that never opened when its Acknowledge was lost. Measured on the Berlin recording: look per mouse unit, rotations as conjugates, speeds sideways and back (4.08 m/s; our soldiers still run them at 6.13).
+- Reviewed RustBF1942 (behaviour specs) and bytefield (references.md). Next: join from the window and draw the networked game; then an original client against `obf_server`.
+
 ## 2026-12-23 — The engine speaks the original's payloads (E1)
 
 - `engine/replica.*`: component lists from templates, player actions, all game events, object updates and control states, read and written. The whole recording (40,353 payloads) decodes and re-encodes to the same values; the lists of all templates of the three mods equal `bfnet.py`'s.

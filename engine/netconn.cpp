@@ -146,13 +146,11 @@ void Server::receive(const Packet& p, const Address& from, uint32_t now) {
         return;
     }
     if (!l) return;  // not connected (late copies of a disconnect, strangers)
-    if (p.type == Acknowledge) {
-        if (!l->open) {
-            l->open = true, l->last_heard = now, l->last_ping = now - kPingInterval;  // first ping at the next update
-            events.push_back(event(Event::Connected, *l, p));
-        }
-        return;
+    if (!l->open && p.connection == l->id && p.type != Disconnect) {  // whatever comes says it, should the Acknowledge be lost
+        l->open = true, l->last_heard = now, l->last_ping = now - kPingInterval;  // first ping at the next update
+        events.push_back(event(Event::Connected, *l, p));
     }
+    if (p.type == Acknowledge) return;
     if (!handle(*l, p, now, out, events)) drop(from);
 }
 

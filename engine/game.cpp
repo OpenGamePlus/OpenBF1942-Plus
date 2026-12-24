@@ -65,7 +65,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
 
     // Vehicles: the --drive one in front of the camera and, when driving or playing, every parked vehicle that can move
     // (wheels, wings or floats) from the level's spawners. Their parts are appended to the scene and posed each frame.
-    if (objects && (!drive.empty() || !play.empty())) {
+    if (objects && (!drive.empty() || !play.empty() || opt.server)) {
         std::vector<char> movable(spawns.size());
         for (size_t i = 0; i < spawns.size(); ++i) movable[i] = def_for(spawns[i].name) != nullptr;
         scene.erase(std::remove_if(scene.begin(), scene.end(), [&](const DrawItem& d) { return d.spawn >= 0 && movable[static_cast<size_t>(d.spawn)]; }),
@@ -112,6 +112,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     else
         for (auto& [t, sk] : team_skins)
             if (lower(sk) == lower(play)) team = t;
+    if (opt.server) team = 0, parachute_of(team_skins[1]);
     if (!play.empty() && soldier_tmpl.empty()) throw std::runtime_error("--play " + play + ": the level sets no soldier for that team");
     if (!primary(team, opt.kit).empty()) weapon_name = primary(team, opt.kit);
     if (objects && !play.empty()) {
@@ -129,14 +130,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         first_person = !opt.shot && fp_parts > 0;  // live play starts in first person, as the original
         chute_first = scene.size();
         for (DrawItem& item : build_object(con, vfs, "Parachute", translate(0, -10000, 0), skipped)) ++chute_parts, scene.push_back(std::move(item));
-        if (const ConObject* st = object_template(soldier_tmpl)) {
-            float drag = 0, mass = 100;
-            for (auto& [k, a] : st->props)
-                if (k == "setparachutedrag" && !a.empty()) drag = static_cast<float>(std::atof(a[0].c_str()));
-                else if (k == "mass" && !a.empty()) mass = std::max(1.0f, static_cast<float>(std::atof(a[0].c_str())));
-                else if (k == "center1phands" && !a.empty()) parse_vec3(a[0], hands);
-            chute_k = std::isfinite(drag) ? std::max(0.0f, drag) / mass : 0.0f;
-        }
+        parachute_of(soldier_tmpl);
         std::printf("play %s (team %d, kit %s): %zu parts\n", soldier_tmpl.c_str(), team,
                     kits.count({team, opt.kit}) ? kits[{team, opt.kit}].c_str() : "-", sol_parts);
     }
@@ -225,7 +219,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     for (auto& [m, a] : con.settings["game"])
         if (m == "setactivecombatarea" && a.size() >= 4)
             for (int k = 0; k < 4; ++k) combat_area_[k] = static_cast<float>(std::atof(a[static_cast<size_t>(k)].c_str()));
-    if (player >= 0) {
+    if (player >= 0 || opt.server) {
         // Infantry navigation: the level's <Map>/Pathfinding/*infantr*level0map.raw (the name varies by level).
         for (const std::string& p : vfs.paths(con.level_dir + "/pathfinding/")) {
             if (p.find("infantr") == std::string::npos || p.size() < 13 || p.compare(p.size() - 13, 13, "level0map.raw") != 0) continue;
@@ -363,7 +357,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         // come with the first spawn wave.
         int count[3] = {};
         if (team == 1 || team == 2) ++count[team];
-        for (int n = 1; n < opt.max_players; ++n) ++count[team_to_add(count[1], count[2], opt.team_ratio[0], opt.team_ratio[1], rng() & 1)];
+        for (int n = opt.server ? 0 : 1; n < opt.max_players; ++n) ++count[team_to_add(count[1], count[2], opt.team_ratio[0], opt.team_ratio[1], rng() & 1)];
         std::vector<const SpawnPt*> places[3];
         for (const SpawnPt& sp : spawn_points)
             if (int tm = spawn_team(sp, 2)) places[tm].push_back(&sp);
@@ -395,24 +389,14 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             const std::vector<const SpawnPt*>& at = places[tm];
             const size_t want = static_cast<size_t>(count[tm] - (tm == team));
             for (size_t i = 0; i < want; ++i) {
-                const SpawnPt* sp = want <= at.size() ? at[i * at.size() / want] : i < at.size() ? at[i] : nullptr;
+                const SpawnPt* sp = !opt.bots ? nullptr : want <= at.size() ? at[i * at.size() / want] : i < at.size() ? at[i] : nullptr;
                 Bot b;
                 b.team = tm, b.tmpl = team_skins[tm], b.hp = hitpoints(b.tmpl), b.first = scene.size();
                 b.name = bot_name(tm);
                 b.kit = static_cast<int>(bots.size() % 5);  // the five classes in turn
-                b.weapon = weapon_def(con, primary(tm, b.kit));
-                b.ammo = Ammo::full(b.weapon);
-                for (const std::string& w : kit_weapons(tm, b.kit)) {
-                    WeaponDef g = weapon_def(con, w);
-                    WeaponDef& slot = g.bounce && g.radius > 0 && g.ttl < 60 ? b.grenade
-                                    : g.bounce && g.near > 0 ? b.mine
-                                    : g.bounce ? b.pack
-                                    : g.fire_once && !g.heals && g.mag_size > 0 && g.name != b.weapon.name ? b.sidearm : g;
-                    if (&slot != &g && slot.name.empty()) slot = g;
-                }
-                b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm), b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
+                equip(b);
                 if (sp) {
-                    b.yaw = sp->yaw;
+                    b.yaw = sp->yaw, b.life = 1;
                     std::copy(sp->pos, sp->pos + 3, b.pos);
                     b.ch = phys.add_character(sp->pos[0], sp->pos[1] + 0.1f, sp->pos[2]);
                     if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
@@ -606,13 +590,13 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
         k.team = tag, k.weapon = display(w.name);
         if (ignore_character >= 0 && ignore_character == player) k.name = opt.player_name;
         for (const Bot& b : bots)
-            if (ignore_character >= 0 && b.ch == ignore_character) k.name = b.name;
+            if (ignore_character >= 0 && b.ch == ignore_character) k.name = b.name, k.who = static_cast<int>(&b - bots.data());
         for (const Veh& v : vehicles)
             if (ignore_vehicle >= 0 && v.id == ignore_vehicle) {
                 k.weapon = display(v.name);
                 for (const Seat& st : v.seats)
                     if (st.who != -2 && k.name.empty() && (st.weapon.name == w.name || st.alt.name == w.name))
-                        k.name = st.who == -1 ? opt.player_name : bots[static_cast<size_t>(st.who)].name;
+                        k.name = st.who == -1 ? opt.player_name : bots[static_cast<size_t>(st.who)].name, k.who = st.who;
             }
         // shortcut: entries are never removed per shot (splash hits several targets); cleared in bulk, so a shot
         // still flying at that moment kills without a name. Erase on the shot's end if that shows.
@@ -919,6 +903,17 @@ std::vector<std::string> Game::kit_weapons(int tm, int kt) const {
     return w;
 }
 
+void Game::parachute_of(const std::string& tmpl) {
+    const ConObject* st = object_template(tmpl);
+    if (!st) return;
+    float drag = 0, mass = 100;
+    for (auto& [k, a] : st->props)
+        if (k == "setparachutedrag" && !a.empty()) drag = static_cast<float>(std::atof(a[0].c_str()));
+        else if (k == "mass" && !a.empty()) mass = std::max(1.0f, static_cast<float>(std::atof(a[0].c_str())));
+        else if (k == "center1phands" && !a.empty()) parse_vec3(a[0], hands);
+    chute_k = std::isfinite(drag) ? std::max(0.0f, drag) / mass : 0.0f;
+}
+
 std::string Game::primary(int tm, int kt) const {  // the kit's first weapon with a projectile
     for (const std::string& w : kit_weapons(tm, kt))
         if (!weapon_def(con, w).heals) return w;
@@ -963,6 +958,17 @@ const char* Game::control_map() const {  // the gunners' seats of aircraft are V
     return vehicles[static_cast<size_t>(cur)].plane && seat == 0 ? "airplayerinputcontrolmap" : "landseaplayerinputcontrolmap";
 }
 
+int Game::vehicle_at(const float p[3]) const {
+    int at = -1;
+    float best = 0;
+    for (size_t i = 0; i < vehicles.size(); ++i) {
+        Mat4 t = phys.transform(vehicles[i].id);
+        float dx = t.m[12] - p[0], dz = t.m[14] - p[2], margin = 5 + vehicles[i].len * 0.5f - std::sqrt(dx * dx + dz * dz);
+        if (margin >= 0 && (at < 0 || margin > best)) at = static_cast<int>(i), best = margin;
+    }
+    return at;
+}
+
 void Game::get_in_out() {
     if (player < 0) return;
     if (cur >= 0) {
@@ -985,13 +991,9 @@ void Game::get_in_out() {
         cur = -1;
         return;
     }
-    float p[3], best = 0;
+    float p[3];
     phys.character_position(player, p);
-    for (size_t i = 0; i < vehicles.size(); ++i) {
-        Mat4 t = phys.transform(vehicles[i].id);
-        float dx = t.m[12] - p[0], dz = t.m[14] - p[2], margin = 5 + vehicles[i].len * 0.5f - std::sqrt(dx * dx + dz * dz);
-        if (margin >= 0 && (cur < 0 || margin > best)) cur = static_cast<int>(i), best = margin;
-    }
+    cur = vehicle_at(p);
     if (cur < 0) return;
     // The driver's seat if free, else the first free one (shortcut: any seat from any entry point, by distance).
     Veh& v = vehicles[static_cast<size_t>(cur)];
@@ -1018,13 +1020,16 @@ void Game::take_seat(int s) {
 // On foot: run (kRunSpeed, measured) or walk with shift (2.5 m/s, guessed) relative to the camera.
 void Game::walk(float forward, float right, bool jump, bool slow) {
     move_f = forward, move_r = right;
-    if (player < 0) return;
+    if (player >= 0) walk(player, cam.yaw, posture, forward, right, jump, slow);
+}
+
+void Game::walk(int ch, float yaw, int pose, float forward, float right, bool jump, bool slow) {
     // shortcut: crouching at half speed, crawling at a quarter (no soldier speeds in the templates)
     float l = std::sqrt(forward * forward + right * right),
-          sp = (slow ? 2.5f : kRunSpeed) * (posture == 2 ? 0.25f : posture == 1 ? 0.5f : 1.0f) / std::max(l, 1.0f);
-    jump = jump && posture == 0;
-    float fx = std::sin(cam.yaw), fz = std::cos(cam.yaw);
-    phys.walk(player, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump);
+          sp = (slow ? 2.5f : kRunSpeed) * (pose == 2 ? 0.25f : pose == 1 ? 0.5f : 1.0f) / std::max(l, 1.0f);
+    jump = jump && pose == 0;
+    float fx = std::sin(yaw), fz = std::cos(yaw);
+    phys.walk(ch, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump);
 }
 
 // Fire the controlled vehicle's weapon from its posed barrel, or the soldier's along the camera. t: game time.
@@ -1092,7 +1097,7 @@ float Deviation::update(const WeaponDef& w, int pose, bool forward, bool side, b
 
 // FireArms::fireBarrel: the velocity gains the barrel's right and up axes x velocity / 100 x a uniform in
 // [-dev, dev] each, so dev is in cm per metre (its 100: the Mac client's constant).
-static void deviate(float vel[3], float dev, std::mt19937& rng) {
+void deviate(float vel[3], float dev, std::mt19937& rng) {
     if (!(dev > 0)) return;
     float s = std::sqrt(vel[0] * vel[0] + vel[2] * vel[2]), v = std::sqrt(s * s + vel[1] * vel[1]);
     if (!(v > 1e-6f)) return;
@@ -1116,7 +1121,7 @@ void Game::respawn_vehicles() {
         if (!v.wrecked || v.respawn_max < 0 || now - v.wrecked_at < v.respawn_min + (v.respawn_max - v.respawn_min) * share) continue;
         const VehicleDef* d = def_for(v.name);
         phys.reset_vehicle(v.id, v.start);
-        v.wrecked = false, v.team = 0, v.throttle = 0, v.no_pilot_until = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
+        v.wrecked = false, ++v.life, v.team = 0, v.throttle = 0, v.no_pilot_until = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
         for (Seat& st : v.seats) st.who = -2, st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
         ++respawned_vehicles;
     }
@@ -1179,7 +1184,7 @@ void Game::placed_charges(bool detonate) {
         if (placed[i].owner >= 0 && placed[i].near <= 0) {  // a bot's pack: once it is out of the blast, or after 20 s
             const Bot& o = bots[static_cast<size_t>(placed[i].owner)];
             float dx = o.pos[0] - p[0], dz = o.pos[2] - p[2], r = placed[i].radius + 1;
-            go = !o.dead && (dx * dx + dz * dz > r * r || now - placed[i].at > 20);
+            go = o.human ? o.in.detonate : !o.dead && (dx * dx + dz * dz > r * r || now - placed[i].at > 20);
         }
         for (const Veh& v : vehicles) {
             if (go || placed[i].near <= 0 || v.wrecked) continue;
@@ -1218,25 +1223,32 @@ bool Game::drop(Veh& v, Seat& st, float t, int tm) {
     return true;
 }
 
+bool Game::fire_seat(Veh& v, size_t s, int tm, float t) {
+    Seat& st = v.seats[s];
+    const WeaponDef& w = st.weapon;
+    if (v.wrecked || w.name.empty() || t < st.next_fire || !st.ammo.take(t)) return false;
+    st.next_fire = t + w.interval;
+    Mat4 m = st.has_muzzle ? st.muzzle : phys.transform(v.id);
+    float d[3] = {m.m[8], m.m[9], m.m[10]}, l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (!(l > 1e-6f)) return false;
+    float pos[3], vel[3];
+    for (int i = 0; i < 3; ++i) d[i] /= l, pos[i] = m.m[12 + i] + d[i] * (st.has_muzzle ? 1.0f : v.len), vel[i] = d[i] * w.velocity;
+    deviate(vel, st.dev.total, rng);
+    st.dev.shot(w);
+    fire(w, pos, vel, v.id, -1, tm);
+    effect(w.muzzle, pos, d, false);
+    sounds.push_back({w.name, {pos[0], pos[1], pos[2]}, 100000 + 16 * v.id + static_cast<int>(s)});
+    return true;
+}
+
 void Game::fire(float t) {
     if (cur >= 0) {
-        Veh& v = vehicles[static_cast<size_t>(cur)];
-        Seat& st = v.seats[static_cast<size_t>(seat)];
-        const WeaponDef& w = st.weapon;
-        if (v.wrecked || w.name.empty() || t < st.next_fire || !st.ammo.take(t)) return;
-        st.next_fire = t + w.interval;
-        Mat4 m = st.has_muzzle ? st.muzzle : phys.transform(v.id);
-        float d[3] = {m.m[8], m.m[9], m.m[10]}, l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if (!(l > 1e-6f)) return;
-        float pos[3], vel[3];
-        for (int i = 0; i < 3; ++i) d[i] /= l, pos[i] = m.m[12 + i] + d[i] * (st.has_muzzle ? 1.0f : v.len), vel[i] = d[i] * w.velocity;
-        deviate(vel, st.dev.total, rng);
-        st.dev.shot(w);
-        fire(w, pos, vel, v.id, -1, team);
-        effect(w.muzzle, pos, d, false);
-        sounds.push_back({w.name, {pos[0], pos[1], pos[2]}, 100000 + 16 * v.id + seat});
+        fire_seat(vehicles[static_cast<size_t>(cur)], static_cast<size_t>(seat), team, t);
     } else if (player >= 0 && hand.heals) {
-        heal(t);
+        if (player_dead) return;
+        float p[3];
+        phys.character_position(player, p);
+        heal(t, p, team, soldier_tmpl, player_hp, hand, hand_ammo, hand_next, last_shot, -1);
     } else if (player >= 0 && !hand.name.empty() && t >= hand_next && hand_ammo.take(t)) {
         hand_next = t + hand.interval;
         float p[3], d[3] = {std::sin(cam.yaw) * std::cos(cam.pitch), std::sin(cam.pitch), std::cos(cam.yaw) * std::cos(cam.pitch)}, pos[3], vel[3];
@@ -1295,10 +1307,10 @@ void Game::lay_charges(Bot& b, size_t bi, float t) {
 // healDistance by healFactor hit points, else the medic itself by selfHealFactor (the soldier template's,
 // CommonSoldierData.inc: 10 m, 0.25, 0.15; hit points per round inferred). The healed soldier plays
 // SoldierHealedByMedic, at most once a second.
-void Game::heal(float t) {
-    if (t < hand_next || cur >= 0 || player_dead) return;
+void Game::heal(float t, const float p[3], int tm, const std::string& tmpl, float& hp, const WeaponDef& pack, Ammo& ammo, float& next, float& shot, int source) {
+    if (t < next) return;
     float dist = 10, other = 0.25f, self = 0.15f;
-    if (const ConObject* o = object_template(soldier_tmpl))
+    if (const ConObject* o = object_template(tmpl))
         for (auto& [k, a] : o->props) {
             float x = a.empty() ? 0.0f : static_cast<float>(std::atof(a[0].c_str()));
             if (!std::isfinite(x) || x < 0) continue;
@@ -1306,27 +1318,25 @@ void Game::heal(float t) {
             else if (k == "healfactor") other = x;
             else if (k == "selfhealfactor") self = x;
         }
-    float p[3];
-    phys.character_position(player, p);
     Bot* best = nullptr;
     for (Bot& b : bots) {
-        if (b.dead || b.veh >= 0 || b.team != team || b.hp >= hitpoints(b.tmpl)) continue;
+        if (&b.hp == &hp || b.dead || b.veh >= 0 || b.team != tm || b.hp >= hitpoints(b.tmpl)) continue;
         float v[3] = {b.pos[0] - p[0], b.pos[1] - p[1], b.pos[2] - p[2]};
         if (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] <= dist * dist) {
             best = &b;
             break;
         }
     }
-    float full = hitpoints(soldier_tmpl);
-    if (!best && player_hp >= full) return;  // nobody to heal: the pack is not used
-    if (!hand_ammo.take(t)) return;
-    hand_next = t + hand.interval, last_shot = t;
+    float full = hitpoints(tmpl);
+    if (!best && hp >= full) return;  // nobody to heal: the pack is not used
+    if (!ammo.take(t)) return;
+    next = t + pack.interval, shot = t;
     if (best) best->hp = std::min(hitpoints(best->tmpl), best->hp + other);
-    else player_hp = std::min(full, player_hp + self);
+    else hp = std::min(full, hp + self);
     if (t - healed_sound_ < 1) return;
     healed_sound_ = t;
     const float* at = best ? best->pos : p;
-    sounds.push_back({best ? best->tmpl : soldier_tmpl, {at[0], at[1] + 1, at[2]}, best ? static_cast<int>(best - bots.data()) : -1, false, false, "soldierhealedbymedic.ssc", 0});
+    sounds.push_back({best ? best->tmpl : tmpl, {at[0], at[1] + 1, at[2]}, best ? static_cast<int>(best - bots.data()) : source, false, false, "soldierhealedbymedic.ssc", 0});
 }
 
 std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
@@ -1499,6 +1509,21 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 // it adds to the direct hit. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
 // by the friendly-fire ratio, as the dedicated server's GameServer::calcDamage: a soldier, or a vehicle with a crew of
 // that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
+void Game::hurt(Bot& b, float d, int tag, const Killer* k) {
+    b.hp -= d;
+    voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
+    if (b.hp > 0) return;
+    b.dead = true, b.died_at = game_time();
+    phys.character_position(b.ch, b.pos);
+    phys.kill_character(b.ch);
+    game.death(b.team, tag);
+    ++b.deaths;
+    if (k && k->who >= 0) bots[static_cast<size_t>(k->who)].kills += k->team == b.team ? -1 : 1;
+    ++deaths[static_cast<size_t>(std::clamp(b.team, 0, 2))];
+    if (tag == team) std::printf("%s (team %d) killed\n", b.tmpl.c_str(), b.team);
+    kill_line(k, b.name);
+}
+
 void Game::apply_hits() {
     auto ff = [&](int tag, int target_team) { return tag == target_team ? opt.friendly_fire : 1.0f; };
     auto hurt_player = [&](float d, int tag, const Killer* k = nullptr) {
@@ -1508,18 +1533,6 @@ void Game::apply_hits() {
         phys.character_position(player, p);
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
         if (player_hp <= 0) kill_line(k, opt.player_name), player_dies(tag);
-    };
-    auto hurt_bot = [&](Bot& b, float d, int tag, const Killer* k = nullptr) {
-        b.hp -= d;
-        voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
-        if (b.hp > 0) return;
-        b.dead = true, b.died_at = game_time();
-        phys.character_position(b.ch, b.pos);
-        phys.kill_character(b.ch);
-        game.death(b.team, tag);
-        ++deaths[static_cast<size_t>(std::clamp(b.team, 0, 2))];
-        if (tag == team) std::printf("%s (team %d) killed\n", b.tmpl.c_str(), b.team);
-        kill_line(k, b.name);
     };
     auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k = nullptr) {
         Veh& v = vehicles[i];
@@ -1544,7 +1557,7 @@ void Game::apply_hits() {
             if (st.who >= 0) {
                 Bot& cb = bots[static_cast<size_t>(st.who)];
                 leave(cb);
-                hurt_bot(cb, 1e6f, tag, k);
+                hurt(cb, 1e6f, tag, k);
             }
         note(v.name + " destroyed");
         if (static_cast<int>(i) == cur && player >= 0) get_in_out(), kill_line(k, opt.player_name), player_dies(tag);  // the crew dies with it
@@ -1580,7 +1593,7 @@ void Game::apply_hits() {
             for (Bot& b : bots)
                 if (b.ch == h.character && !b.dead) {
                     float hh = h.height * 1.8f / body_height(b.posture);  // as if standing
-                    hurt_bot(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag, k);
+                    hurt(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag, k);
                 }
         } else if (h.vehicle >= 0) {
             for (size_t i = 0; i < vehicles.size(); ++i)
@@ -1606,7 +1619,7 @@ void Game::apply_hits() {
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
-                if (float f = falloff(b.pos, 1); f > 0) hurt_bot(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k);
+                if (float f = falloff(b.pos, 1); f > 0) hurt(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k);
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked) continue;
             Mat4 m = phys.transform(vehicles[i].id);
@@ -1667,8 +1680,8 @@ void Game::apply_hits() {
             float hit = (sp - 3) * 15;
             std::printf("run over by %s at %.1f m/s: %.0f damage\n", v.name.c_str(), sp, hit);
             Killer rk{"", display(v.name), v.team};  // the driver, with the vehicle as the weapon
-            if (!v.seats.empty() && v.seats[0].who != -2) rk.name = v.seats[0].who == -1 ? opt.player_name : bots[static_cast<size_t>(v.seats[0].who)].name;
-            if (bot) hurt_bot(*bot, hit * ff(v.team, bot->team), v.team, &rk);
+            if (!v.seats.empty() && v.seats[0].who != -2) rk.name = v.seats[0].who == -1 ? opt.player_name : bots[static_cast<size_t>(v.seats[0].who)].name, rk.who = v.seats[0].who;
+            if (bot) hurt(*bot, hit * ff(v.team, bot->team), v.team, &rk);
             else hurt_player(hit * ff(v.team, team), v.team, &rk);
         }
     }
@@ -1801,7 +1814,7 @@ void Game::leave(Bot& b) {
 void Game::disembark(Veh& v, float t) {
     phys.drive(v.id, 0, 0);
     for (Seat& st : v.seats)
-        if (st.who >= 0) {
+        if (st.who >= 0 && !bots[static_cast<size_t>(st.who)].human) {
             Bot& cb = bots[static_cast<size_t>(st.who)];
             leave(cb);
             cb.board_at = t + 60;
@@ -2011,7 +2024,7 @@ void Game::think(float t, float step) {
     if (sai_on && !game.winner) {
         std::vector<Sai::Unit> units;
         for (size_t i = 0; i < bots.size(); ++i)
-            if (!bots[i].dead) units.push_back({static_cast<int>(i), bots[i].team, bots[i].pos[0], bots[i].pos[2]});
+            if (!bots[i].dead) units.push_back({bots[i].human ? -1 : static_cast<int>(i), bots[i].team, bots[i].pos[0], bots[i].pos[2]});
         if (player >= 0 && !player_dead) {
             float p[3];
             phys.character_position(player, p);
@@ -2042,9 +2055,11 @@ void Game::think(float t, float step) {
         }
     for (Bot& b : bots) {
         if (!b.dead && b.veh < 0) phys.character_position(b.ch, b.pos);
-        if (!b.dead || t < next_wave(b.died_at) || game.winner) continue;
-        const SpawnPt* sp = owned_spawn(b.team, 2);
+        if (!b.dead || t < next_wave(b.died_at) || game.winner || (b.human ? !b.wants_spawn : !opt.bots)) continue;
+        const SpawnPt* sp = owned_spawn(b.team, b.human ? 1 : 2);
         if (!sp) continue;
+        if (b.human) equip(b), b.wants_spawn = b.lying = false, b.pitch = 0;
+        ++b.life;
         phys.place_character(b.ch, sp->pos[0], sp->pos[1] + 0.2f, sp->pos[2]);
         phys.set_character_active(b.ch, true);
         if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
@@ -2077,7 +2092,11 @@ void Game::think(float t, float step) {
         float eye[3] = {b.pos[0], b.pos[1] + body_height(b.posture) - 0.2f, b.pos[2]};
         int own_veh = b.veh >= 0 ? vehicles[static_cast<size_t>(b.veh)].id : -1;
         if (b.veh >= 0) seat_point(vehicles[static_cast<size_t>(b.veh)], static_cast<size_t>(b.vseat), eye);
-        else b.dev.update(b.weapon, b.posture, b.moving, false, !phys.character_on_ground(b.ch), step * 30);
+        else b.dev.update(b.weapon, b.posture, b.human ? b.move_f != 0 : b.moving, b.move_r != 0, !phys.character_on_ground(b.ch), step * 30);
+        if (b.human) {
+            drive_human(b, bi, t, step);
+            continue;
+        }
         auto aim_point = [&](int who, float out[3], int& ch, int& veh) {
             if (who == -1) return std::copy(ppos, ppos + 3, out), ch = cur >= 0 ? -1 : player, veh = pveh, void();
             const Bot& o = bots[static_cast<size_t>(who)];
@@ -2597,7 +2616,7 @@ void Game::step(float t, float dt, const GameInput& in) {
 // An effect at pos with its z axis ("Dof") along dir; without one, up (shortcut: impacts face up, not along the hit
 // surface's normal, which hits do not carry). sound: also its sound script (EffectBundle loadSoundScript).
 void Game::effect(const std::string& name, const float pos[3], const float dir[3], bool sound) {
-    if (name.empty()) return;
+    if (name.empty() || opt.server) return;  // seen and heard by the clients
     if (sound) sounds.push_back({name, {pos[0], pos[1], pos[2]}, -1, false, true});
     float z[3] = {0, 1, 0};
     if (dir) {
@@ -2919,14 +2938,7 @@ void Game::pose() {
         v.first = b.first, v.parts = b.parts, v.held_first = side ? b.side_first : b.held_first, v.held_parts = side ? b.side_parts : b.held_parts;
         if (b.dead) v.lower = "lb_diecheststand", v.upper = "ub_diecheststand", v.hold = opt.shot ? -1000.0f : b.died_at, soldiers.push_back(v);
         else {
-            const WeaponDef& gun = side ? b.sidearm : b.weapon;
-            const std::string& w = gun.name;
-            const char* lower_b = b.posture == 2 ? "lb_lie" : b.posture == 1 ? "lb_crouch" : b.moving ? "lb_runforward" : "lb_stand";
-            std::string upper = b.posture == 2 ? "ub_lie" + w : b.posture == 1 ? "ub_crouch" + w : b.moving ? "ub_runforward" + w : "ub_standaim" + w;
-            v.lower = lower_b, v.upper = w.empty() ? "" : upper;
-            if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture);
-            if (bseat) v.lower = bseat->lower, v.upper = bseat->upper, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
-            else if (b.veh < 0) motion_states(b.ch, b.moving ? 1.0f : 0.0f, v);
+            soldier_view(b, v);
             soldiers.push_back(v);
         }
     }

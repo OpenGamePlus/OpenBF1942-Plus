@@ -10,6 +10,7 @@ namespace obf {
 
 struct ConquestFlag {
     std::string name;      // setControlPointName
+    std::string tmpl;      // its ControlPoint template
     float pos[3] = {};
     float radius = 10, to_get = 5, to_lose = 5;  // radius, timeToGetControl, timeToLoseControl (s; ControlPointTemplate defaults)
     int team = 0, group = -1;                      // owner (0 nobody), spawnGroupId
