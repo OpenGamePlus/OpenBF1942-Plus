@@ -2055,10 +2055,12 @@ void Game::think(float t, float step) {
         for (int tm = 1; tm <= 2; ++tm)
             if (sai.strategy(tm) != was[tm]) std::printf("team %d strategy: %s\n", tm, sai.strategy(tm).c_str());
     }
-    auto owned_spawn = [&](int tm, int who) -> const SpawnPt* {
+    auto owned_spawn = [&](int tm, int who, int group = 0) -> const SpawnPt* {
         std::vector<const SpawnPt*> c;
         for (const SpawnPt& sp : spawn_points)
             if (spawn_team(sp, who) == tm) c.push_back(&sp);
+        if (group && std::any_of(c.begin(), c.end(), [&](const SpawnPt* sp) { return sp->group == group; }))  // else it was lost meanwhile
+            c.erase(std::remove_if(c.begin(), c.end(), [&](const SpawnPt* sp) { return sp->group != group; }), c.end());
         return c.empty() ? nullptr : c[std::uniform_int_distribution<size_t>(0, c.size() - 1)(rng)];
     };
     if (player >= 0 && player_dead && t >= respawn_at && !game.winner)
@@ -2074,7 +2076,7 @@ void Game::think(float t, float step) {
     for (Bot& b : bots) {
         if (!b.dead && b.veh < 0) phys.character_position(b.ch, b.pos);
         if (!b.dead || t < next_wave(b.died_at) || game.winner || (b.human ? !b.wants_spawn : !opt.bots)) continue;
-        const SpawnPt* sp = owned_spawn(b.team, b.human ? 1 : 2);
+        const SpawnPt* sp = owned_spawn(b.team, b.human ? 1 : 2, b.human ? b.spawn_group : 0);
         if (!sp) continue;
         if (b.human) equip(b), b.wants_spawn = b.lying = false, b.pitch = 0;
         ++b.life;

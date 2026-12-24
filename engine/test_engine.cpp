@@ -213,6 +213,11 @@ static void test_replica() {
         assert(log == "+1-2+3");
         both(3000), both(3001), collect();
         assert(log == "+1-2+3-4");
+        assert(srv.send(0, {5}));  // reported within 200 ms though the client has nothing to say
+        both(3100), collect();
+        assert(log == "+1-2+3-4");
+        both(3300), both(3301), collect();
+        assert(log == "+1-2+3-4+5");
         int sent = 0;
         while (srv.send(0, {1})) ++sent;
         assert(sent == 30 && srv.links()[0].next_seq() == -1);

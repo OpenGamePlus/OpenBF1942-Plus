@@ -11,11 +11,16 @@ namespace {
 
 constexpr float kDeg = 57.29578f;
 constexpr uint16_t kSpawnsId = 513, kScoreId = 514, kFirstObject = 515;  // as in the recording
-constexpr size_t kPacketBits = 1200 * 8;  // under every usual MTU with room for the headers
+constexpr size_t kPacketBits = 1000 * 8;  // the original client reads a payload into a fixed buffer of 1,024 bytes
+constexpr uint32_t kAnyGroup = 255;       // a SpawnRequest of our client: wherever its side can (the original names a group)
+constexpr size_t kEventBits = 250 * 8;    // of them for events, as the original
 // Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
 // look field by 1 / 38 of its range; that range as +-85 degrees is ours (unverified).
 constexpr float kTurn = 5.99f, kUpRange = 85.0f, kUp = kUpRange / 38;
 const char* const kCamera = "multiplayerfreecamera";
+
+// CreatePlayer's integers, in order
+enum { kTeam, kGroup, kRemote, kNumber, kNet, kVehicle, kCameraId, kKitId, kIsBot };
 
 uint16_t player_net(int who) { return static_cast<uint16_t>(1 + 2 * who); }
 uint16_t player_camera(int who) { return static_cast<uint16_t>(2 + 2 * who); }
@@ -96,6 +101,15 @@ const ConObject* find_template(const Con& con, const std::string& name) {
     if (ts == con.templates.end()) return nullptr;
     auto t = ts->second.find(lower(name));
     return t == ts->second.end() ? nullptr : &t->second;
+}
+
+// Where a player's camera waits before the first spawn
+Vec waiting_place(const Con& con, int team) {
+    float at[3] = {};
+    if (auto s = con.settings.find("game"); s != con.settings.end())
+        for (const auto& [m, a] : s->second)
+            if (m == "setbeforespawncameraposition" && a.size() >= 2 && std::atoi(a[0].c_str()) == team) parse_vec3(a[1], at);
+    return {at[0], at[1], at[2]};
 }
 
 int item_index(const Con& con, const std::string& weapon) {
@@ -256,12 +270,20 @@ GameEvent GameServer::created(uint16_t root) const {
     return make(kCreateObject, {static_cast<uint32_t>(number(r.tmpl)), root, 1}, {r.pos[0], r.pos[1], r.pos[2], r.rot[0], r.rot[1], r.rot[2]});
 }
 
-GameEvent GameServer::player_event(size_t i) const {
+// remote: for everyone but the player itself, whose client takes the one with 0 for its own
+GameEvent GameServer::player_event(size_t i, bool remote) const {
     const Place& s = places_[i];
     const int who = static_cast<int>(i);
-    // The last flag marks people here (ours: its meaning in the original is open)
-    return make(kCreatePlayer, {static_cast<uint32_t>(game_->soldier_states()[i].team), 0, 0, static_cast<uint32_t>(who), player_net(who), player_camera(who), player_camera(who), 0, s.human},
+    const bool alive = !s.dead && s.soldier;
+    return make(kCreatePlayer, {static_cast<uint32_t>(s.team), 0, remote, static_cast<uint32_t>(who), player_net(who), alive ? s.soldier : player_camera(who), player_camera(who),
+                                alive ? s.kit : uint16_t{0}, !s.human},
                 {}, {s.name});
+}
+
+GameEvent GameServer::camera_event(size_t i) const {
+    const uint16_t id = player_camera(static_cast<int>(i));
+    const Vec& at = things_.at(id).o.states[0].position;
+    return make(kCreateObject, {static_cast<uint32_t>(number(kCamera)), id, 1}, {at[0], at[1], at[2], 0, 0, 0});
 }
 
 void GameServer::put(Peer& p, GameEvent e) { p.events.push(std::move(e)); }
@@ -288,7 +310,10 @@ void GameServer::start(const Con& con, Game& game) {
     for (Peer& p : peers_)
         if (p.who >= 0) {
             for (const auto& [id, r] : roots_) put(p, make(kDestroyObject, {id}));
-            for (size_t i = 0; i < places_.size(); ++i) put(p, make(kDestroyPlayer, {static_cast<uint32_t>(i)}));
+            for (size_t i = 0; i < places_.size(); ++i) {
+                put(p, make(kDestroyPlayer, {static_cast<uint32_t>(i)}));
+                put(p, make(kDestroyObject, {player_camera(static_cast<int>(i))}));
+            }
             p.seen.clear(), p.creating.clear(), p.flying.clear(), p.actions.clear(), p.control = 0, p.playing = false;
         }
     con_ = &con, game_ = &game;
@@ -316,7 +341,8 @@ void GameServer::start(const Con& con, Game& game) {
     for (size_t i = 0; i < soldiers.size(); ++i) {
         things_[player_net(static_cast<int>(i))] = {{{{Component::Player, 0, 0, {}}}, std::vector<State>(1)}, "", player_net(static_cast<int>(i))};
         things_[player_camera(static_cast<int>(i))] = {{{{Component::Camera, 0, 0, {}}}, std::vector<State>(1)}, kCamera, player_camera(static_cast<int>(i))};
-        places_[i].name = soldiers[i].name, places_[i].human = soldiers[i].human;
+        things_[player_camera(static_cast<int>(i))].o.states[0].position = waiting_place(con, soldiers[i].team);
+        places_[i].name = soldiers[i].name, places_[i].human = soldiers[i].human, places_[i].team = soldiers[i].team;
     }
     update();
     for (size_t k = 0; k < back.size(); ++k) {
@@ -327,31 +353,38 @@ void GameServer::start(const Con& con, Game& game) {
     }
 }
 
-// What a client needs to know on joining, in the recorded order. shortcut: the recorded constants whose meaning is open
-// go as they were seen; the content checks (Challenge, CheckSum) are roadmap E2.
+// What a client needs to know on joining, in the order of the original's sendDatabase. shortcut: SetLevel's constants whose
+// meaning is open go as they were recorded; the content checks (Ack, ChallengeResponse) are roadmap E2.
 void GameServer::welcome(Peer& p) {
+    const Conquest& q = game_->rules();
+    const uint32_t play = static_cast<uint32_t>(q.mode), seconds = static_cast<uint32_t>(q.time_limit);
+    uint32_t base[3] = {};  // tickets as the level's scripts say, before the player limit scales them
+    if (auto s = con_->settings.find("game"); s != con_->settings.end())
+        for (const auto& [m, a] : s->second)
+            if (m == "setnumberoftickets" && a.size() >= 2 && (a[0] == "1" || a[0] == "2")) base[a[0][0] - '0'] = static_cast<uint32_t>(std::clamp(std::atoi(a[1].c_str()), 0, 0xffff));
     std::string path = "bf1942/levels/" + level + "/";
     path += '\0';
-    put(p, make(kSetLevel, {10, 50, 300, 211, 80, 100, 2, 300, 2}, {}, {path, mode + ".con"}));
+    put(p, make(kSetLevel, {10, 50, 300, 211, base[1], base[2], 2, 300, play}, {}, {path, mode + ".con"}));
     put(p, make(kSessionId, {}, {}, {"_ClientID_" + std::to_string(p.link)}));
-    put(p, make(kMap, {1, 0}, {}, {level, "bf1942"}));
-    put(p, make(kCreateObject, {static_cast<uint32_t>(number(kCamera)), player_camera(p.who), 0}));
-    put(p, player_event(static_cast<size_t>(p.who)));  // its own first: that is how our client knows which it is
+    put(p, make(kMap, {1, play}, {}, {level, mod}));
+    for (size_t i = 0; i < places_.size(); ++i) put(p, camera_event(i));
     for (const auto& [id, r] : roots_) put(p, created(id));
     for (size_t i = 0; i < places_.size(); ++i) {
         const Place& s = places_[i];
         const uint32_t n = static_cast<uint32_t>(i);
-        if (static_cast<int>(i) != p.who) put(p, player_event(i));
-        if (s.soldier) put(p, make(kSetDefaultVehicle, {n, s.dead ? player_camera(static_cast<int>(i)) : s.soldier}));
-        if (s.kit) put(p, make(kHandlePickup, {n, s.kit}));
+        put(p, player_event(i, static_cast<int>(i) != p.who));
+        if (static_cast<int>(i) == p.who) continue;
+        if (!s.dead) put(p, make(kScoreMsg, {7, n}));
+        put(p, make(kSetTeam, {n, static_cast<uint32_t>(s.team)}));
         if (s.item) put(p, make(kSetVehicle, {n, s.item}));
     }
     put(p, make(kDataBaseComplete, {kSpawnsId, kScoreId}));
-    put(p, make(kGameStatus, {3}));
+    ++p.loading;
+    if (!tick_) put(p, make(kGameStatus, {3}));
     put(p, make(kWelcomeMsg, {0}, {}, {name}));
-    put(p, make(kGameRules, {1, 1, 300, 0, 1}, {1.0f, 1.0f}));
-    put(p, make(kGameStatus, {1}));
-    put(p, make(kTimerSync, {300, 0}));
+    put(p, make(kGameRules, {1, 1, seconds, tick_ / 30, 1}, {1.0f, 1.0f}));
+    put(p, make(kGameStatus, {q.winner ? 2u : 1u}));
+    put(p, make(kTimerSync, {seconds, tick_ / 30}));
 }
 
 void GameServer::receive(Server& link, const Event& e) {
@@ -359,9 +392,12 @@ void GameServer::receive(Server& link, const Event& e) {
     if (e.kind == Event::Connected && at == peers_.end()) {
         Peer p;
         p.link = e.id;
-        put(p, make(kServerInfo, {}, {}, {"BF1942", "bf1942", "BF1942"}));
+        const std::string game = mod == "bf1942" ? "BF1942" : mod;  // an expansion's: unverified
+        put(p, make(kServerInfo, {}, {}, {game, mod, game}));
         put(p, make(kServerInfo2, {}, {}, {name}));
-        put(p, make(kChallenge, {0}, {}, {"", "bf1942", ""}));
+        // The expansion whose key the client has to prove as well: -1 none, and it leaves when it has none to prove
+        const uint32_t product = mod == "xpack1" ? 713 : mod == "xpack2" ? 783 : 0xffffffffu;
+        put(p, make(kChallenge, {product}, {}, {"openbf194", mod, ""}));
         peers_.push_back(std::move(p));
         return;
     }
@@ -412,6 +448,7 @@ void GameServer::receive(Server& link, const Event& e) {
             p.who = who;
             welcome(p);
         } else if (g.id == kDatabaseCompleteAck && p.who >= 0) {
+            if (p.loading > 0 && --p.loading) continue;  // of a round that ended while it was joining
             p.playing = true;
             put(p, make(kSimulation, {1}, {0.2f}));
         } else if (g.id == kSpawnRequest && p.who >= 0) {
@@ -486,7 +523,7 @@ void GameServer::update() {
         if (s.name != b.name || s.human != b.human) {  // the place changed hands
             s.name = b.name, s.human = b.human;
             broadcast(make(kDestroyPlayer, {n}));
-            broadcast(player_event(i));
+            broadcast(player_event(i, true));
         }
         if (!s.dead && (b.dead || b.life != s.life)) {
             if (s.item) broadcast(make(kExitVehicle, {1, n}));
@@ -559,7 +596,7 @@ void GameServer::send(Server& link) {
     if (!game_) return;
     ++tick_;
     update();
-    if (tick_ % 300 == 0) broadcast(make(kTimerSync, {300, tick_ / 30}));
+    if (tick_ % 300 == 0) broadcast(make(kTimerSync, {static_cast<uint32_t>(game_->rules().time_limit), tick_ / 30}));
     const std::vector<SoldierState> soldiers = game_->soldier_states();
     for (Peer& p : peers_) send(link, p, soldiers);
 }
@@ -570,7 +607,7 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
         if (l.id == p.link) seq = l.next_seq();
     if (seq < 0) return;  // the client reports late: nothing until it does
     Events ev;
-    const bool events = p.events.take(seq, kPacketBits, ev);
+    const bool events = p.events.take(seq, kEventBits, ev);
     BitWriter body;
     if (events) {
         write(body, ev);
@@ -596,11 +633,13 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
             p.control = control;
         }
         const auto here = p.seen.find(control);
-        if (control == player_camera(p.who) || (here != p.seen.end() && here->second.ready)) {
+        // None before the first action, as the original
+        if (p.last >= 0 && (control == player_camera(p.who) || (here != p.seen.end() && here->second.ready))) {
             Control& c = g.control;
             g.has_control = true;
             c.input = p.last, c.id = control, c.position = {s.pos[0], s.pos[1], s.pos[2]};
             c.states = things_.at(control).o.states;
+            if (control == player_camera(p.who)) c.position = c.states[0].position;
             for (size_t i = 0; i < c.states.size(); ++i) c.states[i].mask = used(things_.at(control).o.parts[i]);
         }
         BitWriter empty;
@@ -717,11 +756,13 @@ void GameClient::handle(const GameEvent& e) {
             break;
         }
         case kCreatePlayer: {
-            Player& p = players_[static_cast<int>(e.n[3])];
+            Player& p = players_[static_cast<int>(e.n[kNumber])];
             p = {};
-            p.name = clean_name(e.s[0]), p.team = static_cast<int>(e.n[0]), p.net = id(4), p.camera = id(5), p.human = e.n[8] != 0;
+            p.name = clean_name(e.s[0]), p.team = static_cast<int>(e.n[kTeam]), p.net = id(kNet), p.camera = id(kCameraId), p.kit = id(kKitId), p.human = !e.n[kIsBot];
+            p.controls = id(kVehicle);
+            if (state(p.controls, Component::Soldier)) p.soldier = p.controls;
             things_[p.net] = {{{{Component::Player, 0, 0, {}}}, std::vector<State>(1)}, "", p.net};
-            if (me_ < 0) me_ = static_cast<int>(e.n[3]);
+            if (!e.n[kRemote]) me_ = static_cast<int>(e.n[kNumber]);
             break;
         }
         case kDestroyPlayer: players_.erase(static_cast<int>(e.n[0])); break;
@@ -732,6 +773,9 @@ void GameClient::handle(const GameEvent& e) {
             if (state(id(1), Component::Soldier)) p->second.soldier = id(1);
             break;
         }
+        case kSetTeam:
+            if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.team = static_cast<int>(e.n[1]);
+            break;
         case kSetVehicle:
             if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.controls = id(1);
             break;
@@ -780,8 +824,7 @@ void GameClient::receive(const Event& e) {
 }
 
 void GameClient::spawn(int kit) {
-    auto p = players_.find(me_);
-    events_.push(make(kSpawnRequest, {static_cast<uint32_t>(p == players_.end() ? 0 : p->second.team), static_cast<uint32_t>(std::clamp(kit, 0, 4))}));
+    events_.push(make(kSpawnRequest, {kAnyGroup, static_cast<uint32_t>(std::clamp(kit, 0, 4))}));
 }
 
 void GameClient::send(Client& link, const Action& a) {
@@ -792,7 +835,7 @@ void GameClient::send(Client& link, const Action& a) {
     const int seq = link.link().next_seq();
     if (seq < 0) return;
     Events ev;
-    const bool events = events_.take(seq, kPacketBits, ev);
+    const bool events = events_.take(seq, kEventBits, ev);
     if (!events && !playing_) return;
     BitWriter w;
     w.u((playing_ ? 1u : 0u) | (events ? 2u : 0u), 6);

@@ -179,13 +179,12 @@ void Game::human_input(int who, const GameInput& in, float turn, float up) {
     b.yaw = std::remainder(b.yaw + turn, 360.0f), b.pitch = std::clamp(b.pitch + up, -85.0f, 85.0f);
 }
 
-void Game::human_spawn(int who, int tm, int kit) {
+void Game::human_spawn(int who, int group, int kit) {
     Bot& b = bots.at(static_cast<size_t>(who));
     if (!b.dead) return;
     // shortcut: the side stays the one given on joining (each place has its team's soldier model); let people change it
     // once places are not tied to a side
-    (void)tm;
-    b.kit = std::clamp(kit, 0, 4), b.wants_spawn = true;
+    b.spawn_group = group, b.kit = std::clamp(kit, 0, 4), b.wants_spawn = group != 0;
 }
 
 void Game::soldier_view(const Bot& b, SoldierView& v) const {

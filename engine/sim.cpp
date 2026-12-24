@@ -191,7 +191,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             double near = 1e30;
             for (size_t k = 0; k < cars.size(); ++k) {
                 const double d = std::hypot(vehicles[i].at.m[12] - cars[k].at.m[12], vehicles[i].at.m[13] - cars[k].at.m[13], vehicles[i].at.m[14] - cars[k].at.m[14]);
-                if (cars[k].name == vehicles[i].name && d < near) near = d, twin[i] = static_cast<int>(k);
+                if (lower(cars[k].name) == lower(vehicles[i].name) && d < near) near = d, twin[i] = static_cast<int>(k);
             }
         }
         const auto ridden = [&](int veh) { return veh < 0 ? -1 : twin[static_cast<size_t>(veh)]; };

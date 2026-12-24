@@ -38,7 +38,7 @@ struct Thing {  // one networked object on either side
 
 class GameServer {
 public:
-    std::string name = "OpenBF1942-Plus server", level, mode = "conquest";  // level: its folder, lower case
+    std::string name = "OpenBF1942-Plus server", level, mode = "conquest", mod = "bf1942";  // level: its folder; all but the name in lower case
 
     // A round begins in `game`, just built from `con`; both must live until the next one. People stay connected.
     void start(const Con& con, Game& game);
@@ -64,13 +64,14 @@ private:
         std::deque<std::pair<int, std::vector<uint16_t>>> creating;  // event block -> objects it creates
         std::map<int, std::vector<std::pair<uint16_t, std::vector<uint32_t>>>> flying;  // packet -> fields it carries
         std::deque<std::pair<int32_t, Action>> actions;
-        int32_t last = 0;           // the last action applied
+        int loading = 0;            // databases sent and not yet answered
+        int32_t last = -1;          // the last action applied; -1 none yet
         Action prev;
         uint16_t control = 0;
         int team = 0;
     };
     struct Root { std::string tmpl; int count = 0; float pos[3] = {}, rot[3] = {}; };
-    struct Place { int life = 0, veh = -1, seat = -1; bool dead = true, human = false; uint16_t soldier = 0, kit = 0, item = 0; std::string name; };
+    struct Place { int life = 0, team = 0, veh = -1, seat = -1; bool dead = true, human = false; uint16_t soldier = 0, kit = 0, item = 0; std::string name; };
 
     const Con* con_ = nullptr;
     Game* game_ = nullptr;
@@ -92,7 +93,8 @@ private:
     void broadcast(const GameEvent& e);
     void put(Peer& p, GameEvent e);
     GameEvent created(uint16_t root) const;
-    GameEvent player_event(size_t i) const;
+    GameEvent player_event(size_t i, bool remote) const;
+    GameEvent camera_event(size_t i) const;
     void welcome(Peer& p);
     void update();
     void send(Server& link, Peer& p, const std::vector<SoldierState>& soldiers);

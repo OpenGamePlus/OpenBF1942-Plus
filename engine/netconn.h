@@ -16,6 +16,9 @@ namespace obf::net {
 
 constexpr uint32_t kTransportVersion = 0x1002;
 constexpr uint32_t kPingInterval = 3000;  // ms, each way (recorded)
+// Data received is reported by a ping when no data of ours has gone back for this long: the original client, while it has
+// nothing to send, pings on receiving data if its last ping is some 200 ms old
+constexpr uint32_t kReportWithin = 200;
 // shortcut: a silent peer is dropped after 30 s, a value of ours (the original's not measured); measure it before mixed games
 constexpr uint32_t kTimeout = 30000;
 // shortcut: the client resends its request every second, a value of ours (one request was enough in the recordings)
@@ -51,6 +54,8 @@ struct Link {
     int confirmed = 0;         // last data sequence the peer has reported on
     Acks acks;                 // data received from the peer
     uint32_t last_heard = 0, last_ping = 0;
+    bool owes = false;         // data received since our last data or ping...
+    uint32_t owes_since = 0;   // ...the first of it
     int rtt = -1;              // ms, from the last pong
 
     // The sequence the next data packet will carry; -1 while none can go: not open, or 30 packets without a report

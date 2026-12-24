@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-24 — The joining sequence as the original's (E2)
+
+- `obf_server`'s joining sequence compared with the 2026-11-13 recording and the decompiled client and server, and corrected: Challenge product, map and level fields, every player's camera, the remote and bot flags of `CreatePlayer`, round times, spawn group instead of team, 250 bytes of events a packet and packets under the client's 1,024-byte buffer. A client that is loading now reports what it gets by pinging.
+- `obf_sim --net` found a round restarting while someone joins (fixed: answers to old databases are counted off). Its own vehicle comparison missed templates spelt in two ways. At 45 s the network data are equal on 78 levels, the window's game on 71 (network.md).
+- Next: an original client against `obf_server` (guide step 4), then a new round as the original sends it.
+
 ## 2026-12-23 — The window plays on a server (E1)
 
 - `obf_mapview --connect` joins `obf_server`, draws its game and predicts its own soldier (`Follower` in `engine/netgame.*`, `Game::show` in `engine/game_net.cpp`); a new round reloads and goes on. `obf_sim --net` now also compares that game with the server's and changes round half-way: clean on 78 runs.

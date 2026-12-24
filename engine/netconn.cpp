@@ -33,7 +33,7 @@ bool send_data(Link& l, const std::vector<uint8_t>& payload, std::vector<Datagra
     Packet p = of(Data);
     l.seq = (l.seq + 1) & 63;
     p.seq = l.seq, p.payload = payload;
-    l.sent_data = true;
+    l.sent_data = true, l.owes = false;
     out.push_back(l.make(p));
     return true;
 }
@@ -69,6 +69,7 @@ bool handle(Link& l, const Packet& p, uint32_t now, std::vector<Datagram>& out, 
     } else if (p.type == Data) {
         int before = l.acks.last;
         l.acks.received(p.seq);
+        if (!l.owes) l.owes = true, l.owes_since = now;
         // delivered when newer than the last; repeats and late packets are dropped, the stream managers cope with gaps
         if (l.acks.last != before) confirm(l, p, events), events.push_back(event(Event::Data, l, p));
     } else if (p.type == Disconnect) {
@@ -85,11 +86,11 @@ bool tick(Link& l, uint32_t now, std::vector<Datagram>& out, std::vector<Event>&
         events.push_back(event(Event::TimedOut, l));
         return false;
     }
-    if (l.open && now - l.last_ping >= kPingInterval) {
+    if (l.open && (now - l.last_ping >= kPingInterval || (l.owes && now - l.owes_since >= kReportWithin))) {
         Packet p = of(Ping);
         p.time = now, p.flag = l.sent_data;
         out.push_back(l.make(p));
-        l.last_ping = now;
+        l.last_ping = now, l.owes = false;
     }
     return true;
 }

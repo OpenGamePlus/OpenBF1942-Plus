@@ -194,7 +194,7 @@ public:
     int add_human(const std::string& name, int team);    // takes a bot's place (team 0: the one with fewer people); -1: full
     void remove_human(int who);                          // a bot takes the place over
     void human_input(int who, const GameInput& in, float turn, float up);  // for the next step; turn, up: degrees, on foot
-    void human_spawn(int who, int team, int kit);        // the spawn screen's answer: comes with the next wave
+    void human_spawn(int who, int group, int kit);       // the spawn screen's answer: comes with the next wave, there if its side has it, else anywhere; 0 takes it back
     std::vector<SoldierState> soldier_states() const;
     std::vector<VehicleState> vehicle_states() const;
     const Conquest& rules() const { return game; }
@@ -413,6 +413,7 @@ private:
         float replan_at = 0;
         int life = 0, kills = 0, deaths = 0;
         // Someone plays it: driven by the input that came over the network. Its weapons; the one in hand is `weapon`.
+        int spawn_group = 0;       // chosen on the spawn screen
         bool human = false, wants_spawn = false, fire_held = false, lying = false;
         GameInput in;
         float pitch = 0, move_f = 0, move_r = 0;

@@ -185,7 +185,7 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 5 | CreateMultipleObjects | u32 template, u16 first networkable id, u4 count | with every spawn (the kit's weapons) |
 | 6 | DestroyObject | u16 networkable id | wrecks removed, round end |
 | 7 | CreateObject | u32 template, u16 networkable id, flag; when set position and rotation (full vectors) | yes: the log's vehicle positions match to the centimetre |
-| 8 | CreatePlayer | u3, u4, flag, u8, 4 × u16, flag, 32-byte name | client sends its name; server echoes |
+| 8 | CreatePlayer | u3 team, u4 spawn group, flag remote, u8 player, 4 × u16 (player object, what it controls: soldier or camera, its camera, its kit or 0), flag bot, 32-byte name | client sends its name; the server answers with remote 0, which makes that client take the player for its own. Others' (remote 1): from the decompiled programs, in no recording |
 | 9 | SetDefaultVehicle | u8 player, u16 networkable id | the player's soldier at each spawn |
 | 10 | SetVehicle | u8 player, u16 networkable id | yes: entering a vehicle |
 | 11 | ExitVehicle | flag (1 on death), u8 player | yes |
@@ -194,10 +194,10 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 15 | ConnectionType | range 0–6 | client: 0 at join, 5 later |
 | 16 | UpdateRate | u8 | |
 | 17 | CreatePlayerAck | u8 player | |
-| 19 | Map | flag, u8 and u8 lengths, u8, two strings | the server's map list (level, mod) |
-| 20 | Challenge | 10 bytes, s32, u8 length + mod name, 8 bytes | server's first event |
+| 19 | Map | flag, u8 and u8 lengths, u8 game mode, two strings | the server's map list (level, mod), one event each. Modes: 1 CTF, 2 conquest (recorded), 3 TDM, 4 co-op, 5 objective |
+| 20 | Challenge | 10 bytes (9 random letters and NUL), s32 product, u8 length + mod name, 8 bytes | with ServerInfo, the server's first events. Product: −1 for bf1942 (recorded); 713 XPack1, 783 XPack2: the client has to prove that expansion's key too, or it leaves with reason 11 (decompiled) |
 | 21 | ChallengeResponse | 73 bytes (begins with the CD-key hash in hex), 3 × u32, s32, 32 bytes, flag | client's answer |
-| 22 | GameRules | f32, flag, flag, f32, u32 (300: the round time in s), u32, flag | each round |
+| 22 | GameRules | f32, flag, flag, f32 (conquest, co-op: ticket ratio; TDM, CTF: score limit), u32 round time (s), u32 time gone (s), flag | each round |
 | 23 | WelcomeMsg | u8 length, text, s8 | |
 | 24 | ResetMap | u32 | new round |
 | 25 | CheckSum | u8 n, n bits, u8 m, m bits, u32 | |
@@ -209,14 +209,14 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 38 | ReqScoutCamera | u8, u16 | |
 | 39 | SpecialGame | range 0–3 | bursts of 0 every half second, meaning open |
 | 40 | ChatFragment | flag; when set three flags, u8 player unless the second flag, u8 channel; then u4 length and text | |
-| 41 | TimerSync | u32, u32 | regular |
+| 41 | TimerSync | u32 round time, u32 time gone (s) | every 10 s |
 | 42 | ScoreMsg | kind (range 0–10), u8 player; kinds 3 and 6 add u8 victim, u32 weapon, u8 | 1 = flag attack, 4 = death, 7 = spawn |
 | 43 | PBFragment | flag; when set u32, u16 part, u16 length, data (PunkBuster) | |
-| 47 | SpawnRequest | u8 team, u8 kit | yes: kits 2, 0, 3, 2, 1 were AT, Scout, Medic, AT, Assault |
+| 47 | SpawnRequest | u8 spawn group (0 takes the request back), u8 kit | yes: kits 2, 0, 3, 2, 1 were AT, Scout, Medic, AT, Assault |
 | 48–50 | StatsKills / Shots / Hits | u8 player, u8 count, 10 × (u32, u16) | round end |
 | 51 | Suicide | none | |
 | 52 / 53 | DataBaseComplete / Ack | u16, u16 / none | at join |
-| 54 | SetLevel | 64-byte level path, 64-byte game mode file, u8, u8, u16, u8, u16, u16, u8, u32, u32 | `bf1942/levels/berlin/`, `conquest.con` |
+| 54 | SetLevel | 64-byte level path, 64-byte game mode file, u8, u8, u16, u8, u16, u16, u8, u32, u32 | `bf1942/levels/berlin/`, `conquest.con`. Recorded 10, 50, 300, 211, 80, 100, 2, 300, 2: the third is the name-tag distance, the fifth and sixth the sides' tickets as the scripts say them, the last the game mode; the others are open |
 | 55 | SessionId | 64 bytes (`_ClientID_<n>`) | |
 | 57 | SetTeam | u8, u8 | |
 | 58 | RadioMessage | u16, flag, u8 | yes |
@@ -233,14 +233,16 @@ A second client with the same CD key gets 20 packets of handshake and no more un
 
 `engine/netgame.*` on top of the transport and the payloads; **ours** unless marked, tested between our own programs only.
 
-- **Joining**, in the recorded order: server ServerInfo, ServerInfo2, Challenge; client ConnectionType 0, CreatePlayer, ChallengeResponse (empty; the server does not check it yet); server SetLevel, SessionId, Map, the player's camera, then CreateObject for every flag, vehicle, soldier and kit, CreatePlayer for every place, DataBaseComplete (513, 514), GameStatus 3, WelcomeMsg, GameRules, GameStatus 1, TimerSync; client CreatePlayerAck, DatabaseCompleteAck, ConnectionType 5; server Simulation, and object updates begin.
+- **Joining**, in the recorded order: server ServerInfo, ServerInfo2, Challenge; client ConnectionType 0, CreatePlayer, ChallengeResponse (empty; the server does not check it yet); server SetLevel, SessionId, Map, CreateObject for every player's camera (at `game.setBeforeSpawnCameraPosition`), flag, vehicle, soldier and kit, CreatePlayer for every place (others' followed by ScoreMsg 7 if alive, SetTeam and SetVehicle), DataBaseComplete (513, 514), GameStatus 3 (in a round's first tick), WelcomeMsg, GameRules, GameStatus 1, TimerSync; client CreatePlayerAck, DatabaseCompleteAck, ConnectionType 5; server Simulation, and object updates begin.
 - **Ids:** player n has 1 + 2n and its camera 2 + 2n; 513 spawns, 514 score, objects from 515 on, each followed by those of its seats and weapons. They run on through the round, as recorded.
-- **Object updates**, 30 a second: the fields that changed since they were last sent to that client, or were in a lost packet. Order: ticks since the last update over 1 + distance / 50 m, until 1,200 bytes. An object's updates start once its CreateObject is known to have arrived. Control states are always whole (no *delta*).
+- **Object updates**, 30 a second: the fields that changed since they were last sent to that client, or were in a lost packet. Order: ticks since the last update over 1 + distance / 50 m, until 1,000 bytes. An object's updates start once its CreateObject is known to have arrived. Control states are always whole (no *delta*) and begin with the client's first action.
+- **Limits of the original kept:** at most 250 bytes of events a packet, as its server sends. Its client reads a payload into a fixed buffer of 1,024 bytes (both decompiled; recorded packets are under 600 bytes).
+- **Reporting while loading:** a client with nothing to send pings within 200 ms of receiving data, or the server, 30 packets ahead, would stop. The original client does so too: it pings at once on receiving data if its last ping is some 0.2 s old (recorded).
 - **Actions:** the client repeats every action the server has not reported applied, 15 at most; the server applies one a tick, two when more than four wait.
 - **Dying:** ExitVehicle if riding, ScoreMsg 4, SetDefaultVehicle to the camera. **Spawning**, with the next wave after SpawnRequest: the old body and kit go, CreateObject soldier, SetDefaultVehicle, ScoreMsg 7, CreateObject kit, HandlePickup. A new round: ResetMap and the whole joining sequence from SetLevel.
 - **The window's game** (`Game::show`, `Follower`): built from the level like the server's, it decides nothing. Others' soldiers go on at the speed last told and are moved 0.3 of the way to each new place (all of it over 3 m), vehicles 0.4 (over 5 m); shots are made from the rounds that go. A vehicle shows once its hit points have come: when its first update is lost, its position may come first.
 - **Prediction:** one's own soldier walks, aims and fires at once. Each action tells of the 1/30 s just gone; the client keeps where it was after each and compares when the server reports that action applied: a fifth of the difference is made up at a time, all of it over 2 m. Over 120 ms and 5 % loss it is 0.02-0.1 m off on most levels. Rounds, weapon and posture give way when the server has disagreed for half a second.
-- **Check:** `obf_sim <BF1942_DIR> <mod> <level> --net 5`. Two clients, 60 ms each way, 5 % lost; after 3 s at rest names, teams, scores, hit points, places, weapons, rounds, animation names, turret angles, flags and tickets must equal the game's, within what the format holds (a heading near 180° is up to 0.6° off in a 16-bit quaternion). Half-way a new round begins. The first client also runs a window's game (below), whose soldiers and vehicles must be where the server's are. Clean on the 78 levels of the three mods.
+- **Check:** `obf_sim <BF1942_DIR> <mod> <level> --net 5 --sim 45` (in 10 s nobody gets to spawn). Two clients, 60 ms each way, 5 % lost; after 3 s at rest names, teams, scores, hit points, places, weapons, rounds, animation names, turret angles, flags and tickets must equal the game's, within what the format holds (a heading near 180° is up to 0.6° off in a 16-bit quaternion). Half-way a new round begins. The first client also runs a window's game (below), whose soldiers and vehicles must be where the server's are. What the clients were told is equal on the 78 levels of the three mods. The window's game is too on 71; on the other 7 (Battleaxe and Market Garden in each mod, Kursk in XPack2) one to three things stand 0.3-1.1 m off where the game stopped (open; other lengths give other levels).
 
 Measured on the 2026-11-13 recording for it:
 

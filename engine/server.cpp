@@ -198,7 +198,7 @@ int main(int argc, char** argv) {
             round = std::move(fresh);
         };
         if (!what.empty()) {
-            host.level = lower(what[2]), host.mode = mode;
+            host.level = lower(what[2]), host.mode = mode, host.mod = lower(what[1]);
             begin();
         }
         std::printf("obf_server listening on %s (%s)\n", s.local().str().c_str(), what.empty() ? "transport only: no game data is sent" : (host.level + ", " + mode).c_str());

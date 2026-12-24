@@ -54,7 +54,7 @@ Start it with a level and join again as in step 2:
 build/obf_server "<BF1942_DIR>" bf1942 berlin --port 14567 --seconds 300 | tee ~/obf_server-game-<date>.log
 ```
 
-Now it sends what a recorded original server sent on joining. Whether the original client accepts it is **unknown**: note how far it gets (connecting, loading, the spawn screen, in the game) and what it says or whether it crashes. This log holds the player's name when the client takes part in a kill.
+Now it sends what a recorded original server sent on joining, compared with it event by event. The server stops after 5 minutes here; a new round is not yet sent as the original does, so judge only the first. Whether the original client accepts it is **unknown**: note how far it gets (connecting, loading, the spawn screen, in the game) and what it says or whether it crashes. This log holds the player's name when the client takes part in a kill.
 
 ## 5. Hand it over
 
