@@ -221,6 +221,7 @@ public:
     int add_character(float x, float y, float z);
     void walk(int character, float vx, float vz, bool jump);  // wanted horizontal velocity, m/s
     void place_character(int character, float x, float y, float z);
+    void move_character(int character, const float pos[3], const float velocity[3]);  // and it walks on at that velocity (world, as character_velocity)
     void set_character_active(int character, bool active);    // inactive: not simulated (in a vehicle)
     void kill_character(int character);                       // out of the world for good (shots pass)
     void character_position(int character, float out[3]) const;

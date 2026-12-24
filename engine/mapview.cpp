@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
@@ -25,6 +27,8 @@
 #include "game.h"
 #include "mat.h"
 #include "menu.h"
+#include "netconn.h"
+#include "netgame.h"
 #include "profile.h"
 #include "render.h"
 #include "scene.h"
@@ -298,7 +302,51 @@ int run_menu(int argc, char** argv, Skirmish& sk, bool again) {
     return 0;
 }
 
-int run(int argc, char** argv) {
+// A game on a server (--connect): the connection outlives the levels and the window.
+struct Online {
+    static uint32_t clock() {  // SDL's starts again with each window
+        return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    }
+    net::Socket socket;
+    net::Client link;
+    std::unique_ptr<Vfs> vfs;  // the scripts the network layer goes by, apart from the window's
+    std::unique_ptr<Con> con;
+    std::string level, mode;
+    int round = 0;             // counts the levels the server began
+    net::GameClient view;
+    net::Follower follow;
+
+    Online(const std::string& dir, const std::string& mod, const std::string& to, const std::string& password, const std::string& name, int team)
+        : link(net::Address::parse(to), password, clock()), view(name, team, [this, dir, mod](const std::string& l, const std::string& m) -> const Con* {
+              con.reset(), vfs = std::make_unique<Vfs>();
+              vfs->mount_mod(dir, mod);
+              con = std::make_unique<Con>(*vfs);
+              con->load_level(l, m);
+              level = l, mode = m, ++round;
+              return con.get();
+          }) {}
+    ~Online() {
+        link.disconnect();
+        pump(socket, link, clock());
+    }
+    void poll() {
+        pump(socket, link, clock());
+        for (const net::Event& e : link.events) {
+            if (e.kind == net::Event::Denied) throw std::runtime_error("the server refuses: reason " + std::to_string(e.packet.reason));
+            if (e.kind == net::Event::TimedOut) throw std::runtime_error("the server does not answer");
+            if (e.kind == net::Event::Disconnected) throw std::runtime_error("disconnected by the server" + (e.packet.message.empty() ? "" : ": " + e.packet.message));
+            view.receive(e);
+        }
+        link.events.clear();
+    }
+    int team() const {         // our side; 0: not told yet
+        const auto all = view.soldiers();
+        auto me = all.find(view.me());
+        return view.playing() && me != all.end() ? me->second.team : 0;
+    }
+};
+
+int run(int argc, char** argv, Online* online = nullptr) {
     if (argc >= 4 && !std::strcmp(argv[3], "--menu")) {
         for (bool again = false, shot = false;; again = true) {  // the menu, a game, and back to the menu
             Skirmish sk;
@@ -329,6 +377,7 @@ int run(int argc, char** argv) {
         std::fprintf(stderr,
                      "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit, from a game back here; profiles from <mod>/Settings, written there);\n"
                      "  a skirmish started there plays as <level> --play <team> --mode singleplayeraxis|singleplayerallied --skirmish ... (with --shot, the game's shot)\n"
+                     "       obf_mapview <BF1942_DIR> <mod> --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--kit 0-4] [--shot out.ppm [--sim s]] [--gles]   play on an obf_server; while dead, 1-5 choose the kit\n"
                      "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%%] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes, esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
@@ -429,7 +478,8 @@ int run(int argc, char** argv) {
     opt.player_name = Controls::player_name(argv[1], argv[2]);
     if (opt.player_name.empty()) opt.player_name = Controls::player_name(argv[1], "bf1942");
     if (opt.player_name.empty()) opt.player_name = "Player";
-    opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty(), opt.score_limit = score_limit, opt.time_limit = time_limit, opt.friendly_fire = friendly_fire, opt.max_players = max_players;
+    opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty() && !online, opt.score_limit = score_limit, opt.time_limit = time_limit, opt.friendly_fire = friendly_fire, opt.max_players = max_players;
+    if (online) opt.client = true, opt.bots = false, opt.max_players = 64, online->follow = {}, online->follow.kit = kit;  // its times are this window's
     if (skirmish[0]) opt.skirmish(std::atoi(play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3]);
     Game game(vfs, con, hm, info, scene, spawns, opt, Camera{cx, cy, cz, yaw, pitch}, objects);
     {  // the game's texts (radio menu and messages), a loose file of the mod folder; without it keys are shown
@@ -503,7 +553,17 @@ int run(int argc, char** argv) {
     std::vector<float> projectiles;
     Uint32 next_at = 0;  // --maplist: when the next level loads
     bool next = false, closed = false;
+    const int round = online ? online->round : 0;
+    const Uint32 began = SDL_GetTicks();
+    const bool live = shot.empty() || online;  // on a server --shot shows the game after --sim seconds of standing about
     while (running) {
+        if (online) {
+            online->poll();
+            if (online->round != round) {  // the server is on to another round or level
+                next = true;
+                break;
+            }
+        }
         SDL_Event ev;
         float mouse_x = 0, mouse_y = 0;  // this frame's look motion (turrets when driving)
         bool toggle_view = false;        // V: first / third person
@@ -533,7 +593,7 @@ int run(int argc, char** argv) {
         float dt = static_cast<float>(now - last) / static_cast<float>(SDL_GetPerformanceFrequency());
         last = now;
         const Uint8* k = SDL_GetKeyboardState(nullptr);
-        if (shot.empty()) {
+        if (live) {
             Uint32 buttons = SDL_GetMouseState(nullptr, nullptr);
             Controls::Down down = [&](const std::string& name) {
                 if (name.rfind("button_", 0) == 0) return (buttons & SDL_BUTTON(std::atoi(name.c_str() + 7) == 1 ? SDL_BUTTON_RIGHT : std::atoi(name.c_str() + 7) == 2 ? SDL_BUTTON_MIDDLE : SDL_BUTTON_LEFT)) != 0;
@@ -572,7 +632,9 @@ int run(int argc, char** argv) {
             for (int n = 0; n < 8; ++n)
                 if (pressed("c_piradio" + std::to_string(n + 1))) in.radio = n;
             in.fire = held("c_pifire"), in.alt_fire = held("c_pialtfire");
-            game.step(static_cast<float>(SDL_GetTicks()) / 1000.0f, dt, in);
+            const float t = static_cast<float>(SDL_GetTicks()) / 1000.0f;
+            if (online) online->follow.step(online->view, online->link, game, in, t, dt);
+            else game.step(t, dt, in);
         } else {
             game.demo(sim_seconds);
         }
@@ -626,10 +688,10 @@ int run(int argc, char** argv) {
         SDL_GL_GetDrawableSize(win, &W, &H);
         game.tracers(projectiles);
         // shortcut: the .baf frame rate is a guess; --shot renders at t = 1 s so captures are repeatable.
-        float seconds = shot.empty() ? static_cast<float>(SDL_GetTicks()) / 1000.0f : 1.0f;
+        float seconds = live ? static_cast<float>(SDL_GetTicks()) / 1000.0f : 1.0f;
         renderer.draw(scene, cam, W, H, seconds, show_collision, projectiles, game.soldiers, game.effect_sprites(), game.effect_meshes());
         if (has_font) renderer.hud(hud_layout(font, game.hud_info(), W, H), W, H, font.texture);
-        if (!shot.empty()) {
+        if (!shot.empty() && (!online || static_cast<float>(SDL_GetTicks() - began) >= sim_seconds * 1000)) {
             renderer.save_ppm(shot, W, H);
             running = false;
         }
@@ -666,11 +728,47 @@ std::vector<std::array<std::string, 3>> read_maplist(const char* path) {
     return list;
 }
 
+// --connect: waits for the server's level, plays it, and again with the next.
+int play_online(int argc, char** argv) {
+    const std::string dir = argv[1], mod = argv[2];
+    std::string to, password, name = Controls::player_name(argv[1], argv[2]);
+    if (name.empty()) name = Controls::player_name(argv[1], "bf1942");
+    if (name.empty()) name = "Player";
+    int team = 0;
+    std::vector<std::string> rest;  // for run()
+    for (int i = 3; i < argc; ++i) {
+        const bool more = i + 1 < argc;
+        if (!std::strcmp(argv[i], "--connect") && more) to = argv[++i];
+        else if (!std::strcmp(argv[i], "--name") && more) name = argv[++i];
+        else if (!std::strcmp(argv[i], "--password") && more) password = argv[++i];
+        else if (!std::strcmp(argv[i], "--team") && more) team = std::clamp(std::atoi(argv[++i]), 0, 2);
+        else rest.push_back(argv[i]);
+    }
+    SDL_SetMainReady();
+    Online online(dir, mod, to, password, name, team);
+    std::printf("connecting to %s as %s\n", to.c_str(), name.c_str());
+    for (;;) {
+        while (!online.team()) {
+            online.poll();
+            if (online.link.state() == net::Client::Connected) online.view.send(online.link, net::Action{});
+            SDL_Delay(33);
+        }
+        std::printf("the server plays %s (%s)\n", online.level.c_str(), online.mode.c_str());
+        std::vector<std::string> args = {argv[0], dir, mod, online.level, "--play", std::to_string(online.team()), "--mode", online.mode};
+        args.insert(args.end(), rest.begin(), rest.end());
+        std::vector<char*> a;
+        for (std::string& s : args) a.push_back(s.data());
+        const int r = run(static_cast<int>(a.size()), a.data(), &online);
+        if (r != kNext) return r == kClosed ? 0 : r;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered: a log file or pipe sees each message as it happens
     try {
+        if (argc >= 5 && std::any_of(argv + 3, argv + argc, [](const char* s) { return !std::strcmp(s, "--connect"); })) return play_online(argc, argv);
         const char* maplist = nullptr;
         int rounds = 1;  // dedicated server gameStatusEndGame: restarts the level while rounds are left, -1 for ever
         for (int i = 4; i + 1 < argc; ++i)

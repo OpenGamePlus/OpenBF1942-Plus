@@ -133,15 +133,6 @@ std::string clean_name(const std::string& s) {
 
 }  // namespace
 
-int same_seat(const std::vector<std::string>& from, int i, const std::vector<std::string>& to) {
-    if (i <= 0 || static_cast<size_t>(i) >= from.size()) return i == 0 ? 0 : -1;
-    const std::string& name = from[static_cast<size_t>(i)];
-    auto before = std::count(from.begin() + 1, from.begin() + i, name);
-    for (size_t k = 1; k < to.size(); ++k)
-        if (to[k] == name && before-- == 0) return static_cast<int>(k);
-    return -1;
-}
-
 std::array<float, 4> to_quat(const Mat4& w) {
     const auto m = [&](int r, int c) { return w.m[c * 4 + r]; };
     float x, y, z, s;
@@ -757,7 +748,7 @@ void GameClient::handle(const GameEvent& e) {
             events_.push(make(kCreatePlayerAck, {static_cast<uint32_t>(std::max(me_, 0))}));
             events_.push(make(kDatabaseCompleteAck));
             events_.push(make(kConnectionType, {5}));
-            playing_ = true;
+            playing_ = true, tick = 0;  // a new round counts from the start
             break;
         case kGameStatus: winner = e.n[0] == 2; break;
         default: break;
@@ -777,7 +768,7 @@ void GameClient::receive(const Event& e) {
     tick = std::max(tick, d.ghosts.tick);
     for (const Ghost& g : d.ghosts.list) {
         if (g.kind != Ghost::Update) continue;
-        if (g.known) things_.at(g.id).o.states = g.states;
+        if (g.known) things_.at(g.id).o.states = g.states, things_.at(g.id).told |= g.states.empty() ? 0 : g.states[0].mask;
         else ++unknown;
     }
     if (!d.ghosts.has_control) return;
@@ -819,12 +810,13 @@ std::map<uint16_t, VehicleState> GameClient::vehicles() const {
     std::map<uint16_t, VehicleState> out;
     for (const auto& [id, t] : things_) {
         if (t.root != id || t.o.parts.empty() || t.o.parts[0].kind != Component::Body) continue;
+        if (!(t.told & 0x10)) continue;  // hit points not told yet (its first update was lost): it would pass for a wreck
         VehicleState v;
         const State& s = t.o.states[0];
         v.name = t.tmpl, v.at = from_quat(s.rotation), v.hp = static_cast<float>(s.n[4]);
         std::copy(s.position.begin(), s.position.end(), v.at.m + 12);
         std::copy(s.velocity.begin(), s.velocity.end(), v.vel), std::copy(s.spin.begin(), s.spin.end(), v.spin);
-        v.wrecked = (s.mask & 0x10 || s.n[4] == 0) && s.n[4] <= 0;
+        v.wrecked = s.n[4] <= 0;
         for (auto i = things_.find(id); i != things_.end() && i->second.root == id; ++i)
             for (size_t k = 0; k < i->second.o.parts.size(); ++k) {
                 const Component& c = i->second.o.parts[k];
@@ -883,6 +875,78 @@ std::vector<int> GameClient::flag_teams() const {
 float GameClient::tickets(int team) const {
     const State* s = state(score_, Component::Score);
     return s && (team == 1 || team == 2) ? static_cast<float>(s->n[team == 1 ? 9 : 20]) : 0.0f;
+}
+
+Shown GameClient::shown() const {
+    Shown s;
+    s.me = me_, s.soldiers = soldiers(), s.vehicles = vehicles(), s.flags = flag_teams(), s.over = winner != 0;
+    for (int t = 1; t <= 2; ++t) s.tickets[t] = tickets(t);
+    return s;
+}
+
+// ---- a client's window ----
+
+void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& in, float t, float dt) {
+    constexpr float kDegrees = 57.29578f;
+    if (net.tick != tick_ && net.playing() && net.me() >= 0) {
+        tick_ = net.tick;
+        const Shown s = net.shown();
+        const bool was_dead = game.dead(), was_riding = game.riding() >= 0;
+        game.show(s);
+        const auto me = s.soldiers.find(s.me);
+        if (me != s.soldiers.end() && !game.dead()) {
+            const SoldierState& b = me->second;
+            if (was_dead || was_riding || game.riding() >= 0) {
+                sent_.clear(), yaw_ = b.yaw, pitch_ = b.pitch;
+            } else {
+                while (!sent_.empty() && sent_.front().number < net.applied) sent_.pop_front();
+                if (!sent_.empty() && sent_.front().number == net.applied) {
+                    // Where the server has us after that action against where we were then: the rest is what it has not seen yet
+                    const Sent& then = sent_.front();
+                    float by[3], off = 0;
+                    for (int i = 0; i < 3; ++i) by[i] = b.pos[i] - then.pos[static_cast<size_t>(i)], off = std::hypot(off, by[i]);
+                    worst = std::max(worst, off), off_sum += off, ++compared;
+                    const float part = off > 2 ? 1.0f : off > 0.02f ? 0.2f : 0.0f;
+                    for (float& x : by) x *= part;
+                    if (part > 0) game.push_player(by);
+                    // The same for the view: above what the format rounds off, the next actions turn the server's to ours
+                    float yaw = std::remainder(b.yaw - then.yaw, 360.0f), pitch = b.pitch - then.pitch;
+                    if (std::fabs(yaw) < 1.5f) yaw = 0;
+                    if (std::fabs(pitch) < 3) pitch = 0;
+                    yaw_ += yaw, pitch_ += pitch;
+                    for (Sent& s2 : sent_) {
+                        for (size_t i = 0; i < 3; ++i) s2.pos[i] += by[i];
+                        s2.yaw += yaw, s2.pitch += pitch;
+                    }
+                }
+            }
+        }
+    }
+    // What was pressed between two actions goes with the next one
+    GameInput next = in;
+    next.use |= held_.use, next.reload |= held_.reload, next.detonate |= held_.detonate, next.prone |= held_.prone;
+    next.jump |= held_.jump, next.fire |= held_.fire, next.alt_fire |= held_.alt_fire;
+    if (next.select < 0) next.select = held_.select;
+    if (next.seat < 0) next.seat = held_.seat;
+    held_ = next;
+    if (game.dead() && in.select >= 0 && in.select < 5) kit = in.select;  // shortcut: the number keys stand in for the spawn screen
+    if (net.playing() && game.dead() && t - asked_ > 2) net.spawn(kit), asked_ = t;
+    game.step(t, dt, in);
+    clock_ += dt;
+    if (clock_ < 1 / kTickRate - 1e-4f) return;
+    clock_ = std::min(clock_ - 1 / kTickRate, 1 / kTickRate);  // a long frame sends one, not a burst
+    const bool on_foot = game.riding() < 0;
+    float turn = 0, up = 0;
+    if (on_foot && !game.dead())
+        turn = std::remainder(game.cam.yaw * kDegrees - yaw_, 360.0f), up = game.cam.pitch * kDegrees - pitch_;
+    const Action a = to_action(held_, turn, up, on_foot);
+    from_action(a, {}, on_foot, turn, up);  // as the server will read it
+    yaw_ += turn, pitch_ += up;
+    held_ = {};
+    net.send(link, a);
+    if (!on_foot || game.dead()) return;
+    sent_.push_back({net.sent(), game.player_position(), yaw_, pitch_});  // an action tells of the time just gone
+    if (sent_.size() > 60) sent_.pop_front();
 }
 
 }  // namespace obf::net

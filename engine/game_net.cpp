@@ -1,5 +1,5 @@
 // The game layer's part for networked play: people in the bots' places, driven by input that came over the network,
-// and the state a server shows of its game. The network itself: engine/netgame.*.
+// the state a server shows of its game, and a client's game that shows it. The network itself: engine/netgame.*.
 #include <algorithm>
 #include <cmath>
 
@@ -105,7 +105,12 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (!pull || b.weapon.name.empty()) return;
     if (b.weapon.heals) return heal(t, b.pos, b.team, b.tmpl, b.hp, b.weapon, b.ammo, b.next_fire, b.last_shot, static_cast<int>(bi));
     if (t < b.next_fire || !b.ammo.take(t)) return;
-    b.next_fire = t + b.weapon.interval, b.last_shot = t;
+    b.next_fire = t + b.weapon.interval;
+    shoot(b, bi);
+}
+
+void Game::shoot(Bot& b, size_t bi) {
+    b.last_shot = now;
     const float yaw = b.yaw / 57.29578f, pitch = b.pitch / 57.29578f;
     const float d[3] = {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     float pos[3], vel[3];
@@ -114,7 +119,8 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     deviate(vel, b.dev.total, rng);
     b.dev.shot(b.weapon);
     const int id = fire(b.weapon, pos, vel, -1, b.ch, b.team);
-    if (id >= 0 && b.weapon.bounce && b.weapon.ttl > 60) placed.push_back({id, b.weapon.near, static_cast<int>(bi), b.weapon.radius, t});
+    if (id >= 0 && b.weapon.bounce && b.weapon.ttl > 60) placed.push_back({id, b.weapon.near, static_cast<int>(bi), b.weapon.radius, now});
+    effect(b.weapon.muzzle, pos, d, false);
     sounds.push_back({b.weapon.name, {pos[0], pos[1], pos[2]}, static_cast<int>(bi)});
 }
 
@@ -247,6 +253,251 @@ std::vector<VehicleState> Game::vehicle_states() const {
         out.push_back(std::move(s));
     }
     return out;
+}
+
+// ---- a client's game ----
+
+int same_seat(const std::vector<std::string>& from, int i, const std::vector<std::string>& to) {
+    if (i <= 0 || static_cast<size_t>(i) >= from.size()) return i == 0 ? 0 : -1;
+    const std::string& name = from[static_cast<size_t>(i)];
+    auto before = std::count(from.begin() + 1, from.begin() + i, name);
+    for (size_t k = 1; k < to.size(); ++k)
+        if (to[k] == name && before-- == 0) return static_cast<int>(k);
+    return -1;
+}
+
+std::array<float, 3> Game::player_position() const {
+    if (player_dead) return {player_died[0], player_died[1], player_died[2]};
+    std::array<float, 3> p{};
+    phys.character_position(player, p.data());
+    return p;
+}
+
+void Game::push_player(const float by[3]) {
+    if (player_dead || cur >= 0) return;
+    float p[3], v[3];
+    phys.character_position(player, p), phys.character_velocity(player, v);
+    for (int i = 0; i < 3; ++i) p[i] += by[i];
+    phys.move_character(player, p, v);
+}
+
+void Game::show(const Shown& s) {
+    // Vehicles: each object is the one of ours of that template, the nearest to where ours starts
+    std::vector<char> used(vehicles.size(), 0);
+    for (auto i = shown_vehicles_.begin(); i != shown_vehicles_.end();)
+        if (s.vehicles.count(i->first)) used[(i++)->second] = 1;
+        else i = shown_vehicles_.erase(i);
+    for (const auto& [id, v] : s.vehicles) {
+        auto at = shown_vehicles_.find(id);
+        const bool fresh = at == shown_vehicles_.end();
+        if (fresh) {
+            size_t best = vehicles.size();
+            float near = 1e30f;
+            for (size_t i = 0; i < vehicles.size(); ++i) {
+                if (used[i] || lower(vehicles[i].name) != v.name) continue;
+                const float* a = vehicles[i].start.m;
+                const float d = std::hypot(a[12] - v.at.m[12], a[13] - v.at.m[13], a[14] - v.at.m[14]);
+                if (d < near) near = d, best = i;
+            }
+            if (best == vehicles.size()) continue;  // shortcut: one our spawners do not make is not drawn; add it if a server has such
+            used[best] = 1, at = shown_vehicles_.emplace(id, best).first;
+        }
+        auto was = shown_before_.find(id);
+        show_vehicle(vehicles[at->second], v, was == shown_before_.end() ? nullptr : &was->second, fresh);
+    }
+    shown_before_ = s.vehicles;
+    for (size_t i = 0; i < vehicles.size(); ++i) {
+        vehicles[i].team = 0;
+        for (Seat& st : vehicles[i].seats) st.who = -2;
+        if (used[i]) continue;
+        const float still[3] = {};
+        phys.set_motion(vehicles[i].id, translate(0, -9000, 0), still, still);  // the server has none now: out of sight
+    }
+    // Soldiers: ours is the player, the others take places of their team
+    for (auto i = shown_places_.begin(); i != shown_places_.end();) {
+        auto p = s.soldiers.find(i->first);
+        Bot& b = bots[i->second];
+        if (p != s.soldiers.end() && p->second.team == b.team && p->first != s.me) {
+            ++i;
+            continue;
+        }
+        phys.kill_character(b.ch);
+        b.dead = true, b.life = 0, b.veh = -1, b.pos[1] = -10000;
+        i = shown_places_.erase(i);
+    }
+    std::vector<char> taken(bots.size(), 0);
+    for (const auto& [n, i] : shown_places_) taken[i] = 1;
+    for (const auto& [n, p] : s.soldiers) {
+        int veh = -1, at = -1;
+        if (p.veh >= 0)
+            if (auto v = shown_vehicles_.find(static_cast<uint16_t>(p.veh)); v != shown_vehicles_.end()) {
+                Veh& ours = vehicles[v->second];
+                std::vector<std::string> names;
+                for (const Seat& st : ours.seats) names.push_back(lower(st.pco));
+                at = same_seat(s.vehicles.at(v->first).seats, p.seat, names);
+                if (at >= 0 && static_cast<size_t>(at) < ours.seats.size()) veh = static_cast<int>(v->second), ours.team = p.team;
+            }
+        if (n == s.me) {
+            show_player(p, veh, at);
+            if (veh >= 0) vehicles[static_cast<size_t>(veh)].seats[static_cast<size_t>(at)].who = -1;
+            continue;
+        }
+        auto i = shown_places_.find(n);
+        if (i == shown_places_.end()) {
+            size_t k = 0;
+            while (k < bots.size() && (taken[k] || bots[k].team != p.team)) ++k;
+            if (k == bots.size()) continue;  // more on a side than half of the most players: not drawn
+            taken[k] = 1, i = shown_places_.emplace(n, k).first;
+        }
+        show_soldier(bots[i->second], i->second, p, veh, at);
+        if (veh >= 0) vehicles[static_cast<size_t>(veh)].seats[static_cast<size_t>(at)].who = static_cast<int>(i->second);
+    }
+    for (size_t i = 0; i < s.flags.size() && i < game.flags.size(); ++i) game.flags[i].team = s.flags[i];
+    for (int t = 1; t <= 2; ++t) game.tickets[static_cast<size_t>(t)] = s.tickets[t];
+    // shortcut: the server does not say who won: the side with tickets left
+    game.winner = !s.over ? 0 : s.tickets[1] >= s.tickets[2] ? 1 : 2;
+}
+
+void Game::show_vehicle(Veh& v, const VehicleState& s, const VehicleState* before, bool fresh) {
+    if (fresh) {
+        ++v.life, v.wrecked = false, v.throttle = 0, v.gear_down = true, v.gear_moving = 0;
+        phys.reset_vehicle(v.id, s.at);
+        for (Seat& st : v.seats) st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
+    }
+    v.hp = s.hp;
+    if (s.wrecked && !v.wrecked) wreck(v);
+    // Part of the way to where the server has it: evens out what arrives early or late
+    Mat4 at = phys.transform(v.id);
+    const float off = std::hypot(s.at.m[12] - at.m[12], s.at.m[13] - at.m[13], s.at.m[14] - at.m[14]);
+    float turned = 0;
+    for (int i = 0; i < 11; ++i) turned = std::max(turned, std::fabs(s.at.m[i] - at.m[i]));
+    if (off > 0.02f || turned > 0.01f) {
+        const float part = off > 5 || turned > 0.5f ? 1.0f : 0.4f;
+        for (int i = 0; i < 15; ++i) at.m[i] += (s.at.m[i] - at.m[i]) * part;
+        phys.set_motion(v.id, at, s.vel, s.spin);
+    }
+    std::vector<std::string> names;
+    for (const Seat& st : v.seats) names.push_back(lower(st.pco));
+    for (const auto& [part, a] : s.angles)
+        if (int seat = same_seat(s.seats, part.first, names); seat >= 0) phys.set_part_angle(v.id, seat, part.second, a);
+    for (const auto& [part, a] : s.ammo) {
+        const int k = same_seat(s.seats, part.first, names);
+        if (k < 0 || static_cast<size_t>(k) >= v.seats.size() || a[0] < 0) continue;
+        Seat& st = v.seats[static_cast<size_t>(k)];
+        const bool main = lower(st.weapon.name) == part.second;
+        if (!main && lower(st.alt.name) != part.second) continue;
+        Ammo& ammo = main ? st.ammo : st.alt_ammo;
+        if (before && !fresh)  // rounds gone since the last update: shots. shortcut: a weapon without a limit shows none
+            if (auto was = before->ammo.find(part); was != before->ammo.end() && was->second[0] > a[0])
+                for (int n = std::min(was->second[0] - a[0], 4); n > 0; --n) {
+                    ammo.rounds = std::max(ammo.rounds, 1), ammo.reload_until = -1, st.next_fire = st.next_alt = 0;
+                    if (main) fire_seat(v, static_cast<size_t>(k), v.team, now);
+                    else drop(v, st, now, v.team);
+                }
+        ammo.rounds = a[0], ammo.spare = std::max(0, a[1]);
+    }
+}
+
+// The posture an animation state's name tells of; -1: it does not (in the air, on a ladder, seated).
+static int pose_of(const std::string& lower_state) {
+    const auto is = [&](const char* s) { return lower_state.rfind(s, 0) == 0; };
+    return is("lb_lie") ? 2 : is("lb_crouch") ? 1 : is("lb_run") || is("lb_strafe") || is("lb_forward") || is("lb_backward") || is("lb_stand") ? 0 : -1;
+}
+
+static bool reloads(const std::string& upper_state) {
+    return upper_state.rfind("ub_standreload", 0) == 0 || upper_state.rfind("ub_liereload", 0) == 0;
+}
+
+void Game::show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int seat) {
+    b.human = true;  // moved by what comes over the network, not by our AI
+    b.name = s.name, b.kills = s.kills, b.deaths = s.deaths, b.kit = s.kit;
+    if (s.life == 0) return;  // has not spawned yet
+    const bool fresh = b.life != s.life;
+    b.life = s.life;
+    if (s.hp < b.hp && !fresh && !b.dead) voice(b.ch, b.pos, b.tmpl, static_cast<int>(bi), s.dead);
+    b.hp = s.hp;
+    if (s.dead) {
+        if (!b.dead || fresh) phys.kill_character(b.ch), b.died_at = fresh ? -1000.0f : now;
+        if (fresh || b.veh >= 0) std::copy(s.pos, s.pos + 3, b.pos);
+        b.dead = true, b.veh = b.vseat = -1;
+        return;
+    }
+    const bool was_dead = b.dead || fresh, on_foot = veh < 0;
+    b.dead = false, b.yaw = s.yaw, b.pitch = s.pitch;
+    if (fresh || lower(b.weapon.name) != lower(s.weapon)) {
+        b.weapon = weapon_def(con, s.weapon), b.sidearm = WeaponDef{}, b.ammo = Ammo::full(b.weapon), b.last_shot = -10;
+        auto model = armory_.find(lower(b.weapon.name));
+        b.held_first = model == armory_.end() ? 0 : model->second.first, b.held_parts = model == armory_.end() ? 0 : model->second.second;
+    } else if (on_foot && b.veh < 0) {
+        for (int n = std::min(b.ammo.rounds - s.rounds, 4); s.rounds >= 0 && !b.weapon.heals && n > 0; --n) shoot(b, bi);
+    }
+    if (s.rounds >= 0) b.ammo.rounds = s.rounds, b.ammo.spare = std::max(0, s.mags);
+    if (!reloads(s.upper)) b.ammo.reload_until = -1;
+    else if (!b.ammo.reloading(now)) b.ammo.reload_until = now + b.weapon.reload;
+    const bool got_out = b.veh >= 0 && on_foot;
+    b.veh = veh, b.vseat = on_foot ? -1 : seat;
+    phys.set_character_active(b.ch, on_foot);
+    if (!on_foot) return;
+    if (int p = pose_of(s.lower); p >= 0 && p != b.posture && phys.set_posture(b.ch, p)) b.posture = p;
+    if (s.parachute && !phys.parachute_open(b.ch)) phys.open_parachute(b.ch, chute_k);
+    if (s.lower.find("jump") != std::string::npos && now - strides_[b.ch].jumped > 1.5f) strides_[b.ch].jumped = now;
+    const float yaw = s.yaw / 57.29578f, fx = std::sin(yaw), fz = std::cos(yaw);
+    b.move_f = (s.vel[0] * fx + s.vel[2] * fz) / 6, b.move_r = (s.vel[0] * fz - s.vel[2] * fx) / 6;  // for the way it steps
+    b.moving = std::fabs(b.move_f) > 0.1f || std::fabs(b.move_r) > 0.1f;
+    float at[3];
+    phys.character_position(b.ch, at);
+    const float off = std::hypot(s.pos[0] - at[0], s.pos[1] - at[1], s.pos[2] - at[2]), part = was_dead || got_out || off > 3 ? 1.0f : 0.3f;
+    for (int i = 0; i < 3; ++i) at[i] += (s.pos[i] - at[i]) * part;
+    phys.move_character(b.ch, at, s.vel);  // and on, until the next update
+    std::copy(at, at + 3, b.pos);
+}
+
+void Game::show_player(const SoldierState& s, int veh, int at) {
+    if (s.life != 0 && s.life != player_life_ && !s.dead) {  // spawned
+        player_life_ = s.life, player_dead = false, opt.kit = s.kit, slot = 0, lying = false, posture = 0;
+        loadout.clear(), loadout_items.clear();
+        for (const std::string& w : kit_weapons(team, s.kit)) {
+            const WeaponDef d = weapon_def(con, w);
+            loadout.push_back({d, Ammo::full(d)}), loadout_items.push_back(own_armory_[lower(w)]);
+            if (lower(w) == lower(s.weapon)) slot = loadout.size() - 1;
+        }
+        if (!loadout.empty()) hand = loadout[slot].first, hand_ammo = loadout[slot].second;
+        phys.set_character_active(player, true), phys.set_posture(player, 0);
+        phys.place_character(player, s.pos[0], s.pos[1], s.pos[2]);
+        cam.yaw = s.yaw / 57.29578f, cam.pitch = 0, cur = -1, player_hp = s.hp;
+        std::printf("spawned at %.0f %.0f %.0f with %s\n", s.pos[0], s.pos[1], s.pos[2], hand.name.c_str());
+    }
+    respawn_at = now + s.spawn_in;
+    if (s.dead) {
+        if (player_dead) return;
+        player_dead = true, player_died_at = now, player_hp = 0, cur = -1;
+        std::copy(s.pos, s.pos + 3, player_died);
+        voice(player, player_died, soldier_tmpl, -1, true);
+        phys.set_character_active(player, false);
+        std::printf("you died\n");
+        return;
+    }
+    if (player_dead) return;
+    if (s.hp < player_hp) {
+        const auto p = player_position();
+        voice(player, p.data(), soldier_tmpl, -1, false);
+    }
+    player_hp = s.hp;
+    if (veh != cur) {
+        if (cur >= 0 && veh < 0) phys.place_character(player, s.pos[0], s.pos[1], s.pos[2]);
+        phys.set_character_active(player, veh < 0);
+        lying = false, posture = 0;
+        phys.set_posture(player, 0);
+    }
+    cur = veh, seat = std::max(at, 0);
+    if (cur >= 0) return;
+    // What we did ourselves holds until the server has disagreed for a while
+    if (int p = pose_of(s.lower); pose_off_(p >= 0 && p != posture, now)) lying = p == 2;
+    const bool same = lower(hand.name) == lower(s.weapon);
+    if (!ammo_off_(!same || (s.rounds >= 0 && (s.rounds != hand_ammo.rounds || s.mags != hand_ammo.spare)), now)) return;
+    for (size_t i = 0; i < loadout.size() && !same; ++i)
+        if (lower(loadout[i].first.name) == lower(s.weapon)) select(i);
+    if (s.rounds >= 0 && lower(hand.name) == lower(s.weapon)) hand_ammo.rounds = s.rounds, hand_ammo.spare = std::max(0, s.mags), hand_ammo.reload_until = -1;
 }
 
 std::map<int, std::array<float, 2>> Game::spawn_groups(std::map<int, int>& teams) const {

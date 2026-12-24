@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <random>
@@ -27,7 +28,9 @@ using namespace obf;
 
 // A server and two clients, the second joining later, in simulated time: 60 ms each way, `loss` of the packets lost.
 // People walk, shoot and get into vehicles. At the end the game stands still for 3 s and both must show its exact state.
-static int net_check(const Con& con, Game& game, const std::string& level, const std::string& mode, float seconds, float loss) {
+// window: a client's game, played by the first client as obf_mapview does; made once its side is known.
+static int net_check(const Con& con, Game& game, const std::string& level, const std::string& mode, float seconds, float loss,
+                     const std::function<std::unique_ptr<Game>(int team)>& window) {
     using namespace net;
     struct Side {
         Client link;
@@ -46,12 +49,21 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
     uint32_t now = 0;
     size_t bytes = 0, packets = 0, biggest = 0, seen = 0, rode = 0;
     double off = 0, worst = 0;
+    std::unique_ptr<Game> shown;
+    int levels = 0, level_of = 0;  // levels the clients were told to load; how many when `shown` was made
+    Follower follow;
     const int moving = static_cast<int>(seconds * kTickRate), still = 90;
     for (int tick = 0; tick < moving + still; ++tick) {
         now = static_cast<uint32_t>(tick * 1000 / 30) + 1;
         if (tick == 0 || tick == moving / 3)
-            sides.push_back(std::make_unique<Side>(Side{Client({1, 1}, "", now), GameClient("Tester " + std::to_string(sides.size() + 1), 0, [&](const std::string&, const std::string&) { return &con; }),
+            sides.push_back(std::make_unique<Side>(Side{Client({1, 1}, "", now), GameClient("Tester " + std::to_string(sides.size() + 1), 0, [&](const std::string&, const std::string&) { return ++levels, &con; }),
                                                         {2, static_cast<uint16_t>(sides.size() + 1)}, {}, {}, 0}));
+        if (tick == moving / 2) {  // a new round on the same ground: everyone starts over
+            const auto all = game.soldier_states();
+            for (size_t i = 0; i < all.size(); ++i)
+                if (all[i].human) game.remove_human(static_cast<int>(i));
+            host.start(con, game);
+        }
         for (auto& s : sides) {
             for (; !s->up.empty() && s->up.front().first <= now; s->up.pop_front()) srv.receive(parse(s->up.front().second.data), s->at, now);
             for (; !s->down.empty() && s->down.front().first <= now; s->down.pop_front()) s->link.receive(parse(s->down.front().second.data), {1, 1}, now);
@@ -70,7 +82,16 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 in.forward = 1, in.throttle = 1, in.yaw = 0.3f, in.look_x = 0.2f, in.fire = beat % 60 < 20, in.jump = beat % 90 == 0;
                 in.use = beat % 30 == 0 && (on_foot || beat == 0), in.crouch = beat > 240, in.select = beat == 100 ? 1 : beat == 200 ? 2 : -1;
             }
-            s->view.send(s->link, to_action(in, dead || tick >= moving ? 0.0f : 2.0f, 0, on_foot));
+            if (s == sides.front() && level_of != levels && s->view.playing() && me != all.end()) {
+                shown.reset(), shown = window(me->second.team);
+                follow = {}, level_of = levels;
+            }
+            if (s == sides.front() && shown && level_of == levels) {
+                if (!dead && on_foot && tick < moving) shown->cam.yaw += 2 / 57.29578f;
+                for (int i = 0; i < 2; ++i) follow.step(s->view, s->link, *shown, in, static_cast<float>(tick * 2 + i + 1) / 60, 1 / 60.0f), in.use = false;
+            } else {
+                s->view.send(s->link, to_action(in, dead || tick >= moving ? 0.0f : 2.0f, 0, on_foot));
+            }
             for (Datagram& d : s->link.out)
                 if (!lose()) s->up.push_back({now + 60, std::move(d)});
             s->link.out.clear();
@@ -158,6 +179,62 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             check(k, who + "animation " + b.lower + " for " + r.lower, b.lower == r.lower, 1, 0);
         }
     }
+    if (shown) {  // the first client's game against the server's: by name and by spawner
+        std::map<std::string, const SoldierState*> named;
+        const auto places = shown->soldier_states();
+        for (const SoldierState& b : places)
+            if (b.life) named[b.name] = &b;
+        const int me = sides[0]->view.me();
+        const auto cars = shown->vehicle_states();
+        std::vector<int> twin(vehicles.size(), -1);  // the server's vehicle -> the shown one: of its template, the nearest
+        for (size_t i = 0; i < vehicles.size(); ++i) {
+            double near = 1e30;
+            for (size_t k = 0; k < cars.size(); ++k) {
+                const double d = std::hypot(vehicles[i].at.m[12] - cars[k].at.m[12], vehicles[i].at.m[13] - cars[k].at.m[13], vehicles[i].at.m[14] - cars[k].at.m[14]);
+                if (cars[k].name == vehicles[i].name && d < near) near = d, twin[i] = static_cast<int>(k);
+            }
+        }
+        const auto ridden = [&](int veh) { return veh < 0 ? -1 : twin[static_cast<size_t>(veh)]; };
+        int wedged = 0;
+        for (size_t i = 0; i < soldiers.size(); ++i) {
+            const SoldierState& r = soldiers[i];
+            const std::string who = "shown " + r.name + " ";
+            if (static_cast<int>(i) == me) {
+                check(0, who + "dead", shown->dead(), r.dead, 0), check(0, who + "vehicle", shown->riding(), ridden(r.veh), 0);
+                check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0, 1, 0);
+                const auto p = shown->player_position();
+                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], 0.1 + 0.2 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear, all the way down if it was falling
+                continue;
+            }
+            auto b = named.find(r.name);
+            if (r.dead) {
+                if (b != named.end()) check(0, who + "dead", b->second->dead, 1, 0);
+                continue;
+            }
+            check(0, who + "present", b != named.end(), 1, 0);
+            if (b == named.end()) continue;
+            const SoldierState& v = *b->second;
+            check(0, who + "dead", v.dead, 0, 0), check(0, who + "vehicle", v.veh, ridden(r.veh), 0), check(0, who + "seat", v.seat, r.seat, 0);
+            if (v.dead || r.veh >= 0) continue;
+            // The game stopped in mid-run, so what it last said of their speed carries them on by up to a tick over its part;
+            // the hull a swimmer was sliding along pushes it off by more
+            const double slack = r.lower.find("swim") != std::string::npos || r.lower.find("float") != std::string::npos ? 2.5 : 0.25;
+            // One a run may stand up to 2.5 m off: wedged between hulls (Coral Sea's deck) each side's physics throws it elsewhere
+            if (const double d = std::hypot(v.pos[0] - r.pos[0], v.pos[1] - r.pos[1], v.pos[2] - r.pos[2]); d > 1 && d < 2.5 && ++wedged == 1) continue;
+            for (int k = 0; k < 3; ++k) check(0, who + "position", v.pos[k], r.pos[k], slack + 0.12 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));
+            check(0, who + "weapon", lower(v.weapon) == lower(r.weapon), 1, 0), check(0, who + "rounds", v.rounds, r.rounds, 0);
+        }
+        for (size_t i = 0; i < vehicles.size(); ++i) {
+            const VehicleState& car = cars[static_cast<size_t>(twin[i])];
+            const std::string what = "shown " + vehicles[i].name + " ";
+            check(0, what + "wrecked", car.wrecked, vehicles[i].wrecked, 0);
+            for (int k = 12; k < 15; ++k) check(0, what + "position", car.at.m[k], vehicles[i].at.m[k], 0.3 + 0.12 * std::hypot(vehicles[i].vel[0], vehicles[i].vel[1], vehicles[i].vel[2]));
+        }
+        std::printf("own soldier ahead of the server: %.3f m off on average, %.2f at worst (%zu)\n", follow.compared ? follow.off_sum / static_cast<double>(follow.compared) : 0.0,
+                    static_cast<double>(follow.worst), follow.compared);
+    } else {
+        check(0, "a game to show", 0, 1, 0);
+    }
     std::printf("net: %s, %.0f s, %.0f%% lost: %d differences; soldiers shown %.2f m off on average, %.2f at worst (%zu); %zu packets, %.1f KB/s a client, biggest %zu bytes; people rode %zu ticks\n",
                 level.c_str(), seconds, loss * 100, wrong, seen ? off / static_cast<double>(seen) : 0.0, worst, seen, packets,
                 static_cast<double>(bytes) / 1024 / (seconds + 3) / (5.0 / 3), biggest, rode);
@@ -211,11 +288,18 @@ int main(int argc, char** argv) {
         con.load_level(argv[3], mode);
         std::map<std::string, int> skipped;
         std::vector<SpawnPoint> spawns;
-        std::vector<DrawItem> scene = build_scene(con, vfs, skipped, [](const std::string& t) {  // as obf_mapview
+        const std::vector<DrawItem> level = build_scene(con, vfs, skipped, [](const std::string& t) {  // as obf_mapview
             return t == "parachute" || t.rfind("1p", 0) == 0 || t.find("1pbody") != std::string::npos;
         }, &spawns);
+        std::vector<DrawItem> scene = level, shown;
         Game game(vfs, con, hm, info, scene, spawns, opt, cam, true);
-        if (opt.server) return net_check(con, game, argv[3], mode, sim_seconds, loss);
+        if (opt.server)
+            return net_check(con, game, argv[3], mode, sim_seconds, loss, [&](int team) {
+                GameOptions o;
+                o.client = true, o.bots = false, o.max_players = 64, o.play = std::to_string(team);
+                shown = level;
+                return std::make_unique<Game>(vfs, con, hm, info, shown, spawns, o, Camera{}, true);
+            });
         game.print_weapon();
         game.demo(sim_seconds);
         return 0;

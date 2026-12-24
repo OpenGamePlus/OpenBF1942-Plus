@@ -49,6 +49,8 @@ struct GameOptions {
     // Networked play: a server's game has no local player, people take places among the bots (add_human); bots false: the
     // places nobody took stay empty.
     bool server = false, bots = true;
+    // The game of a client's window: it shows what a server shows (show()) and decides nothing but how its own soldier walks.
+    bool client = false;
     // The skirmish screen's sliders (1 easy .. 4 impossible) and percentage of bots, for the player's team 1 / 2, as the
     // Mac client's SingleplayerMenu::convertSinglePlayerSettings.
     void skirmish(int team, int skill, int ratio, int lives, int bots_percent);
@@ -148,6 +150,20 @@ struct Deviation {
     float update(const WeaponDef& w, int pose, bool forward, bool side, bool airborne, float ticks);
 };
 
+// What a client was last shown (net::GameClient): soldiers by player number, vehicles by object id.
+struct Shown {
+    int me = -1;
+    std::map<int, SoldierState> soldiers;
+    std::map<uint16_t, VehicleState> vehicles;
+    std::vector<int> flags;    // the owners
+    float tickets[3] = {};
+    bool over = false;         // the round
+};
+
+// Seat i of `from` in `to`, another list of the same vehicle's seat templates (the game's order and the network's differ):
+// the one of that name, the n-th for the n-th. The driver's is 0 in both. -1: not there.
+int same_seat(const std::vector<std::string>& from, int i, const std::vector<std::string>& to);
+
 void deviate(float vel[3], float dev, std::mt19937& rng);  // a shot's velocity off its line, dev in cm per metre
 
 struct Camera {
@@ -182,6 +198,13 @@ public:
     std::vector<SoldierState> soldier_states() const;
     std::vector<VehicleState> vehicle_states() const;
     const Conquest& rules() const { return game; }
+
+    // A client's game (GameOptions::client): step() moves it on between two calls of show().
+    void show(const Shown& s);
+    int riding() const { return cur; }                   // the player's vehicle, an index as in vehicle_states(); -1 on foot
+    bool dead() const { return player_dead; }
+    std::array<float, 3> player_position() const;
+    void push_player(const float by[3]);                 // the server has the player elsewhere: a correction
     std::string kit_template(int tm, int kit) const { auto k = kits.find({tm, kit}); return k == kits.end() ? "" : k->second; }
     std::map<int, std::array<float, 2>> spawn_groups(std::map<int, int>& teams) const;  // group: x and z of its first point; its team
 
@@ -396,6 +419,26 @@ private:
         std::vector<std::pair<WeaponDef, Ammo>> loadout;
         size_t slot = 0;
     };
+    // A client's game: which place shows which player, which vehicle which object, and the held models by weapon (its own
+    // soldier's apart: drawn over everything in first person)
+    std::map<int, size_t> shown_places_;
+    std::map<uint16_t, size_t> shown_vehicles_;
+    std::map<uint16_t, VehicleState> shown_before_;
+    std::map<std::string, std::pair<size_t, size_t>> armory_, own_armory_;
+    int player_life_ = 0;
+    struct Lasting {  // true once `differs` has held for half a second: ours was no matter of delay
+        float since = -1;
+        bool operator()(bool differs, float now) {
+            if (!differs) since = -1;
+            else if (since < 0) since = now;
+            return since >= 0 && now - since > 0.5f;
+        }
+    } ammo_off_, pose_off_;
+    void show_player(const SoldierState& s, int veh, int seat);
+    void show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int seat);
+    void show_vehicle(Veh& v, const VehicleState& s, const VehicleState* before, bool fresh);
+    void wreck(Veh& v);                                     // it is destroyed: from now a wreck, with the explosion
+    void shoot(Bot& b, size_t bi);                          // one round of the weapon in hand, where it looks
     void equip(Bot& b);                                     // its kit's weapons, full
     void arm(Bot& b, size_t slot);                          // a person's weapon in hand
     void drive_human(Bot& b, size_t bi, float t, float step);

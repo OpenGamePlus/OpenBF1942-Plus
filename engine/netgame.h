@@ -25,10 +25,6 @@ GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& 
 // 313; from about 350 on its numbers do not fit this order.)
 std::vector<std::string> animation_states(const Con& con);
 
-// Seat i of `from` in `to`, another list of the same vehicle's seat templates (the game's order and the network's differ):
-// the one of that name, the n-th for the n-th. The driver's is 0 in both. -1: not there.
-int same_seat(const std::vector<std::string>& from, int i, const std::vector<std::string>& to);
-
 // Rotations travel as the conjugate of the usual (active) quaternion of the matrix, x y z w.
 std::array<float, 4> to_quat(const Mat4& m);
 Mat4 from_quat(const std::array<float, 4>& q);
@@ -37,6 +33,7 @@ struct Thing {  // one networked object on either side
     Object o;
     std::string tmpl;    // lower case; of the object CreateObject made
     uint16_t root = 0;   // that object's id: its seats and weapons follow it
+    uint32_t told = 0;   // client: the fields of its first component that have come; the rest are only zero
 };
 
 class GameServer {
@@ -120,6 +117,8 @@ public:
     // SoldierState.veh is an object id here. Flags in the order the server created them.
     std::vector<int> flag_teams() const;
     float tickets(int team) const;
+    Shown shown() const;                           // all of it, for Game::show
+    int32_t sent() const { return sent_; }         // the number of the last action
     int winner = 0;                                // GameStatus 2 seen: 1 (who won is not told)
     int32_t applied = 0;                           // the last of our actions the server had applied
     size_t waiting() const { return unread_.size(); }  // actions sent and not yet applied
@@ -148,6 +147,24 @@ private:
 
     void handle(const GameEvent& e);
     const State* state(uint16_t id, Component::Kind k) const;
+};
+
+// Plays a client's game: shows it what came, sends the player's actions 30 times a second, and lets the player's own
+// soldier walk at once, corrected by what the server says of each action.
+class Follower {
+public:
+    int kit = 1;                                   // to spawn with
+    double off_sum = 0;                            // how far our own soldier was from where the server had it
+    float worst = 0;
+    size_t compared = 0;
+    void step(GameClient& net, Client& link, Game& game, const GameInput& in, float t, float dt);
+
+private:
+    struct Sent { int32_t number; std::array<float, 3> pos; float yaw, pitch; };  // as we were when it ended
+    std::deque<Sent> sent_;
+    GameInput held_;
+    float clock_ = 0, asked_ = -10, yaw_ = 0, pitch_ = 0;  // yaw_, pitch_: the view as the server has it
+    uint32_t tick_ = 0;
 };
 
 }  // namespace obf::net

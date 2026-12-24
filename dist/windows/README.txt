@@ -28,8 +28,12 @@ Playing
    Level names are the .rfa names in Mods\bf1942\Archives\bf1942\levels
    (without the _000 / _003 patch suffix).
    obf_mapview.exe with no arguments lists every option.
-   obf_server.exe is our own server. It runs a level with its bots, but
-   only our test client can join for now (not the game's window).
+
+Playing together (two windows or two PCs on the same network)
+   obf_server.exe "<game folder>" bf1942 Berlin
+   obf_mapview.exe "<game folder>" bf1942 --connect <server's IP>:14567
+   Both need the game installed. --team 1 or 2 picks a side, --name yours;
+   while dead, 1-5 choose the kit.
 
 Controls (your game profile's keys are used when it has them)
   WASD move, mouse look and aim, left mouse fire, right mouse zoom,
@@ -42,7 +46,8 @@ Controls (your game profile's keys are used when it has them)
 
 What to expect
   An early prototype. The menu reaches a skirmish; campaign, multiplayer and
-  the options screens do nothing yet. There is no online play. Tanks and soldiers move at the original's speeds; cars are
+  the options screens do nothing yet. Online play is new
+  and only between our own programs. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 
 Reporting a problem

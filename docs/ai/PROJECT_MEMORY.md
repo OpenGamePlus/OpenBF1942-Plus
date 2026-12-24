@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-23 — The window plays on a server (E1)
+
+- `obf_mapview --connect` joins `obf_server`, draws its game and predicts its own soldier (`Follower` in `engine/netgame.*`, `Game::show` in `engine/game_net.cpp`); a new round reloads and goes on. `obf_sim --net` now also compares that game with the server's and changes round half-way: clean on 78 runs.
+- Found that way: vehicles whose first update was lost passed for wrecks; after a new round the client waited for the old round's tick; soldiers riding a deck moved at twice its speed.
+- Next: two people over a real network; then an original client against `obf_server` (E2). `obf_server` has `--time-limit`.
+
 ## 2026-12-23 — `obf_server` runs the game and shows it (E1)
 
 - `engine/netgame.*` and `engine/game_net.cpp`: people take bots' places, their actions drive soldiers and vehicles, and each client gets the original's events and object updates. `obf_sim --net` compares a client's picture with the game after a run with lost packets: equal, within the format's precision, on every level of the three mods (78 runs).

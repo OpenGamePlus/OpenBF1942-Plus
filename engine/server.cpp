@@ -2,7 +2,7 @@
 // original's protocol; without them it only holds connections, for tests with the original client (it then waits for the
 // game's events). --connect is a test client: with a game it joins, spawns, walks about and logs what it is shown.
 // See docs/guides/test-original-client.md.
-// usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--no-bots] [--port 14567] [--password p] [--seconds n]
+// usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--port 14567] [--password p] [--seconds n]
 //        obf_server [--port 14567] [--password p] [--seconds n]
 //        obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]
 #include <algorithm>
@@ -87,7 +87,7 @@ struct Round {
 };
 
 static const char* const kUsage =
-    "usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--no-bots] [--port 14567] [--password p] [--seconds n]\n"
+    "usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--port 14567] [--password p] [--seconds n]\n"
     "       obf_server [--port 14567] [--password p] [--seconds n]\n"
     "       obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]\n";
 
@@ -108,6 +108,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--name") && i + 1 < argc) name = argv[++i];
         else if (!std::strcmp(argv[i], "--team") && i + 1 < argc) team = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (!std::strcmp(argv[i], "--max-players") && i + 1 < argc) opt.max_players = std::clamp(std::atoi(argv[++i]), 2, 64);
+        else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) opt.time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
         else if (!std::strcmp(argv[i], "--no-bots")) opt.bots = false;
         else if (argv[i][0] != '-' && what.size() < 3) what.push_back(argv[i]);
         else what.assign(4, "");  // not understood

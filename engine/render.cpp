@@ -350,7 +350,7 @@ struct Renderer::Impl {
     std::map<std::string, State> states;
     std::map<std::string, std::shared_ptr<Animation>> anims;
     std::map<std::string, std::shared_ptr<Skeleton>> skeletons;  // by path
-    std::map<size_t, Mat4> held;  // this frame's held-weapon parts
+    std::multimap<size_t, Mat4> held;  // this frame's held-weapon parts; a networked game shares a model between soldiers
     GLint u_sprite = -1, u_has_lm = -1, u_vp = -1, u_model = -1, u_mode = -1, u_right = -1, u_cam = -1;
     const Vfs& vfs;
 
@@ -942,7 +942,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                     if (lower((*ws)[b].name) == it.bone) bi = b;
                 // The turn applies to the meshes, not to the bone offsets: turned with them, the Colt's slide sat
                 // 4 cm behind the frame and the MP40's magazine under the pistol grip.
-                held[i] = at_hand * (*ws)[1].local * rigid_inverse(wp[1]) * wp[bi] * rotation_ypr(180, 0, 0);
+                held.emplace(i, at_hand * (*ws)[1].local * rigid_inverse(wp[1]) * wp[bi] * rotation_ypr(180, 0, 0));
                 // a new shot: the weapon's first-person muzzle emitters at its muzzle (the template's setPosition
                 // for the effect, on the main bone's mesh frame), facing along the barrel
                 if (sv.first_person && i == sv.held_first && sv.shot >= 0 && sv.shot != fx1p_shot && !sv.muzzle.empty()) {
@@ -967,10 +967,8 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         // with the world's field of view so it frames the scene.
         for (size_t i = 0; i < scene.size(); ++i)
             if (scene[i].cockpit == 2 && scene[i].world.m[13] > -5000) overlay[i] = 1, fov1p = fov1p > 0 ? fov1p : 1.0f;
-        auto draw_item = [&](size_t i) {
+        auto draw_at = [&](size_t i, const Mat4& at) {
             const DrawItem& item = scene[i];
-            auto hw = held.find(i);
-            const Mat4& at = hw != held.end() ? hw->second : item.world;
             float dx = at.m[12] - cam.x, dz = at.m[14] - cam.z;
             if (dx * dx + dz * dz > 1500.f * 1500.f) return;  // shortcut: plain distance cull, no LOD
             if (!item_mesh[i] || !item_mesh[i]->vao) return;
@@ -984,9 +982,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 glBindTexture(GL_TEXTURE_2D, lm);
                 glActiveTexture(GL_TEXTURE0);
             }
-            Mat4 model = item.world;
-            if (hw != held.end()) model = hw->second;
-        glUniformMatrix4fv(u_model, 1, GL_FALSE, model.m);
+            glUniformMatrix4fv(u_model, 1, GL_FALSE, at.m);
             glBindVertexArray(g.vao);
             for (auto& p : g.parts) {
                 glBindTexture(GL_TEXTURE_2D, p.tex);
@@ -999,6 +995,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 glDrawElements(GL_LINES, g.col_count, GL_UNSIGNED_INT, nullptr);
                 glEnable(GL_DEPTH_TEST);
             }
+        };
+        auto draw_item = [&](size_t i) {
+            auto [first, last] = held.equal_range(i);
+            if (first == last) draw_at(i, scene[i].world);
+            for (; first != last; ++first) draw_at(i, first->second);
         };
         glUniform1i(u_mode, 2);
         for (size_t i = 0; i < scene.size(); ++i)

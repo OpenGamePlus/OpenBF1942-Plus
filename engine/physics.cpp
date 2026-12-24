@@ -1323,6 +1323,14 @@ void Physics::place_character(int character, float x, float y, float z) {
     s.ch->SetLinearVelocity(Vec3::sZero());
 }
 
+void Physics::move_character(int character, const float pos[3], const float velocity[3]) {
+    auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    s.ch->SetPosition(RVec3(pos[0], pos[1], pos[2]));
+    const Vec3 v(velocity[0], velocity[1], velocity[2]), deck = s.ch->IsSupported() ? s.ch->GetGroundVelocity() : Vec3::sZero();
+    s.ch->SetLinearVelocity(v);
+    s.want = Vec3(v.GetX() - deck.GetX(), 0, v.GetZ() - deck.GetZ());  // what it stands on carries it as well
+}
+
 void Physics::set_character_active(int character, bool active) {
     auto& s = p_->soldiers.at(static_cast<size_t>(character));
     s.active = active;

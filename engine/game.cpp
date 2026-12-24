@@ -234,7 +234,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         }
         // No infantry map (13 retail levels): build one from the terrain and the static collision meshes. --nav-check
         // builds it on levels that have one too and prints how far the two agree.
-        if (nav.n == 0 || opt.nav_check) {
+        if ((nav.n == 0 && !opt.client) || opt.nav_check) {
             auto t0 = std::chrono::steady_clock::now();
             std::map<std::string, CollisionMesh> meshes;
             std::vector<std::pair<const CollisionMesh*, const float*>> placed;
@@ -406,8 +406,10 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                     phys.kill_character(b.ch);
                 }
                 for (DrawItem& item : build_object(con, vfs, b.tmpl, Mat4::identity(), skipped, nullptr, hide_1p)) ++b.parts, scene.push_back(std::move(item));
-                b.held_first = scene.size(), b.held_parts = add_weapon_items(b.weapon.name);
-                b.side_first = scene.size(), b.side_parts = add_weapon_items(b.sidearm.name);
+                if (!opt.client) {
+                    b.held_first = scene.size(), b.held_parts = add_weapon_items(b.weapon.name);
+                    b.side_first = scene.size(), b.side_parts = add_weapon_items(b.sidearm.name);
+                }
                 bots.push_back(std::move(b));
             }
         }
@@ -433,7 +435,18 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     for (const std::string& w : kit_weapons(team, opt.kit)) loadout.push_back({weapon_def(con, w), Ammo::full(weapon_def(con, w))});
     if (loadout.empty() && !hand.name.empty()) loadout.push_back({hand, Ammo::full(hand)});
     if (!loadout.empty()) hand = loadout[0].first;
-    if (player >= 0)
+    if (opt.client) {
+        for (const auto& [side, name] : kits)
+            for (const std::string& w : kit_weapons(side.first, side.second))
+                for (auto* models : {&armory_, &own_armory_})
+                    if ((models == &armory_ || side.first == team) && !models->count(lower(w))) {
+                        const size_t first = scene.size();
+                        (*models)[lower(w)] = {first, add_weapon_items(w)};
+                    }
+        player_dead = true;
+        phys.character_position(player, player_died);
+        phys.set_character_active(player, false);
+    } else if (player >= 0)
         for (auto& [w, a] : loadout) loadout_items.push_back({scene.size(), add_weapon_items(w.name)});
     hand_ammo = Ammo::full(hand);
     player_hp = hitpoints(soldier_tmpl);
@@ -861,7 +874,7 @@ float Game::target_distance(const Target& tg, const float p[3]) const {
 // shortcut: the wreck replaces the object at once; its collision stays (static bodies are not removed) and its
 // armour effect (addArmorEffect, smoke) is not shown.
 void Game::hurt_target(Target& tg, float dmg) {
-    if (tg.down || !(dmg > 0)) return;
+    if (opt.client || tg.down || !(dmg > 0)) return;
     tg.hp -= dmg;
     if (tg.hp > 0) return;
     tg.down = true;
@@ -1512,6 +1525,7 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 // by the friendly-fire ratio, as the dedicated server's GameServer::calcDamage: a soldier, or a vehicle with a crew of
 // that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
 void Game::hurt(Bot& b, float d, int tag, const Killer* k) {
+    if (opt.client) return;  // the server says who is hurt
     b.hp -= d;
     voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
     if (b.hp > 0) return;
@@ -1526,9 +1540,17 @@ void Game::hurt(Bot& b, float d, int tag, const Killer* k) {
     kill_line(k, b.name);
 }
 
+void Game::wreck(Veh& v) {
+    v.wrecked = true, v.wrecked_at = now, ++wrecks;
+    const Mat4 m = phys.transform(v.id);
+    for (const Veh::ArmorFx& fx : v.armor_fx)
+        if (fx.below == 0) effect(fx.effect, m.m + 12);
+}
+
 void Game::apply_hits() {
     auto ff = [&](int tag, int target_team) { return tag == target_team ? opt.friendly_fire : 1.0f; };
     auto hurt_player = [&](float d, int tag, const Killer* k = nullptr) {
+        if (opt.client) return;
         player_hp -= d;
         std::printf("you are hit: %.1f hp left\n", std::max(0.0f, player_hp));
         float p[3];
@@ -1538,6 +1560,7 @@ void Game::apply_hits() {
     };
     auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k = nullptr) {
         Veh& v = vehicles[i];
+        if (opt.client) return;
         v.hp -= d;
 #ifndef NDEBUG  // Debug builds only: hundreds of hits per battle flood the console
         std::printf("hit %s (armour %d): %.1f damage, %.1f hp left\n", v.name.c_str(), armour, d, std::max(0.0f, v.hp));
@@ -1545,15 +1568,7 @@ void Game::apply_hits() {
         static_cast<void>(armour);
 #endif
         if (v.hp > 0) return;
-        v.wrecked = true, v.wrecked_at = now, ++wrecks;
-        {
-            Mat4 m = phys.transform(v.id);
-            for (const Veh::ArmorFx& fx : v.armor_fx)
-                if (fx.below == 0) {
-                    float at[3] = {m.m[12], m.m[13], m.m[14]};
-                    effect(fx.effect, at);
-                }
-        }
+        wreck(v);
         std::printf("%s destroyed\n", v.name.c_str());
         for (Seat& st : v.seats)
             if (st.who >= 0) {
@@ -1631,6 +1646,7 @@ void Game::apply_hits() {
                 hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag, k);
         }
     }
+    if (opt.client) return void(phys.take_crashes());
     // Hull impacts, as the Mac client's GameServer::handleCollisionLandOrWater (read from the decompilation):
     // damage(ground material, vehicle material) x speed^2 x |cos|^k x speedMod, k = 2 in water (material 1), 3 on land,
     // where under 1 hit point does nothing. Static objects by the face hit. shortcut: the Armor flag that allows water
@@ -2554,8 +2570,8 @@ void Game::step(float t, float dt, const GameInput& in) {
     now = t;
     sounds.clear();
     move_f = move_r = 0;
-    if (in.use) get_in_out();
-    radio(in.radio);
+    if (in.use && !opt.client) get_in_out();
+    if (!opt.client) radio(in.radio);  // shortcut: no radio over the network yet
     if (player >= 0) {
         if (cur < 0 && !player_dead)
             hand_dev.update(hand, posture, in.forward != 0, in.right != 0, !phys.character_on_ground(player), dt * 30);
@@ -2565,7 +2581,7 @@ void Game::step(float t, float dt, const GameInput& in) {
         else if (in.view && fp_parts) first_person = !first_person;
         // Space while falling opens the parachute (shortcut: the original's key and opening rules unread).
         if (in.jump && cur < 0 && !player_dead && !phys.character_on_ground(player) && chute_k > 0) phys.open_parachute(player, chute_k);
-        if (float d = fall_damage(player, hitpoints(soldier_tmpl)); d > 0 && !player_dead) {
+        if (float d = fall_damage(player, hitpoints(soldier_tmpl)); d > 0 && !player_dead && !opt.client) {
             player_hp -= d;
             std::printf("fall: %.1f damage\n", d);
             float p[3];
@@ -2586,8 +2602,9 @@ void Game::step(float t, float dt, const GameInput& in) {
     }
     bool pull = in.fire && !(cur < 0 && hand.fire_once && fire_held);  // fireOnce: one round per click on foot
     fire_held = in.fire;
-    if (pull && !player_dead) fire(t);
-    if (in.alt_fire && !player_dead) fire_alt(t);
+    const bool own_shots = !player_dead && !(opt.client && cur >= 0);  // a client's vehicle fires when the server says so
+    if (pull && own_shots) fire(t);
+    if (in.alt_fire && own_shots) fire_alt(t);
     // On foot the alternate trigger (right mouse) toggles the weapon's zoom (zoomFov); a vehicle, death, a reload
     // or another weapon drops it. shortcut: toggled, not held (the original's behaviour unread).
     if (cur < 0 && in.alt_fire && !alt_held_ && hand.zoom_fov > 0) zoomed = !zoomed;
@@ -2598,15 +2615,15 @@ void Game::step(float t, float dt, const GameInput& in) {
         Veh& v = vehicles[static_cast<size_t>(cur)];
         float th = in.throttle;
         if (v.plane) v.throttle = std::clamp(v.throttle + th * 0.5f * dt, 0.0f, 1.0f), th = v.throttle;
-        if (in.seat >= 0) take_seat(in.seat);
-        if (seat == 0 && in.pitch > 0 && troop_boat(v)) ashore(v, t);  // the ramp (c_PIPitch) goes down; before drive(): it zeroes the controls
+        if (in.seat >= 0 && !opt.client) take_seat(in.seat);
+        if (seat == 0 && in.pitch > 0 && troop_boat(v) && !opt.client) ashore(v, t);  // the ramp (c_PIPitch) goes down; before drive(): it zeroes the controls
         if (seat == 0) phys.drive(v.id, th, in.yaw, in.pitch, in.roll);
-        phys.look(v.id, in.look_x, in.look_y, seat);
+        if (!opt.client) phys.look(v.id, in.look_x, in.look_y, seat);
         walk(0, 0, false, false);
     } else {
         walk(in.forward, in.right, in.jump, in.slow);
     }
-    think(t, dt);
+    if (!opt.client) think(t, dt);
     phys.step(dt);
     apply_hits();
     footsteps(t, dt);
