@@ -77,7 +77,10 @@ Method: the 2026-11-13 Berlin recording (three conquest rounds, the player on th
 
 | Object | Original | Ours |
 |---|---|---|
-| Soldier running | 6.13 m/s: a flat plateau over thousands of samples (3 lives; 99th percentile 6.14–6.20) | 6.13 |
+| Soldier running | 6.13 m/s: a flat plateau over thousands of samples (3 lives; 99th percentile 6.14–6.20); ahead and sideways together no faster | 6.13 |
+| Soldier sideways, back, both | 4.09–4.14 m/s (102 samples) | 4.09 |
+| Soldier walking, crouched | 2.05–2.10 m/s, crouched in every direction | 2.04, 2.05 |
+| Soldier jump | rises 0.93 m (8 of 9 jumps 0.89–0.95; the other ran up something); falls at 14.7–14.8 m/s² | 0.93 |
 | T34 (3.5 × 3.5) top | 12.9 m/s (12.6–12.9 for 3 s, still rising 0.2 m/s a second) | 12.9 |
 | T34-85 / Panzer IV (4 × 4) top | ≥ 13.9 m/s: three runs peaked at 13.6–13.9, each still accelerating when braked | 14.7 |
 | T34, 0 → 5 / 0 → 10 m/s | 1.7 / 3.2 s (one clean start; 1.8 / 3.3 s timed from the first tick of motion) | 1.65 / 3.97 s |
@@ -161,7 +164,7 @@ Not moved: `Engine` rotation (a car's wheels hang under it), `AnimatedBundle` (t
 
 ## Soldiers on foot (implemented, unverified)
 
-`--play 1|2` plays a team (soldier and kit from the level, see [weapons.md](weapons.md#teams-kits-and-soldiers)). `BFSoldier` templates (e.g. `USSoldier`: `mass 100`, `speedmod 0.5`, `setAnimationState 0 Lb_Stand`) carry no walking speeds. The engine uses a 1.8 × 0.3 m capsule (Jolt `CharacterVirtual`): runs at 6.13 m/s (players and bots; measured, [above](#measured-on-the-original)), walks at 2.5 m/s, jumps at 4.5 m/s, climbs 0.4 m steps and 50° slopes, and swims with the feet 1.4 m under the surface; all but the run guessed. The lower-body state follows the movement (`Lb_Stand`, `Lb_RunForward/Backward`, `Lb_StrafeLeft/Right`).
+`--play 1|2` plays a team (soldier and kit from the level, see [weapons.md](weapons.md#teams-kits-and-soldiers)). `BFSoldier` templates (e.g. `USSoldier`: `mass 100`, `speedmod 0.5`, `setAnimationState 0 Lb_Stand`) carry no walking speeds. The engine uses a 1.8 × 0.3 m capsule (Jolt `CharacterVirtual`): runs at 6.13 m/s (players and bots; measured, [above](#measured-on-the-original)), sideways, back, walking, crouched and jumping as measured there; crawls at 1.02 m/s (from a third-party spec, unverified), climbs 0.4 m steps and 50° slopes and swims with the feet 1.4 m under the surface (guessed). The lower-body state follows the movement (`Lb_Stand`, `Lb_RunForward/Backward`, `Lb_StrafeLeft/Right`).
 
 Postures (left ctrl held crouches, Z toggles prone):
 - The capsule shrinks to 1.2 m crouching and 0.7 m prone. It stays upright when prone, not lying along the body.

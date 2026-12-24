@@ -749,9 +749,9 @@ int main() {
         phys.character_position(ch, p);
         assert(std::fabs(p[2] - 69) < 0.3f && std::fabs(p[0] - 64) < 0.05f);
         phys.walk(ch, 0, 0, true);
-        for (int i = 0; i < 18; ++i) phys.step(1.0f / 60);
-        phys.character_position(ch, p);
-        assert(p[1] > 0.5f && !phys.character_on_ground(ch));
+        float top = 0;
+        for (int i = 0; i < 22; ++i) phys.step(1.0f / 60), phys.character_position(ch, p), top = std::max(top, p[1]);
+        assert(std::fabs(top - 0.93f) < 0.04f && !phys.character_on_ground(ch));  // the original's jump, as recorded
         // Sound counts: the 2 m drop at the start and the jump's touch-down are landings, the jump is one jump.
         unsigned jumps, landings;
         phys.character_steps(ch, jumps, landings);

@@ -244,7 +244,7 @@ Measured on the 2026-11-13 recording for it:
 
 - On foot a soldier turns 5.99° per unit of `MouseLookX` (right is positive heading). A unit of `MouseLookY` moves the soldier's look field (0x10) by 0.0262, 1/38 of its range; the range as ±85° is **unverified**.
 - Rotations are the conjugate of the usual active quaternion: checked with soldiers' run directions and with the vehicles' `CreateObject` angles.
-- Speeds on foot: 6.13 m/s ahead, 4.08 sideways and back, 2.05 walking or crouched.
+- Speeds on foot: [vehicles.md](vehicles.md#measured-on-the-original).
 - Animation state numbers follow the order in which `AnimationStateMachine.createState`, `copyState` and `copyState2` make them; it fits up to 313. From about 350 on the recorded numbers do not (open).
 
 ## Next

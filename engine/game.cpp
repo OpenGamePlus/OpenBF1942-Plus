@@ -22,7 +22,7 @@ bool hide_3p(const std::string& t) { return t == "parachute" || !(t.rfind("1p", 
 
 // Running soldier, m/s: the 2026-11-13 Berlin recording's plateau (vehicles.md); the original's default
 // BFSoldierTemplate speeds are static data, not in any script.
-constexpr float kRunSpeed = 6.13f;
+constexpr float kRunSpeed = 6.13f, kSideSpeed = 4.09f, kCrouchSpeed = 2.05f;
 
 }  // namespace
 
@@ -1017,16 +1017,18 @@ void Game::take_seat(int s) {
     std::printf("seat %d of %zu\n", seat + 1, v.seats.size());
 }
 
-// On foot: run (kRunSpeed, measured) or walk with shift (2.5 m/s, guessed) relative to the camera.
+// On foot, relative to the camera; speeds measured on the Berlin recording: ahead kRunSpeed, sideways and back
+// kSideSpeed, a third of it walking, kCrouchSpeed crouched whatever the way. Crawling at 1/6 of a run is unverified.
 void Game::walk(float forward, float right, bool jump, bool slow) {
     move_f = forward, move_r = right;
     if (player >= 0) walk(player, cam.yaw, posture, forward, right, jump, slow);
 }
 
 void Game::walk(int ch, float yaw, int pose, float forward, float right, bool jump, bool slow) {
-    // shortcut: crouching at half speed, crawling at a quarter (no soldier speeds in the templates)
-    float l = std::sqrt(forward * forward + right * right),
-          sp = (slow ? 2.5f : kRunSpeed) * (pose == 2 ? 0.25f : pose == 1 ? 0.5f : 1.0f) / std::max(l, 1.0f);
+    const float low = pose == 2 ? kRunSpeed / 6 : kCrouchSpeed, side = pose ? low : kSideSpeed;
+    const float ahead = pose ? low : forward > 0 ? kRunSpeed : kSideSpeed;  // also the most both together reach
+    forward *= ahead, right *= side;
+    const float sp = std::min(1.0f, ahead / std::max(std::sqrt(forward * forward + right * right), 0.01f)) * (slow && !pose ? 1 / 3.0f : 1.0f);
     jump = jump && pose == 0;
     float fx = std::sin(yaw), fz = std::cos(yaw);
     phys.walk(ch, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump);

@@ -1212,7 +1212,7 @@ void Physics::projectile_ids(std::vector<int>& out) const {
     for (auto& s : p_->shots) out.push_back(s.id);
 }
 
-// shortcut: jump speed and swimming depth are placeholders (no soldier speeds in the templates).
+// The jump rises 0.93 m, as on the Berlin recording. shortcut: the swimming depth is a placeholder.
 void Physics::Impl::soldier(Soldier& s) {
     CharacterVirtual& ch = *s.ch;
     Vec3 g = sys.GetGravity(), vel = ch.GetLinearVelocity();
@@ -1222,7 +1222,7 @@ void Physics::Impl::soldier(Soldier& s) {
         if (s.fall > 0) s.landing = s.fall, s.fall = 0;
         s.chute = 0;
         v = ch.GetGroundVelocity();
-        if (s.jump) v += Vec3(0, 4.5f, 0), ++s.jumps;
+        if (s.jump) v += Vec3(0, 5.1f, 0), ++s.jumps;
     } else {
         v += g * kStep;
         if (s.chute > 0 && v.GetY() < 0) v.SetY(v.GetY() + s.chute * v.GetY() * v.GetY() * kStep);  // drag up, against the fall
