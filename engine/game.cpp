@@ -2582,8 +2582,9 @@ void Game::step(float t, float dt, const GameInput& in) {
         if (in.prone) lying = !lying;
         if (in.view && cur >= 0) gunner_view = !gunner_view;
         else if (in.view && fp_parts) first_person = !first_person;
-        // Space while falling opens the parachute (shortcut: the original's key and opening rules unread).
-        if (in.jump && cur < 0 && !player_dead && !phys.character_on_ground(player) && chute_k > 0) phys.open_parachute(player, chute_k);
+        // Space pressed while falling opens the parachute (shortcut: the original's key and opening rules unread).
+        if (in.jump && !jump_held && cur < 0 && !player_dead && !phys.character_on_ground(player) && chute_k > 0) phys.open_parachute(player, chute_k);
+        jump_held = in.jump;
         if (float d = fall_damage(player, hitpoints(soldier_tmpl)); d > 0 && !player_dead && !opt.client) {
             player_hp -= d;
             std::printf("fall: %.1f damage\n", d);

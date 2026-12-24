@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -192,14 +193,15 @@ int main(int argc, char** argv) {
         GameServer host;
         if (!name.empty()) host.name = name;
         std::unique_ptr<Round> round;
-        auto begin = [&] {
-            auto fresh = std::make_unique<Round>(what[0], what[1], what[2], mode, opt);
+        auto make = [&] { return std::make_unique<Round>(what[0], what[1], what[2], mode, opt); };
+        std::future<std::unique_ptr<Round>> coming;  // the next round, loading: a server silent for that long loses its clients
+        auto begin = [&](std::unique_ptr<Round> fresh) {
             host.start(*fresh->con, *fresh->game);
             round = std::move(fresh);
         };
         if (!what.empty()) {
             host.level = lower(what[2]), host.mode = mode, host.mod = lower(what[1]);
-            begin();
+            begin(make());
         }
         std::printf("obf_server listening on %s (%s)\n", s.local().str().c_str(), what.empty() ? "transport only: no game data is sent" : (host.level + ", " + mode).c_str());
         std::fflush(stdout);
@@ -213,7 +215,7 @@ int main(int argc, char** argv) {
             flush(srv.events, what.empty());
             if (round && clock() >= next) {
                 host.actions();
-                for (int i = 0; i < 2; ++i) t += step, round->game->serve(t, step);
+                for (int i = 0; i < 2 && !won; ++i) t += step, round->game->serve(t, step);
                 host.send(srv);
                 const uint32_t now = clock();
                 next += now / 1000 != next / 1000 ? 34 : 33;  // 30 a second
@@ -222,8 +224,9 @@ int main(int argc, char** argv) {
                 if (round->game->rules().winner && !won) {
                     won = std::max(now, 1u);
                     std::printf("[%8.3f] round over, winner %d; the next one in 10 s\n", now / 1000.0, round->game->rules().winner);
+                    coming = std::async(std::launch::async, make);
                 }
-                if (won && now - won >= 10000) begin(), t = 0, won = 0, next = clock();
+                if (won && now - won >= 10000 && coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) begin(coming.get()), t = 0, won = 0, next = clock();
             }
             rest();
         }

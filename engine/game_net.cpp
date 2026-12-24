@@ -93,7 +93,8 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
         hurt(b, d, 0);
         if (b.dead) return;
     }
-    if (in.jump && !phys.character_on_ground(b.ch) && chute_k > 0) phys.open_parachute(b.ch, chute_k);
+    if (in.jump && !b.jump_held && !phys.character_on_ground(b.ch) && chute_k > 0) phys.open_parachute(b.ch, chute_k);  // a press of its own: not the jump's
+    b.jump_held = in.jump;
     if (in.prone) b.lying = !b.lying;
     if (int want = b.lying ? 2 : in.crouch ? 1 : 0; want != b.posture && phys.set_posture(b.ch, want)) b.posture = want;
     if (in.select >= 0) arm(b, static_cast<size_t>(in.select));
@@ -139,14 +140,14 @@ void Game::serve(float t, float dt) {
     landing_gear(dt);
 }
 
-int Game::add_human(const std::string& name, int tm) {
-    int people[3] = {}, best = -1;
+int Game::add_human(const std::string& name, int tm, int place) {
+    int people[3] = {}, best = place;
     for (const Bot& b : bots)
         if (b.human) ++people[std::clamp(b.team, 0, 2)];
     if (tm != 1 && tm != 2) tm = people[1] < people[2] ? 1 : 2;
-    for (int side : {tm, 3 - tm})  // a dead bot's place first
+    for (int side : {tm, 3 - tm})  // unless told which: a dead bot's place first
         for (size_t i = 0; i < bots.size(); ++i)
-            if (const Bot& b = bots[i]; b.team == side && !b.human && (best < 0 || (bots[static_cast<size_t>(best)].team == side && !bots[static_cast<size_t>(best)].dead && b.dead)))
+            if (const Bot& b = bots[i]; place < 0 && b.team == side && !b.human && (best < 0 || (bots[static_cast<size_t>(best)].team == side && !bots[static_cast<size_t>(best)].dead && b.dead)))
                 best = static_cast<int>(i);
     if (best < 0) return -1;
     Bot& b = bots[static_cast<size_t>(best)];

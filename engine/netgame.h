@@ -44,7 +44,7 @@ class GameServer {
 public:
     std::string name = "OpenBF1942-Plus server", level, mode = "conquest", mod = "bf1942";  // level: its folder; all but the name in lower case
 
-    // A round begins in `game`, just built from `con`; both must live until the next one. People stay connected.
+    // A round begins in `game`, just built from `con`; both must live until the next one. People keep their places.
     void start(const Con& con, Game& game);
     void receive(Server& link, const Event& e);
     void actions();             // hands the game each person's next action; once per tick, before the game moves on
@@ -68,7 +68,7 @@ private:
         std::deque<std::pair<int, std::vector<uint16_t>>> creating;  // event block -> objects it creates
         std::map<int, std::vector<std::pair<uint16_t, std::vector<uint32_t>>>> flying;  // packet -> fields it carries
         std::deque<std::pair<int32_t, Action>> actions;
-        int loading = 0;            // databases sent and not yet answered
+        int resets = 0;             // ResetMap events it is not yet known to have
         int32_t last = -1;          // the last action applied; -1 none yet
         Action prev;
         uint16_t control = 0;
@@ -87,7 +87,7 @@ private:
     std::map<int, uint16_t> flags_;
     std::map<std::string, int> states_;                              // animation state numbers by name
     std::map<std::string, std::vector<Components>> parts_;           // component lists by template
-    uint16_t next_ = 0;
+    uint16_t next_ = 0, kept_ = 0;  // the next object id; the first that is not a flag's, which outlive a round
     uint32_t tick_ = 0;
     int winner_ = 0;
 
@@ -100,6 +100,8 @@ private:
     GameEvent player_event(size_t i, bool remote) const;
     GameEvent camera_event(size_t i) const;
     void welcome(Peer& p);
+    void clear_round();
+    GameEvent rules_event() const;
     void update();
     void send(Server& link, Peer& p, const std::vector<SoldierState>& soldiers);
     std::vector<std::string> seats(uint16_t root) const;  // the templates of an object and those that follow it
@@ -108,7 +110,7 @@ private:
 class GameClient {
 public:
     // on_level: loads the level (its folder's name) and mode and gives its scripts; called from receive(), so it may
-    // take its time. Called again when the server changes level.
+    // take its time. Called again for every new round.
     using OnLevel = std::function<const Con*(const std::string& level, const std::string& mode)>;
     GameClient(std::string name, int team, OnLevel on_level) : name_(std::move(name)), team_(team), on_level_(std::move(on_level)) {}
 
@@ -138,6 +140,7 @@ private:
     int team_, me_ = -1;
     OnLevel on_level_;
     const Con* con_ = nullptr;
+    std::string level_, mode_;
     bool playing_ = false;
     EventQueue events_;
     EventOrder order_;

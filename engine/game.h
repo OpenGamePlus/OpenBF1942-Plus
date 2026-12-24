@@ -197,7 +197,7 @@ public:
 
     // A server's game (engine/game_net.cpp). Soldiers by index: the places of the game.
     void serve(float t, float dt);                       // one step
-    int add_human(const std::string& name, int team);    // takes a bot's place (team 0: the one with fewer people); -1: full
+    int add_human(const std::string& name, int team, int place = -1);  // takes a bot's place (team 0: the side with fewer people) or the given one; -1: full
     void remove_human(int who);                          // a bot takes the place over
     void human_input(int who, const GameInput& in, float turn, float up);  // for the next step; turn, up: degrees, on foot
     void human_spawn(int who, int group, int kit);       // the spawn screen's answer: comes with the next wave, there if its side has it, else anywhere; 0 takes it back
@@ -422,7 +422,7 @@ private:
         int life = 0, kills = 0, deaths = 0;
         // Someone plays it: driven by the input that came over the network. Its weapons; the one in hand is `weapon`.
         int spawn_group = 0;       // chosen on the spawn screen
-        bool human = false, wants_spawn = false, fire_held = false, lying = false;
+        bool human = false, wants_spawn = false, fire_held = false, jump_held = false, lying = false;
         GameInput in;
         float pitch = 0, move_f = 0, move_r = 0;
         std::vector<std::pair<WeaponDef, Ammo>> loadout;
@@ -572,6 +572,7 @@ private:
     size_t add_weapon_items(const std::string& weapon);    // appends a hand weapon's parts far below; returns the count
     void select(size_t i);
     void refill_loadout();
+    bool jump_held = false;
     bool fire_held = false;  // trigger held last step (fireOnce weapons)
     bool zoomed = false, alt_held_ = false;  // on foot: zoom toggled by the alternate trigger
     float unzoomed_until_ = 0;              // a bolt-action shot drops the zoom until then (unZoomBetweenFireTime)

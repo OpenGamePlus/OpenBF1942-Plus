@@ -343,51 +343,71 @@ std::vector<std::string> GameServer::seats(uint16_t root) const {
     return out;
 }
 
-void GameServer::start(const Con& con, Game& game) {
-    for (Peer& p : peers_)
-        if (p.who >= 0) {
-            for (const auto& [id, r] : roots_) put(p, make(kDestroyObject, {id}));
-            for (size_t i = 0; i < places_.size(); ++i) {
-                put(p, make(kDestroyPlayer, {static_cast<uint32_t>(i)}));
-                put(p, make(kDestroyObject, {player_camera(static_cast<int>(i))}));
-            }
-            p.seen.clear(), p.creating.clear(), p.flying.clear(), p.actions.clear(), p.control = 0, p.playing = false;
-        }
-    con_ = &con, game_ = &game;
-    things_.clear(), roots_.clear(), places_.clear(), vehicles_.clear(), flags_.clear(), states_.clear(), parts_.clear();
-    next_ = kFirstObject, winner_ = 0, tick_ = 0;
-    const std::vector<std::string> names = animation_states(con);
-    for (size_t i = 0; i < names.size() && i < 2046; ++i) states_.emplace(names[i], static_cast<int>(i));
+// The round over, as the original leaves it: everyone goes down, and all objects but the flags go
+void GameServer::clear_round() {
+    for (size_t i = 0; i < places_.size(); ++i) {
+        Place& s = places_[i];
+        const uint32_t n = static_cast<uint32_t>(i);
+        const uint16_t camera = player_camera(static_cast<int>(i));
+        if (!s.dead) broadcast(make(kScoreMsg, {4, n})), broadcast(make(kExitVehicle, {1, n})), broadcast(make(kSetDefaultVehicle, {n, camera}));
+        s.dead = true, s.veh = s.seat = -1, s.item = s.soldier = s.kit = 0;
+        things_.at(camera).o.states[0].position = waiting_place(*con_, s.team);
+    }
+    while (!roots_.empty() && roots_.rbegin()->first >= kept_) destroy(roots_.rbegin()->first);
+    vehicles_.clear();
+}
 
-    things_[kSpawnsId] = {{{{Component::Spawns, spawn_group_count(con), 0, {}}}, std::vector<State>(1)}, "", kSpawnsId};
-    things_[kScoreId] = {{{{Component::Score, 0, 0, {}}}, std::vector<State>(1)}, "", kScoreId};
-    std::vector<int> again;
-    std::vector<Peer*> back;
-    for (Peer& p : peers_)
-        if (p.who >= 0) back.push_back(&p), p.who = -1;  // nothing is broadcast until each is welcomed below
-    for (Peer* p : back) again.push_back(game.add_human(p->name, p->team));
+// shortcut: every round is on the level of the first; another one needs GameStatus 5 and the clients joining anew
+void GameServer::start(const Con& con, Game& game) {
     const float none[3] = {};
-    for (size_t i = 0; i < game.rules().flags.size(); ++i) flags_[static_cast<int>(i)] = create(game.rules().flags[i].tmpl, game.rules().flags[i].pos, none);
+    if (con_) {  // players, cameras and flags stay, and so do the clients' numbers for them
+        clear_round();
+        for (Peer& p : peers_) {
+            if (p.who >= 0) game.add_human(places_[static_cast<size_t>(p.who)].name, 0, p.who);
+            p.seen.erase(p.seen.lower_bound(kept_), p.seen.end()), p.flying.clear(), p.control = 0;
+            for (auto& [id, seen] : p.seen) seen.states.clear();  // it has the flags, and gets their state anew
+            for (auto& [block, ids] : p.creating) ids.erase(std::remove_if(ids.begin(), ids.end(), [&](uint16_t id) { return id >= kept_; }), ids.end());
+        }
+    }
+    const bool first = !con_;
+    con_ = &con, game_ = &game;
+    winner_ = 0, tick_ = 0;
+    const std::vector<SoldierState> soldiers = game.soldier_states();
+    if (first) {
+        const std::vector<std::string> names = animation_states(con);
+        for (size_t i = 0; i < names.size() && i < 2046; ++i) states_.emplace(names[i], static_cast<int>(i));
+        things_[kSpawnsId] = {{{{Component::Spawns, spawn_group_count(con), 0, {}}}, std::vector<State>(1)}, "", kSpawnsId};
+        things_[kScoreId] = {{{{Component::Score, 0, 0, {}}}, std::vector<State>(1)}, "", kScoreId};
+        next_ = kFirstObject;
+        for (size_t i = 0; i < game.rules().flags.size(); ++i) flags_[static_cast<int>(i)] = create(game.rules().flags[i].tmpl, game.rules().flags[i].pos, none);
+        kept_ = next_;
+        places_.resize(soldiers.size());
+        for (size_t i = 0; i < soldiers.size(); ++i) {
+            const int who = static_cast<int>(i);
+            things_[player_net(who)] = {{{{Component::Player, 0, 0, {}}}, std::vector<State>(1)}, "", player_net(who)};
+            things_[player_camera(who)] = {{{{Component::Camera, 0, 0, {}}}, std::vector<State>(1)}, kCamera, player_camera(who)};
+            things_[player_camera(who)].o.states[0].position = waiting_place(con, soldiers[i].team);
+            places_[i].name = soldiers[i].name, places_[i].human = soldiers[i].human, places_[i].team = soldiers[i].team;
+        }
+    }
+    broadcast(make(kGameStatus, {3}));
+    broadcast(rules_event());
+    broadcast(make(kResetMap, {static_cast<uint32_t>(kept_ - 1)}));  // the clients number new objects from the next on
+    for (Peer& p : peers_)
+        if (p.who >= 0) ++p.resets;
+    next_ = kept_;
     for (const VehicleState& v : game.vehicle_states()) {
         float rot[3];
         euler(v.at, rot);
         vehicles_.push_back({create(v.name, v.at.m + 12, rot), v.life});
     }
-    const std::vector<SoldierState> soldiers = game.soldier_states();
-    places_.resize(soldiers.size());
-    for (size_t i = 0; i < soldiers.size(); ++i) {
-        things_[player_net(static_cast<int>(i))] = {{{{Component::Player, 0, 0, {}}}, std::vector<State>(1)}, "", player_net(static_cast<int>(i))};
-        things_[player_camera(static_cast<int>(i))] = {{{{Component::Camera, 0, 0, {}}}, std::vector<State>(1)}, kCamera, player_camera(static_cast<int>(i))};
-        things_[player_camera(static_cast<int>(i))].o.states[0].position = waiting_place(con, soldiers[i].team);
-        places_[i].name = soldiers[i].name, places_[i].human = soldiers[i].human, places_[i].team = soldiers[i].team;
-    }
     update();
-    for (size_t k = 0; k < back.size(); ++k) {
-        back[k]->who = again[k];
-        if (again[k] < 0) continue;  // no place left: it stays connected without one
-        put(*back[k], make(kResetMap, {0}));
-        welcome(*back[k]);
-    }
+    broadcast(make(kGameStatus, {1}));
+    broadcast(make(kTimerSync, {static_cast<uint32_t>(game.rules().time_limit), 0}));
+}
+
+GameEvent GameServer::rules_event() const {
+    return make(kGameRules, {1, 1, static_cast<uint32_t>(game_->rules().time_limit), tick_ / 30, 1}, {1.0f, 1.0f});
 }
 
 // What a client needs to know on joining, in the order of the original's sendDatabase. shortcut: SetLevel's constants whose
@@ -416,10 +436,9 @@ void GameServer::welcome(Peer& p) {
         if (s.item) put(p, make(kSetVehicle, {n, s.item}));
     }
     put(p, make(kDataBaseComplete, {kSpawnsId, kScoreId}));
-    ++p.loading;
     if (!tick_) put(p, make(kGameStatus, {3}));
     put(p, make(kWelcomeMsg, {0}, {}, {name}));
-    put(p, make(kGameRules, {1, 1, seconds, tick_ / 30, 1}, {1.0f, 1.0f}));
+    put(p, rules_event());
     put(p, make(kGameStatus, {q.winner ? 2u : 1u}));
     put(p, make(kTimerSync, {seconds, tick_ / 30}));
 }
@@ -449,9 +468,11 @@ void GameServer::receive(Server& link, const Event& e) {
         const int seq = e.packet.seq;
         p.events.report(seq, e.kind == Event::Delivered);
         while (!p.creating.empty() && p.events.settled(p.creating.front().first)) {
-            for (uint16_t id : p.creating.front().second)
+            for (uint16_t id : p.creating.front().second) {
+                if (!id) --p.resets;
                 if (auto r = roots_.find(id); r != roots_.end())
                     for (int i = 0; i < r->second.count; ++i) p.seen[static_cast<uint16_t>(id + i)].ready = true;
+            }
             p.creating.pop_front();
         }
         auto f = p.flying.find(seq);
@@ -485,7 +506,6 @@ void GameServer::receive(Server& link, const Event& e) {
             p.who = who;
             welcome(p);
         } else if (g.id == kDatabaseCompleteAck && p.who >= 0) {
-            if (p.loading > 0 && --p.loading) continue;  // of a round that ended while it was joining
             p.playing = true;
             put(p, make(kSimulation, {1}, {0.2f}));
         } else if (g.id == kSpawnRequest && p.who >= 0) {
@@ -551,7 +571,9 @@ void GameServer::update() {
             });
         }
     }
-    const std::vector<SoldierState> soldiers = game_->soldier_states();
+    std::vector<SoldierState> soldiers = game_->soldier_states();
+    if (winner_)
+        for (SoldierState& b : soldiers) b.dead = true;  // until the next round: clear_round()
     for (size_t i = 0; i < soldiers.size() && i < places_.size(); ++i) {
         const SoldierState& b = soldiers[i];
         Place& s = places_[i];
@@ -628,7 +650,11 @@ void GameServer::update() {
         const auto byte = [](float v) { return static_cast<uint8_t>(std::clamp(v * 255, 0.0f, 255.0f)); };
         if (auto p = at.find(g); p != at.end()) out = {static_cast<uint8_t>(p->second.team), byte(p->second.x), byte(p->second.z), p->second.active};
     }
-    if (q.winner != winner_) winner_ = q.winner, broadcast(make(kGameStatus, {2}));
+    if (q.winner && !winner_) {
+        winner_ = q.winner;
+        broadcast(make(kGameStatus, {2}));
+        clear_round();
+    }
 }
 
 void GameServer::send(Server& link) {
@@ -653,13 +679,14 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
         std::vector<uint16_t> ids;
         for (const GameEvent& e : ev.list)
             if (e.id == kCreateObject) ids.push_back(static_cast<uint16_t>(e.n[1]));
-            else if (e.id == kDataBaseComplete) ids.push_back(0);  // marks the players and managers, below
+            else if (e.id == kResetMap) ids.push_back(0);
         if (!ev.resent) p.creating.push_back({ev.block, ids});
     }
     std::vector<std::pair<uint16_t, std::vector<uint32_t>>> carried;
     Ghosts g;
     g.tick = tick_;
-    if (p.playing && p.who >= 0) {
+    const bool shows = p.playing && p.who >= 0 && !p.resets;  // after a new round only once the client is known to be on it
+    if (shows) {
         const Lookup lookup = [&](uint16_t id) -> const Object* {
             auto t = things_.find(id);
             return t == things_.end() ? nullptr : &t->second.o;
@@ -750,7 +777,7 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
         return;
     }
     BitWriter w;
-    w.u((events ? 2u : 0u) | (p.playing && p.who >= 0 ? 4u : 0u), 6), w.append(body);
+    w.u((events ? 2u : 0u) | (shows ? 4u : 0u), 6), w.append(body);
     p.flying[seq] = std::move(carried);
     link.send(p.link, w.bytes());
 }
@@ -776,16 +803,24 @@ void GameClient::handle(const GameEvent& e) {
             break;
         case kSetLevel: {
             things_.clear(), players_.clear(), flags_.clear(), parts_.clear(), templates_.clear(), states_.clear();
-            playing_ = false, me_ = -1, winner = 0;
-            std::string mode = plain(e.s[1]);
-            if (size_t dot = mode.rfind('.'); dot != std::string::npos) mode.erase(dot);
-            con_ = on_level_(folder(e.s[0]), lower(mode));
-            if (!con_) throw std::runtime_error("network: the level " + folder(e.s[0]) + " cannot be loaded");
+            playing_ = false, me_ = -1, winner = 0, tick = 0;
+            level_ = folder(e.s[0]), mode_ = lower(plain(e.s[1]));
+            if (size_t dot = mode_.rfind('.'); dot != std::string::npos) mode_.erase(dot);
+            con_ = on_level_(level_, mode_);
+            if (!con_) throw std::runtime_error("network: the level " + level_ + " cannot be loaded");
             states_ = animation_states(*con_);
             if (auto ts = con_->templates.find("objecttemplate"); ts != con_->templates.end())
                 for (const auto& [name, t] : ts->second) templates_[t.id] = name;
             break;
         }
+        case kResetMap:  // a new round; players, flags and the count of our actions go on
+            if (!con_) break;
+            things_.erase(things_.upper_bound(static_cast<uint16_t>(std::max<uint32_t>(e.n[0], kScoreId))), things_.end());
+            for (auto& [n, p] : players_) p.soldier = p.kit = 0, p.controls = p.camera;
+            tick = 0;
+            con_ = on_level_(level_, mode_);  // shortcut: the level loads anew, as the window's game has no way back to the start
+            if (!con_) throw std::runtime_error("network: the level " + level_ + " cannot be loaded");
+            break;
         case kCreateObject: {
             auto t = templates_.find(static_cast<int>(e.n[0]));
             if (!con_ || t == templates_.end()) break;
@@ -843,7 +878,7 @@ void GameClient::handle(const GameEvent& e) {
             events_.push(make(kCreatePlayerAck, {static_cast<uint32_t>(std::max(me_, 0))}));
             events_.push(make(kDatabaseCompleteAck));
             events_.push(make(kConnectionType, {5}));
-            playing_ = true, tick = 0;  // a new round counts from the start
+            playing_ = true;
             break;
         case kGameStatus: winner = e.n[0] == 2; break;
         default: break;

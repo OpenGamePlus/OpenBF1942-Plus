@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-24 — A new round as the original sends it (E2)
+
+- The second session with the original client confirmed kill messages and lying bodies, and broke off at the new round: `obf_server` repeated the joining sequence. Now, as in the 2026-11-13 recording, players, cameras and flags stay, ResetMap names the last id kept, and updates wait until it has arrived. The next round loads in the background: the server had been silent for 5 s.
+- A jump opened the parachute, since its key press lasts more than one step; it now takes a press of its own.
+- `obf_sim --net` caught flags that no longer changed on clients after a new round (fixed); now equal on 78 levels. Also checked over UDP with `bfnet.py` against the recording. Next: an original client through a new round, and driving.
+
 ## 2026-12-24 — An original client plays on `obf_server` (E2)
 
 - The original client joined, spawned and played on foot on Berlin. Found with it and fixed: animation numbers (copies for weapons without the animation take none: arms held rifles as knives, the dead sat), the control state of one's soldier (all 14 fields, state bits, steps), spawn groups by number, the player's spawn group and connected flag, and kill messages with killer and weapon.
