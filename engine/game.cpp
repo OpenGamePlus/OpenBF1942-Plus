@@ -1530,6 +1530,7 @@ void Game::hurt(Bot& b, float d, int tag, const Killer* k) {
     voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
     if (b.hp > 0) return;
     b.dead = true, b.died_at = game_time();
+    b.killer = k ? k->who : -1, b.killed_with = k ? k->weapon : "", b.zoomed = false;
     phys.character_position(b.ch, b.pos);
     phys.kill_character(b.ch);
     game.death(b.team, tag);

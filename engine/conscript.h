@@ -23,6 +23,7 @@ class Con {
 public:
     using Scope = std::unordered_map<std::string, std::string>;
     explicit Con(const Vfs& vfs) : vfs_(vfs) {}
+    const Vfs& vfs() const { return vfs_; }
 
     // Engine-side loading (docs/formats/conscript.md "What the engine loads by itself").
     // bf1942/game/init.con, the level's Init, animations, every script of objects/, the mode, static objects, materials

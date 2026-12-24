@@ -12,7 +12,7 @@ namespace {
 constexpr float kDeg = 57.29578f;
 constexpr uint16_t kSpawnsId = 513, kScoreId = 514, kFirstObject = 515;  // as in the recording
 constexpr size_t kPacketBits = 1000 * 8;  // the original client reads a payload into a fixed buffer of 1,024 bytes
-constexpr uint32_t kAnyGroup = 255;       // a SpawnRequest of our client: wherever its side can (the original names a group)
+constexpr uint32_t kAnyGroup = 127;       // a SpawnRequest of our client: wherever its side can (the original names a group)
 constexpr size_t kEventBits = 250 * 8;    // of them for events, as the original
 // Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
 // look field by 1 / 38 of its range; that range as +-85 degrees is ours (unverified).
@@ -33,7 +33,7 @@ uint32_t used(const Component& c) {
         case Component::Bundle: return 0x7;
         case Component::Firearm: return 0x3;
         case Component::Kit: return 0xe;
-        case Component::ControlPoint: return 0x1;
+        case Component::ControlPoint: return 0x3;
         case Component::Player: return 1u << 1 | 1u << 3 | 1u << 11 | 1u << 13 | 1u << 23;
         case Component::Score: return 1u << 8 | 1u << 9 | 1u << 19 | 1u << 20;
         case Component::Spawns: return c.a >= 32 ? 0xffffffffu : (1u << std::max(c.a, 0)) - 1;
@@ -65,7 +65,7 @@ uint32_t changed(const Component& c, const State& a, const State& b) {
     } else if (c.kind == Component::Spawns) {
         for (const auto& [i, g] : a.groups) {
             auto o = b.groups.find(i);
-            bit(i, o == b.groups.end() || o->second.team != g.team || o->second.active != g.active);
+            bit(i, o == b.groups.end() || o->second.team != g.team || o->second.active != g.active || o->second.x != g.x || o->second.z != g.z);
         }
     }
     return m & used(c);
@@ -90,11 +90,18 @@ GameEvent make(uint8_t id, std::vector<uint32_t> n = {}, std::vector<float> f = 
     return {id, std::move(n), std::move(f), std::move(s)};
 }
 
-int spawn_group_count(const Con& con) {
-    auto s = con.settings.find("spawnpointmanager");
-    if (s == con.settings.end()) return 0;
-    return static_cast<int>(std::min<size_t>(32, static_cast<size_t>(std::count_if(s->second.begin(), s->second.end(), [](const auto& l) { return l.first == "group"; }))));
+// The state bits of BFSoldier, checked against the keys and the animations of the recording. Left out: 0x1f00 the
+// recoil's state, 0x4000 seen in jumps and falls.
+int32_t soldier_bits(const SoldierState& b) {
+    int32_t m = 0;
+    const std::pair<bool, int32_t> bits[] = {{b.forward > 0, 0x1}, {b.forward < 0, 0x2}, {b.right < 0, 0x4}, {b.right > 0, 0x8},
+                                             {b.parachute, 0x10}, {b.zoomed, 0x20}, {b.on_ground, 0x40}, {b.alt_held, 0x80}};
+    for (auto [on, bit] : bits)
+        if (on) m |= bit;
+    return m;
 }
+
+int spawn_group_count(const Con& con) { return static_cast<int>(std::min<size_t>(32, spawn_group_numbers(con).size())); }
 
 const ConObject* find_template(const Con& con, const std::string& name) {
     auto ts = con.templates.find("objecttemplate");
@@ -147,6 +154,14 @@ std::string clean_name(const std::string& s) {
 
 }  // namespace
 
+std::set<int> spawn_group_numbers(const Con& con) {
+    std::set<int> all;
+    if (auto s = con.settings.find("spawnpointmanager"); s != con.settings.end())
+        for (const auto& [m, a] : s->second)
+            if (m == "group" && !a.empty()) all.insert(std::atoi(a[0].c_str()));
+    return all;
+}
+
 std::array<float, 4> to_quat(const Mat4& w) {
     const auto m = [&](int r, int c) { return w.m[c * 4 + r]; };
     float x, y, z, s;
@@ -177,16 +192,38 @@ Mat4 from_quat(const std::array<float, 4>& q) {
 
 std::vector<std::string> animation_states(const Con& con) {
     std::vector<std::string> out;
+    std::set<std::string> have;
     std::string cur;
-    if (auto s = con.settings.find("animationstatemachine"); s != con.settings.end())
-        for (const auto& [m, a] : s->second) {
-            if (m == "createstate" && !a.empty()) out.push_back(cur = lower(a[0]));
-            if ((m != "copystate" && m != "copystate2") || a.size() < 2) continue;
-            std::string name = cur;  // the state just made, for another weapon
-            const std::string from = lower(a[1]);
-            if (size_t i = name.find(from); i != std::string::npos) name.replace(i, from.size(), lower(a[0]));
-            out.push_back(name);
+    std::vector<std::string> anims;  // of the state just made: third person ("" when missing), first person
+    const auto add = [&](std::vector<std::string>& to, const std::string& path) {
+        if (to.size() >= 2 || !con.vfs().has(path)) return;
+        if (to.empty() && path.find("1p") != std::string::npos) to.emplace_back();
+        to.push_back(path);
+    };
+    const auto swap = [](std::string s, const std::string& from, const std::string& to) {
+        for (size_t i = 0; !from.empty() && (i = s.find(from, i)) != std::string::npos; i += to.size()) s.replace(i, from.size(), to);
+        return s;
+    };
+    auto s = con.settings.find("animationstatemachine");
+    if (s == con.settings.end()) return out;
+    for (const auto& [m, a] : s->second) {
+        if (m == "createstate" && !a.empty()) {
+            cur = a[0], anims.clear();
+            out.push_back(lower(cur)), have.insert(out.back());
+        } else if (m == "addanimation" && !a.empty()) {
+            add(anims, a[0]);
+        } else if ((m == "copystate" && a.size() >= 5) || (m == "copystate2" && a.size() >= 2)) {
+            const std::string name = lower(swap(cur, a[1], a[0]));
+            if (have.count(name)) continue;
+            const std::string &third = m == "copystate" ? a[2] : a[0], &first = m == "copystate" ? a[4] : a[0];
+            const bool upper = lower(cur).rfind("ub_", 0) == 0;
+            std::vector<std::string> own;
+            for (size_t i = 0; i < anims.size(); ++i)
+                if (!anims[i].empty()) add(own, swap(anims[i], a[1], i == 1 || (anims.size() == 1 && !upper) ? first : third));
+            if (!anims.empty() && own.empty()) continue;
+            out.push_back(name), have.insert(name);
         }
+    }
     return out;
 }
 
@@ -526,8 +563,13 @@ void GameServer::update() {
             broadcast(player_event(i, true));
         }
         if (!s.dead && (b.dead || b.life != s.life)) {
-            if (s.item) broadcast(make(kExitVehicle, {1, n}));
-            broadcast(make(kScoreMsg, {4, n}));
+            const bool killed = b.killer >= 0 && b.killer != who;
+            const bool enemy = killed && soldiers[static_cast<size_t>(b.killer)].team != b.team;
+            const ConObject* with = find_template(*con_, b.killed_with);
+            // A last field of the first event, not read by the client, is left 0 (what was hit, by the server's code)
+            if (killed) broadcast(make(kScoreMsg, {enemy ? 3u : 6u, static_cast<uint32_t>(b.killer), n, with ? static_cast<uint32_t>(with->id) : 0u, 0}));
+            broadcast(make(kScoreMsg, {enemy ? 5u : 4u, n}));  // 5: without its own message
+            broadcast(make(kExitVehicle, {1, n}));
             broadcast(make(kSetDefaultVehicle, {n, player_camera(who)}));
             s.dead = true, s.veh = s.seat = -1, s.item = 0;
         }
@@ -550,9 +592,9 @@ void GameServer::update() {
             if (s.item) broadcast(make(kSetVehicle, {n, s.item}));
         }
         State& p = things_.at(player_net(who)).o.states[0];
-        p.n[1] = b.team, p.n[3] = std::min(b.deaths, 255), p.n[11] = b.kills, p.n[13] = static_cast<int>(std::ceil(b.spawn_in)), p.n[23] = b.kit;
+        p.flag = true, p.n[1] = b.spawn_group, p.n[3] = std::min(b.deaths, 255), p.n[11] = b.kills, p.n[13] = static_cast<int>(std::ceil(b.spawn_in)), p.n[23] = b.kit;
         State& cam = things_.at(player_camera(who)).o.states[0];
-        cam.position = {b.pos[0], b.pos[1] + 2, b.pos[2]}, cam.rotation = to_quat(rotation_ypr(b.yaw, 0, 0));
+        if (s.soldier) cam.position = {b.pos[0], b.pos[1] + 2, b.pos[2]}, cam.rotation = to_quat(rotation_ypr(b.yaw, 0, 0));  // else where it waits
         if (!s.soldier) continue;
         set(things_.at(s.soldier), Component::Soldier, [&](const Component& c, State& t) {
             t.n[7] = b.dead ? 0 : std::clamp(static_cast<int>(std::ceil(b.hp)), 0, std::max(c.a, 0));
@@ -561,7 +603,8 @@ void GameServer::update() {
             if (b.dead) return;
             std::copy(b.pos, b.pos + 3, t.position.begin()), std::copy(b.vel, b.vel + 3, t.velocity.begin());
             t.rotation = to_quat(rotation_ypr(b.yaw, 0, 0)), t.f[4] = b.pitch / kUpRange;
-            t.n[8] = item_index(*con_, b.weapon), t.n[11] = b.parachute ? 0x10 : 0;
+            t.n[8] = item_index(*con_, b.weapon), t.n[11] = soldier_bits(b);
+            t.n[12] = static_cast<int32_t>((std::lround(b.right * 127) & 0xff) | (std::lround(b.forward * 127) & 0xff) << 8);
         });
         if (!s.kit) continue;
         for (int k = 0; k < roots_.at(s.kit).count; ++k) {
@@ -574,20 +617,16 @@ void GameServer::update() {
     }
     const Conquest& q = game_->rules();
     for (const auto& [i, id] : flags_)
-        if (id) set(things_.at(id), Component::ControlPoint, [&](const Component&, State& s) { s.n[0] = q.flags[static_cast<size_t>(i)].team; });
+        if (id) set(things_.at(id), Component::ControlPoint, [&](const Component&, State& s) { s.n[0] = q.flags[static_cast<size_t>(i)].team, s.n[1] = 1; });
     State& score = things_.at(kScoreId).o.states[0];
     for (size_t t = 1; t <= 2; ++t) score.n[8 + 11 * (t - 1)] = q.score[t], score.n[9 + 11 * (t - 1)] = static_cast<int>(std::ceil(q.tickets[t]));
-    if (auto s = con_->settings.find("spawnpointmanager"); s != con_->settings.end()) {
-        std::map<int, int> teams;
-        const auto at = game_->spawn_groups(teams);
-        int bit = 0;
-        for (const auto& [m, a] : s->second) {
-            if (m != "group" || a.empty() || bit >= 32) continue;
-            const int g = std::atoi(a[0].c_str());
-            State::Group& out = things_.at(kSpawnsId).o.states[0].groups[bit++];
-            if (auto p = at.find(g); p != at.end())
-                out = {static_cast<uint8_t>(teams[g]), static_cast<uint8_t>(std::clamp(p->second[0] / 8, 0.0f, 255.0f)), static_cast<uint8_t>(std::clamp(p->second[1] / 8, 0.0f, 255.0f)), teams[g] != 0};
-        }
+    const auto at = game_->spawn_groups();
+    int bit = 0;
+    for (int g : spawn_group_numbers(*con_)) {
+        if (bit >= 32) break;
+        State::Group& out = things_.at(kSpawnsId).o.states[0].groups[bit++];
+        const auto byte = [](float v) { return static_cast<uint8_t>(std::clamp(v * 255, 0.0f, 255.0f)); };
+        if (auto p = at.find(g); p != at.end()) out = {static_cast<uint8_t>(p->second.team), byte(p->second.x), byte(p->second.z), p->second.active};
     }
     if (q.winner != winner_) winner_ = q.winner, broadcast(make(kGameStatus, {2}));
 }
@@ -640,7 +679,19 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
             c.input = p.last, c.id = control, c.position = {s.pos[0], s.pos[1], s.pos[2]};
             c.states = things_.at(control).o.states;
             if (control == player_camera(p.who)) c.position = c.states[0].position;
-            for (size_t i = 0; i < c.states.size(); ++i) c.states[i].mask = used(things_.at(control).o.parts[i]);
+            for (size_t i = 0; i < c.states.size(); ++i) {
+                const Component& part = things_.at(control).o.parts[i];
+                State& own = c.states[i];
+                own.mask = used(part);
+                if (part.kind != Component::Soldier) continue;
+                // Whole, for the client to predict from: without the acceleration it takes the arms' animation from us
+                // too, starting it over with every packet. On foot the original's friction is 0.663 of the velocity,
+                // and gravity's last step stays in the velocity.
+                own.mask = 0x3fff;
+                if (!s.on_ground) continue;
+                own.velocity[1] -= 0.98f;
+                for (size_t k = 0; k < 3; k += 2) own.friction[k] = -0.663f * own.velocity[k];
+            }
         }
         BitWriter empty;
         write(empty, g, lookup);

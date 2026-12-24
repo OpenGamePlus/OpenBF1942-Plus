@@ -91,7 +91,13 @@ struct SoldierState {
     bool parachute = false;
     int kills = 0, deaths = 0;   // kills: less those of its own team
     float spawn_in = 0;          // dead: seconds to the next spawn wave
+    int spawn_group = 0;         // dead: where it asked to come back
+    int killer = -1;             // dead: who killed it (index), with what (template); -1: nobody
+    std::string killed_with;
+    float forward = 0, right = 0;  // the way it steps, -1 to 1
+    bool on_ground = false, zoomed = false, alt_held = false;
 };
+struct SpawnGroup { int team = 0; bool active = false; float x = 0, z = 0; };  // of the map's width
 struct VehicleState {
     std::string name;
     int life = 1;              // rises each time it comes back
@@ -206,7 +212,7 @@ public:
     std::array<float, 3> player_position() const;
     void push_player(const float by[3]);                 // the server has the player elsewhere: a correction
     std::string kit_template(int tm, int kit) const { auto k = kits.find({tm, kit}); return k == kits.end() ? "" : k->second; }
-    std::map<int, std::array<float, 2>> spawn_groups(std::map<int, int>& teams) const;  // group: x and z of its first point; its team
+    std::map<int, SpawnGroup> spawn_groups() const;
 
     // The vehicle under control: its template, position and engine load 0..1; "" on foot.
     struct LoopSound {
@@ -381,6 +387,8 @@ private:
         int order_area = -1;  // the strategic AI area it was last sent to, and the point picked there
         float order_at[2] = {};
         float died_at = 0;
+        int killer = -1;          // who killed it (index), with what (template); -1: nobody
+        std::string killed_with;
         WeaponDef weapon;
         Ammo ammo;
         Deviation dev;  // shortcut: one for all its weapons (the original keeps one per weapon)
@@ -419,6 +427,7 @@ private:
         float pitch = 0, move_f = 0, move_r = 0;
         std::vector<std::pair<WeaponDef, Ammo>> loadout;
         size_t slot = 0;
+        bool zoomed = false, alt_held = false;  // as the player's own zoom
     };
     // A client's game: which place shows which player, which vehicle which object, and the held models by weapon (its own
     // soldier's apart: drawn over everything in first person)

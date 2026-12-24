@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-24 — An original client plays on `obf_server` (E2)
+
+- The original client joined, spawned and played on foot on Berlin. Found with it and fixed: animation numbers (copies for weapons without the animation take none: arms held rifles as knives, the dead sat), the control state of one's soldier (all 14 fields, state bits, steps), spawn groups by number, the player's spawn group and connected flag, and kill messages with killer and weapon.
+- The numbers now fit the recording whole: in 1,304 states the animation's weapon is the one in hand. The fixes to animations, control state and kills are checked against the recording and the decompiled client, not yet in a second session.
+- Next: that session, with vehicles; then a new round as the original sends it.
+
 ## 2026-12-24 — The joining sequence as the original's (E2)
 
 - `obf_server`'s joining sequence compared with the 2026-11-13 recording and the decompiled client and server, and corrected: Challenge product, map and level fields, every player's camera, the remote and bot flags of `CreatePlayer`, round times, spawn group instead of team, 250 bytes of events a packet and packets under the client's 1,024-byte buffer. A client that is loading now reports what it gets by pinging.

@@ -5,6 +5,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,8 +22,8 @@ constexpr float kTickRate = 30;  // actions and object updates per second, as th
 Action to_action(const GameInput& in, float turn, float up, bool on_foot);
 GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& turn, float& up);
 
-// The animation states' names by number: the order the level's scripts create them in. (Checked on the recording up to
-// 313; from about 350 on its numbers do not fit this order.)
+// The animation states' names by number: the order the level's scripts create them in. A copy for another weapon counts
+// only when its name is new and one of its animations exists.
 std::vector<std::string> animation_states(const Con& con);
 
 // Rotations travel as the conjugate of the usual (active) quaternion of the matrix, x y z w.
@@ -35,6 +36,9 @@ struct Thing {  // one networked object on either side
     uint16_t root = 0;   // that object's id: its seats and weapons follow it
     uint32_t told = 0;   // client: the fields of its first component that have come; the rest are only zero
 };
+
+// The level's spawn groups in the spawn manager's order, which is by number and not as the scripts make them
+std::set<int> spawn_group_numbers(const Con& con);
 
 class GameServer {
 public:

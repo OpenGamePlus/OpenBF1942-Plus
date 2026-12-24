@@ -1190,6 +1190,30 @@ int main() {
         assert(acks.bits == 0xffffffffu && acks.last == 5);
     }
 
+    {  // spawn groups go by number, each once, whatever the scripts' order
+        Vfs v;
+        v.add("bf1942/levels/lvl/conquest.con", bytes("spawnPointManager.group 64\nspawnPointManager.group 2\nspawnPointManager.group 1\nspawnPointManager.group 2\n"));
+        Con c(v);
+        c.load_level("Lvl");
+        assert(net::spawn_group_numbers(c) == (std::set<int>{1, 2, 64}));
+    }
+
+    {  // an animation state copied for a weapon without its animations takes no number
+        Vfs v;
+        for (const char* f : {"a/3pThompson.baf", "a/1pThompson.baf", "a/1pBar.baf", "a/3pColt.baf", "b/1pThompson.baf", "b/1pColt.baf"}) v.add(f, bytes("x"));
+        v.add("bf1942/levels/lvl/conquest.con", bytes(
+            "AnimationStateMachine.createState Lb_Stand\n"
+            "AnimationStateMachine.createState Ub_AimThompson\nAnimationStateMachine.addAnimation a/3pThompson.baf 1 1\n"
+            "AnimationStateMachine.addAnimation a/1pThompson.baf 1 1\n"
+            "AnimationStateMachine.copyState2 Bar Thompson\nAnimationStateMachine.copyState2 Mp40 Thompson\n"
+            "AnimationStateMachine.copyState2 Bar Thompson\nAnimationStateMachine.copyState Walter Thompson Colt 1 Walter 1\n"
+            "AnimationStateMachine.createState Ub_IdleThompson\nAnimationStateMachine.addAnimation b/1pThompson.baf 1 1\n"
+            "AnimationStateMachine.copyState Walter Thompson Colt 1 Walter 1\nAnimationStateMachine.createState Ub_Die\n"));
+        Con c(v);
+        c.load_level("Lvl");
+        assert(net::animation_states(c) == (std::vector<std::string>{"lb_stand", "ub_aimthompson", "ub_aimbar", "ub_aimwalter", "ub_idlethompson", "ub_die"}));
+    }
+
     // Networked play (netgame.h): input as actions and back, rotations, seats. The whole of it: obf_sim --net, on game data
     {
         using namespace obf;

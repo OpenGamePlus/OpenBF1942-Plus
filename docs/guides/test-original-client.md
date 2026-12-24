@@ -1,6 +1,6 @@
 # Joining our server with the original client (roadmap E1 / E2)
 
-A 10-minute check: the original `BF1942.exe` joins `obf_server`, our server. Started without a game, as in step 1, it answers the connection request, keeps the link alive and logs everything that happens, but sends no game data. After connecting, the client waits for the server's first game event (the Challenge, [network.md](../formats/network.md#game-events)), so **expect it to hang on the connecting screen, then time out or show a message**. That is the expected result. What matters is the log: whether the original accepts our handshake, pings and pongs, and how long it waits.
+A 10-minute check: the original `BF1942.exe` joins `obf_server`, our server. To play on it go straight to step 4. Started without a game, as in step 1, the server answers the connection request, keeps the link alive and logs everything that happens, but sends no game data. After connecting, the client waits for the server's first game event (the Challenge, [network.md](../formats/network.md#game-events)), so **expect it to hang on the connecting screen, then time out or show a message**. That is the expected result. What matters is the log: whether the original accepts our handshake, pings and pongs, and how long it waits.
 
 **Privacy.** The log holds IP addresses of your machines, but no player name, CD key or packet contents (only sizes and the 6-bit stream-manager mask). Keep it outside the repository anyway; give the agent its path or paste it.
 
@@ -48,13 +48,23 @@ Restart `obf_server` with `--password secret` and join again as in step 2 (no pa
 
 ## 4. Optional: with a game (3 min)
 
-Start it with a level and join again as in step 2:
+Start it with a level:
 
 ```
-build/obf_server "<BF1942_DIR>" bf1942 berlin --port 14567 --seconds 300 | tee ~/obf_server-game-<date>.log
+build/obf_server "<BF1942_DIR>" bf1942 berlin --port 14567 --seconds 600 | tee ~/obf_server-game-<date>.log
 ```
 
-Now it sends what a recorded original server sent on joining, compared with it event by event. The server stops after 5 minutes here; a new round is not yet sent as the original does, so judge only the first. Whether the original client accepts it is **unknown**: note how far it gets (connecting, loading, the spawn screen, in the game) and what it says or whether it crashes. This log holds the player's name when the client takes part in a kill.
+and join from a Windows command prompt in `<BF1942_DIR>`, with the mod named too:
+
+```
+BF1942.exe +restart 1 +game bf1942 +joinServer <WSL_IP>:14567 +isInternet 0
+```
+
+**Known to work (2026-12-24, Berlin):** it joins, loads, shows the spawn screen with its points, spawns with every kit, walks, shoots, dies and spawns again; tickets, flags, minimap, names, health and ammunition are right. **Not tried:** vehicles, other levels, a new round (not yet sent as the original does, so judge only the first).
+
+- Start `BF1942.exe` itself. A launcher that makes the window borderless may start a second copy without the arguments, which joins nothing.
+- The game may open in a window. Leave the window alone while it loads: a client whose window was changed then crashed once (cause not confirmed).
+- Print Screen saves a picture in `<BF1942_DIR>/ScreenShots`. Pictures and this log hold player names: keep them out of the repository.
 
 ## 5. Hand it over
 

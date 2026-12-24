@@ -105,7 +105,7 @@ struct State {
     std::array<int32_t, 25> n{};
     std::array<float, 10> f{};
     bool flag = false;  // Soldier: on a moving object; Player: the last flag
-    struct Group { uint8_t team = 0, x = 0, z = 0; bool active = false; };  // x and z: metres / 8
+    struct Group { uint8_t team = 0, x = 0, z = 0; bool active = false; };  // x and z: of 255 across the map
     std::map<int, Group> groups;  // Spawns: by the group's bit
 };
 

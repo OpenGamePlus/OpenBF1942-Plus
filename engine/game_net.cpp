@@ -69,6 +69,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     }
     b.move_f = b.move_r = 0;
     if (b.veh >= 0) {
+        b.zoomed = b.alt_held = false;
         Veh& v = vehicles[static_cast<size_t>(b.veh)];
         if (in.seat >= 0 && static_cast<size_t>(in.seat) < v.seats.size() && v.seats[static_cast<size_t>(in.seat)].who == -2) {
             if (b.vseat == 0) phys.drive(v.id, 0, 0);
@@ -100,6 +101,9 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (in.reload) b.ammo.reload(t, b.weapon);
     b.move_f = in.forward, b.move_r = in.right, b.moving = in.forward != 0 || in.right != 0;
     walk(b.ch, b.yaw / 57.29578f, b.posture, in.forward, in.right, in.jump, in.slow);
+    if (in.alt_fire && !b.alt_held && b.weapon.zoom_fov > 0) b.zoomed = !b.zoomed;
+    b.alt_held = in.alt_fire;
+    if (b.ammo.reloading(t) || in.select >= 0) b.zoomed = false;
     const bool pull = in.fire && !(b.weapon.fire_once && b.fire_held);
     b.fire_held = in.fire;
     if (!pull || b.weapon.name.empty()) return;
@@ -221,7 +225,9 @@ std::vector<SoldierState> Game::soldier_states() const {
         std::copy(b.pos, b.pos + 3, s.pos);
         if (!b.dead && b.veh < 0) {
             phys.character_position(b.ch, s.pos), phys.character_velocity(b.ch, s.vel);
-            s.parachute = phys.parachute_open(b.ch);
+            s.parachute = phys.parachute_open(b.ch), s.on_ground = phys.character_on_ground(b.ch);
+            s.forward = b.human ? b.move_f : b.moving ? 1.0f : 0.0f, s.right = b.move_r;
+            s.zoomed = b.zoomed && now >= b.last_shot + b.weapon.unzoom, s.alt_held = b.alt_held;
         }
         SoldierView v;
         soldier_view(b, v);
@@ -230,6 +236,8 @@ std::vector<SoldierState> Game::soldier_states() const {
         const Ammo& a = side ? b.side_ammo : b.ammo;
         s.weapon = side ? b.sidearm.name : b.weapon.name;
         if (!a.unlimited) s.rounds = a.rounds, s.mags = a.spare;
+        if (b.dead && b.wants_spawn) s.spawn_group = b.spawn_group;
+        if (b.dead) s.killer = b.killer, s.killed_with = b.killed_with;
         if (b.dead) s.spawn_in = std::max(0.0f, next_wave(b.died_at) - now);
         out.push_back(std::move(s));
     }
@@ -499,13 +507,17 @@ void Game::show_player(const SoldierState& s, int veh, int at) {
     if (s.rounds >= 0 && lower(hand.name) == lower(s.weapon)) hand_ammo.rounds = s.rounds, hand_ammo.spare = std::max(0, s.mags), hand_ammo.reload_until = -1;
 }
 
-std::map<int, std::array<float, 2>> Game::spawn_groups(std::map<int, int>& teams) const {
-    std::map<int, std::array<float, 2>> at;
+std::map<int, SpawnGroup> Game::spawn_groups() const {
+    std::map<int, SpawnGroup> all;
+    std::map<int, int> points;
+    for (const auto& [group, tm] : group_team_) all[group].team = tm;
     for (const SpawnPt& sp : spawn_points) {
-        at.emplace(sp.group, std::array<float, 2>{sp.pos[0], sp.pos[2]});
-        teams[sp.group] = spawn_team(sp, 1);
+        SpawnGroup& g = all[sp.group];
+        const float n = static_cast<float>(++points[sp.group]);  // the middle of its points
+        g.x += (sp.pos[0] / info.world_size - g.x) / n, g.z += (sp.pos[2] / info.world_size - g.z) / n;
+        if (const int tm = spawn_team(sp, 1)) g.team = tm, g.active = true;
     }
-    return at;
+    return all;
 }
 
 }  // namespace obf
