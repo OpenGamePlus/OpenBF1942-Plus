@@ -76,4 +76,4 @@ Give the agent:
 
 ## If WSL is not available
 
-`obf_server.exe` is in the Windows release zip and runs the same way in a command prompt (allow it through Windows Firewall when asked). On the same machine as the client, join `127.0.0.1:14567`; whether the original client accepts a server on its own machine with no LAN server around is **unverified**, so the WSL route comes first.
+`obf_server.exe` is in the Windows release zip and runs the same way in a command prompt (allow it through Windows Firewall when asked). On the same machine as the client, join `127.0.0.1:14567`; the original client accepts it (2026-12-26, zip build, no LAN server around).

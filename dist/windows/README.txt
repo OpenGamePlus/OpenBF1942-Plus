@@ -13,6 +13,8 @@ Playing
 1. Unzip anywhere (or into your Battlefield 1942 folder).
 2. Run play.bat. The first time it asks for your Battlefield 1942 folder,
    the one that holds Mods\.
+   The first start can take a minute or two with nothing on screen: the
+   programs are not signed and some antivirus programs check them first.
 3. With no arguments it opens the original main menu. Choose SINGLEPLAY,
    INSTANT BATTLE, a level and a team, then START: conquest against bots.
    The profile panel (USE, NEW, DELETE) saves to your game's

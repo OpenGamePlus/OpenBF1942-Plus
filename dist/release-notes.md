@@ -8,7 +8,7 @@
 BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
 ```
 
-From another PC, use the server PC's address. `README.txt` has the details.
+The first start can take a minute or two with nothing on screen: the programs are not signed, and some antivirus programs check them first. From another PC, use the server PC's address. `README.txt` has the details.
 
 **We need your reports.** One person has played this, on Berlin only. What we most want to know:
 - Aircraft, ships and landing craft: do they fly, steer and shoot as they should?

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — Release v0.3.0 prepared (E2)
+
+- The zip gains `server.bat` (keeps `server.log`); notes, README.txt and the bug form ask testers for original clients on aircraft, ships, other levels and several people.
+- The zip tried on Windows: the original client joined its server at `127.0.0.1` in 4 s; menu and a level open. An antivirus held each new program for up to about 90 s on its first start.
+- Both level sweeps clean, 78 of 78 (against bots, and over the network).
+
 ## 2026-12-26 — Stationary machine guns turn (E2)
 
 - An original client's player could not aim a stationary MG42. The orders arrived; the template names its inputs by number (`setInputToYaw 4`), and we read names only. The Browning, the Panzer IV's machine gun and six XPack2 vehicles do the same.
