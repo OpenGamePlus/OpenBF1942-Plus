@@ -169,6 +169,19 @@ static void test_replica() {
     assert(p.events.list[6].s[0].size() == 64 && p.events.list[6].s[0].c_str() == std::string("_ClientID_1"));
     const Control& q = p.ghosts.control;
     assert(q.input == -1 && q.position == c.position && q.states[0].n[7] == 30 && std::fabs(q.states[0].rotation[3] + 0.8f) < 1e-4f);
+    {  // a control state against a whole one sent before: position, velocity and spin add up, the rest is as told
+        Control d = c;
+        d.delta = true, d.states[0].mask = 0x83, d.states[0].position = {1, 0, -2}, d.states[0].velocity = {0.5f, 0, 0}, d.states[0].n[7] = 12;
+        Ghosts later;
+        later.has_control = true, later.control = d;
+        BitWriter w2;
+        w2.u(4, 6), write(w2, later, lookup);
+        assert(!read_payload(w2.bytes(), lookup).ghosts.control.whole);  // that state never came
+        ids[600].baselines[5].resize(1), ids[600].baselines[5][0].position = {1800, 40, 1700}, ids[600].baselines[5][0].velocity = {0, 0, 3};
+        const Control got = read_payload(w2.bytes(), lookup).ghosts.control;
+        assert(got.whole && std::fabs(got.states[0].position[0] - 1801) < 1e-3f && std::fabs(got.states[0].position[2] - 1698) < 1e-3f);
+        assert(std::fabs(got.states[0].velocity[0] - 0.5f) < 1e-3f && std::fabs(got.states[0].velocity[2] - 3) < 1e-3f && got.states[0].n[7] == 12);
+    }
     const Ghost& r = p.ghosts.list[0];
     assert(r.initial && std::fabs(r.states[0].position[0] - 1500.25f) < 1e-3f && std::fabs(r.states[0].velocity[2] - 9) < 1e-3f && r.states[0].n[4] == 73);
     assert(r.states[1].n[3] == 3 && r.states[1].n[24] == 77 && std::fabs(r.states[2].position[1] + 0.2f) < 2e-3f && std::fabs(r.states[4].f[0] + 0.25f) < 1e-4f);

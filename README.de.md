@@ -92,7 +92,7 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 4. **Vollständige Soldaten und Waffen** (größtenteils erledigt), **Fahrzeugbesatzungen** (Land, See und Piloten erledigt), **Effekte** (Partikel und brennende Wracks erledigt).
 5. **Originaltreue**: das Original messen und kalibrieren (Geschwindigkeiten von Panzern und Soldaten erledigt).
 6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü führt bis zu einem Gefecht).
-7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf Berlin), dann unser Client auf Originalservern.
+7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf Berlin), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß auf Berlin; bisher nur Server im LAN-Modus ohne Inhaltsprüfung).
 8. **Rendering**, **Verteilung** (ein Windows-Zip zu jedem Release; Builds für Linux, Breitbild, Mods).
 
 ## Für Mitwirkende

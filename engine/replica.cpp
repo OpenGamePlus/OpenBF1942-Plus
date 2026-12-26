@@ -51,13 +51,15 @@ constexpr int range_bits(int64_t max) {
 constexpr int kAnimStateBits = 11;  // retail bf1942's state machine; shortcut: a mod with 2,047 states or more needs its own
 const Vec kZero{};
 
-// full: the control object's precision (32-bit quaternions)
+// full: the control object's precision (32-bit quaternions); from: the state its position, velocity and spin are told against
 template <class S, class T>
-void state(S& s, const Component& c, T& e, const Vec& base, bool full) {
+void state(S& s, const Component& c, T& e, const Vec& at, bool full, const State* from = nullptr) {
+    const Vec& base = from ? from->position : at;
     const auto bit = [&](int i) { return (e.mask >> i & 1) != 0; };
     const auto number = [&](int i, int n) { if (bit(i)) s.u(e.n[static_cast<size_t>(i)], n); };
     const auto scalar = [&](int i, int n) { if (bit(i)) s.sf(e.f[static_cast<size_t>(i)], n); };
-    const auto vec = [&](int i, auto& v, float scale) { if (bit(i)) s.cvec(v, scale, kZero); };
+    const auto vec = [&](int i, auto& v, float scale, const Vec& zero = kZero) { if (bit(i)) s.cvec(v, scale, zero); };
+    const Vec &still = from ? from->velocity : kZero, &unturned = from ? from->spin : kZero;
     const int q = full ? 32 : 16;
     switch (c.kind) {
         case Component::Body:
@@ -65,7 +67,7 @@ void state(S& s, const Component& c, T& e, const Vec& base, bool full) {
             if (bit(1)) s.cvec(e.position, 0.0005f, base);
             if (bit(0)) s.quat(e.rotation, q);
             if (c.a) {
-                vec(2, e.velocity, 0.001f), vec(5, e.acceleration, 0.0001f), vec(3, e.spin, 0.001f);
+                vec(2, e.velocity, 0.001f, still), vec(5, e.acceleration, 0.0001f), vec(3, e.spin, 0.001f, unturned);
                 vec(6, e.spin_acceleration, 0.0001f), vec(8, e.friction, 0.0001f), vec(9, e.spin_friction, 0.0001f);
                 number(7, 1);
             }
@@ -76,7 +78,7 @@ void state(S& s, const Component& c, T& e, const Vec& base, bool full) {
             s.u(e.mask, 14), s.u(e.flag, 1);
             if (bit(0)) s.cvec(e.position, 0.001f, base);
             if (bit(2)) s.quat(e.rotation, q);
-            vec(1, e.velocity, 0.001f), vec(9, e.acceleration, 0.0001f), vec(10, e.friction, 0.0001f);
+            vec(1, e.velocity, 0.001f, still), vec(9, e.acceleration, 0.0001f), vec(10, e.friction, 0.0001f);
             scalar(3, 16), scalar(4, 16);
             number(5, kAnimStateBits), number(6, kAnimStateBits), number(12, 16);
             if (c.a) number(7, range_bits(c.a));
@@ -297,11 +299,11 @@ GameEvent read_event(BitReader& r) {
     return e;
 }
 
-std::vector<State> read_states(BitReader& r, const Object& o, const Vec& base, bool full) {
+std::vector<State> read_states(BitReader& r, const Object& o, const Vec& base, bool full, const std::vector<State>* from = nullptr) {
     std::vector<State> out = o.states;
     out.resize(o.parts.size());
     In in{r};
-    for (size_t i = 0; i < out.size(); ++i) state(in, o.parts[i], out[i], base, full);
+    for (size_t i = 0; i < out.size(); ++i) state(in, o.parts[i], out[i], base, full, from && i < from->size() ? &(*from)[i] : nullptr);
     return out;
 }
 
@@ -335,7 +337,9 @@ Ghosts read_ghosts(BitReader& r, const Lookup& lookup) {
         c.delta = r.u(1) != 0, c.baseline = static_cast<uint8_t>(r.u(3));
         const Object* o = lookup(c.id);
         c.known = o != nullptr;
-        if (o) c.states = read_states(r, *o, c.delta ? kZero : base, true);
+        const auto from = o && c.delta ? o->baselines.find(c.baseline) : std::map<uint8_t, std::vector<State>>::const_iterator{};
+        c.whole = o && (!c.delta || from != o->baselines.end());
+        if (o) c.states = read_states(r, *o, c.delta ? kZero : base, true, c.delta && c.whole ? &from->second : nullptr);
         finish(r, end, c.known);
     }
     for (uint32_t i = 0; i < count; ++i) {

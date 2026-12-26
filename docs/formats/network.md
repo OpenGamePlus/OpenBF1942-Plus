@@ -119,7 +119,7 @@ So the client's 11 constant bits are mask 1, count 3 and the sign of the first f
 
 The server tick counts at 30 Hz from the start of each round: it reached 9,001 at the end of each 5-minute round and restarted at 0.
 
-**Control object state** (the player's own soldier or vehicle): u12 bit length of the rest, s32 number of the last action applied (−1 never travels: no state is sent before the first action), a flag, a compressed vector with scale 1 (always mode 0, so the full position), a u16 networkable id, a flag *delta*, a u3 baseline number, then the object's components as in a ghost update but with 32-bit quaternions. Without *delta* the state is whole and is kept by both sides as that baseline; with it, positions, velocities and the body's angular velocity are relative to the named baseline (Mac client `writeControlObjectState`). **Checked:** all 16,085 control states of the recording (13,396 of them deltas) read exactly their length. In the 2026-11-13 recording the id is always the player's soldier or a vehicle named by `SetDefaultVehicle` / `SetVehicle`, switching to the vehicle on `SetVehicle` and back to the soldier with no event (leaving a vehicle), and 2 (also sent by `SetDefaultVehicle`) before the first spawn and while the player has no soldier (death or round end; unverified which). `bfnet.py track` lists the position and id per packet with the horizontal speed, `bfnet.py tickets` the score manager's ticket changes; on that recording the soldier ran at up to 6.2 m/s (99th percentile) and the driven vehicles reached 12.8–13.9 m/s.
+**Control object state** (the player's own soldier or vehicle): u12 bit length of the rest, s32 number of the last action applied (−1 never travels: no state is sent before the first action), a flag, a compressed vector with scale 1 (always mode 0, so the full position), a u16 networkable id, a flag *delta*, a u3 baseline number, then the object's components as in a ghost update but with 32-bit quaternions. Without *delta* the state is whole and is kept by both sides as that baseline; with it, positions, velocities and the body's angular velocity are relative to the named baseline (Mac client `writeControlObjectState`). The client keeps eight such baselines; `engine/replica.*` resolves them (`Object::baselines`): with the whole recording played into our client, every packet reads, and its soldier's place never moves over 0.69 m between two states in 1,477 m on foot. **Checked:** all 16,085 control states of the recording (13,396 of them deltas) read exactly their length. In the 2026-11-13 recording the id is always the player's soldier or a vehicle named by `SetDefaultVehicle` / `SetVehicle`, switching to the vehicle on `SetVehicle` and back to the soldier with no event (leaving a vehicle), and 2 (also sent by `SetDefaultVehicle`) before the first spawn and while the player has no soldier (death or round end; unverified which). `bfnet.py track` lists the position and id per packet with the horizontal speed, `bfnet.py tickets` the score manager's ticket changes; on that recording the soldier ran at up to 6.2 m/s (99th percentile) and the driven vehicles reached 12.8–13.9 m/s.
 
 **Ghost entries:** u2 kind, u16 networkable id. Kind 0: nothing more. Kind 1: a flag and a u11 bit length, then the object's update (read by its networkable; skipped by the length). Kind 3: the ghost is removed. Kind 2: invalid.
 
@@ -180,7 +180,7 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 
 | Id | Event | Fields | Seen |
 |---|---|---|---|
-| 2 | Ack | u32 | |
+| 2 | Ack | u32 | client, after loading: the checksum of what it loaded ([Joining an original server](#joining-an-original-server)) |
 | 4 | Simulation | flag, f32 | once after joining |
 | 5 | CreateMultipleObjects | u32 template, u16 first networkable id, u4 count | with every spawn (the kit's weapons) |
 | 6 | DestroyObject | u16 networkable id | wrecks removed, round end |
@@ -196,7 +196,7 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 17 | CreatePlayerAck | u8 player | |
 | 19 | Map | flag, u8 and u8 lengths, u8 game mode, two strings | the server's map list (level, mod), one event each. Modes: 1 CTF, 2 conquest (recorded), 3 TDM, 4 co-op, 5 objective |
 | 20 | Challenge | 10 bytes (9 random letters and NUL), s32 product, u8 length + mod name, 8 bytes | with ServerInfo, the server's first events. Product: −1 for bf1942 (recorded); 713 XPack1, 783 XPack2: the client has to prove that expansion's key too, or it leaves with reason 11 (decompiled) |
-| 21 | ChallengeResponse | 73 bytes (begins with the CD-key hash in hex), 3 × u32, s32, 32 bytes, flag | client's answer |
+| 21 | ChallengeResponse | 73 bytes (begins with the CD-key hash in hex), 3 × u32, s32, 32 bytes, flag | client's answer; the two first u32 are checks ([Joining an original server](#joining-an-original-server)) |
 | 22 | GameRules | f32, flag, flag, f32 (conquest, co-op: ticket ratio; TDM, CTF: score limit), u32 round time (s), u32 time gone (s), flag | each round |
 | 23 | WelcomeMsg | u8 length, text, s8 | |
 | 24 | ResetMap | u32: highest object id kept; new objects are numbered from the next on | new round |
@@ -228,6 +228,22 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 Ids 3 (Debug, s32) and 18 (Vote) are registered too. Networkable ids of the level's objects and vehicles start above 512; the template numbers follow the load order ([conscript.md](conscript.md#what-the-engine-loads-by-itself); on Berlin 1741 the Soviet soldier, 2544 the Hanomag, 2827 the Panzer IV, 2949 the T34-85, 2982 the T34). The player's own vehicle is not among the ghost entries while driven (its position comes in the control object), and the engine's gear field of the other tanks stayed at 1 on this recording (bots hardly drove them).
 
 A second client with the same CD key gets 20 packets of handshake and no more until the server restarts (confirmed).
+
+### Joining an original server
+
+Our client on `BF1942_w32ded.exe` 1.61 (**verified** live on Berlin, 2026-12-26: joins, spawns, walks, shoots, reads tickets and vehicles; with `obf_server --connect` and with the window). What the server asks (Linux server, by reading, and the recordings):
+
+| Step | Check | Ours |
+|---|---|---|
+| ChallengeResponse, first u32 | the challenge's first four bytes (little-endian) XOR the CRC-32 of the released `BF1942.exe`, a constant in the server: 0xa14aac64, which is that of the unpatched executable in the maintainer's install. Wrong or missing: disconnected, reason 27 | sent |
+| ChallengeResponse, second u32 | the same with the CRC-32 of `Archives/Objects.rfa` (matches the install's); the server does not compare it | 0 |
+| ChallengeResponse, first string | proof of the CD key: its MD5, a random number and an MD5 over key, number and challenge, 72 characters. Not looked at when the server is in LAN mode (`game.serverInternet 0`) | empty: **LAN mode only** |
+| Ack | the challenge's first four bytes XOR 0x61314213 XOR the content checksum, compared with `game.serverContentCheck` 1 or 2. With 0 any value does, but the event has to come before DatabaseCompleteAck, or: disconnected, reason 27 | 0: **`serverContentCheck 0` only** |
+| SpawnRequest | a real spawn group; our "anywhere", 127, is ignored | one of our side's active groups, from the spawn manager's state |
+
+- CRC-32 here is polynomial 0x04C11DB7, high bit first, start and end inverted (the form bzip2 uses).
+- **Content checksum** (not implemented): the CRC of two numbers, high byte first: the checksum of the textures loaded, and that of every script read, each followed by a line feed, from the level's `Init.con` to `ScoreManagerSettings.con`, `/ai/` folders left out. By reading the Mac client and Linux server; which textures count, and in what order, is open, so the recorded value of Berlin is not reproduced yet.
+- Not tried: vehicles, other levels, a new round live (the recording's two play through), how far our own soldier's prediction is off there.
 
 ### Our networked game
 

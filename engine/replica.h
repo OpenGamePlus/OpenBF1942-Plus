@@ -122,8 +122,9 @@ struct Control {  // the state of what the player controls
     bool flag = false;
     Vec position{};          // the reference of every position in the packet
     uint16_t id = 0;
-    bool delta = false;      // positions and velocities against a state sent before, `baseline`: not resolved here
+    bool delta = false;      // sent as positions and velocities against the last whole state with this number:
     uint8_t baseline = 0;
+    bool whole = true;       // read: `states` are absolute; false when that state (Object::baselines) never came
     bool known = true;
     std::vector<State> states;
 };
@@ -146,6 +147,7 @@ using Components = std::vector<Component>;
 struct Object {
     Components parts;
     std::vector<State> states;  // as last known: an update read on top of it gives the whole state
+    std::map<uint8_t, std::vector<State>> baselines{};  // its whole control states by number, kept by the reader's owner
 };
 // networkable id -> the object, or null. Called after `on_events` saw the packet's events.
 using Lookup = std::function<const Object*(uint16_t)>;

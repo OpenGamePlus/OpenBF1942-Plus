@@ -92,7 +92,7 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre, mer et pilotes faits), **effets** (particules et épaves en flammes faites).
 5. **Fidélité** : mesurer l'original et calibrer (vitesses des chars et des soldats faites).
 6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus** (le menu principal mène à une escarmouche).
-7. **Réseau** : notre propre serveur et client (le jeu original rejoint notre serveur et joue sur Berlin), puis notre client sur des serveurs originaux.
+7. **Réseau** : notre propre serveur et client (le jeu original rejoint notre serveur et joue sur Berlin), puis notre client sur des serveurs originaux (il rejoint et joue à pied sur Berlin ; pour l'instant seulement les serveurs en mode LAN sans contrôle du contenu).
 8. **Rendu**, **distribution** (un zip Windows à chaque version ; builds Linux, écran large, mods).
 
 ## Pour les contributeurs

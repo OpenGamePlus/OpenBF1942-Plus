@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — Our client plays on an original server (E2)
+
+- `obf_server --connect` and the window join `BF1942_w32ded.exe` on Berlin, spawn, walk and shoot. Missing were the answer to the challenge (CRC of the 1.61 executable), the Ack, a real spawn group and control states told against an earlier one, now resolved: the 2026-11-13 recording plays into our client without an error.
+- Only with `serverInternet 0` and `serverContentCheck 0`: no CD-key proof is sent, and the content checksum needs the textures' part, still open. Rejected: sending a recorded checksum, which would vouch for files nobody checked.
+- Next: walk there with the window and measure the prediction, vehicles, other levels; the content checksum. All 78 levels equal in `obf_sim --net`.
+
 ## 2026-12-26 — Release v0.3.0 published (E2)
 
 - The zip gains `server.bat` (keeps `server.log`); notes, README.txt and the bug form ask testers for original clients on aircraft, ships, other levels and several people.

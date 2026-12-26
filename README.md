@@ -92,7 +92,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
 6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu reaches a skirmish).
-7. **Network**: our own server and client (the original game joins our server and plays on Berlin), then our client on original servers.
+7. **Network**: our own server and client (the original game joins our server and plays on Berlin), then our client on original servers (it joins and plays on foot on Berlin; servers in LAN mode without the content check only, so far).
 8. **Rendering**, **distribution** (a Windows zip on every release; Linux builds, widescreen, mods).
 
 ## For contributors

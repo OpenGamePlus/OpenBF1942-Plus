@@ -430,7 +430,7 @@ GameEvent GameServer::rules_event() const {
 }
 
 // What a client needs to know on joining, in the order of the original's sendDatabase. shortcut: SetLevel's constants whose
-// meaning is open go as they were recorded; the content checks (Ack, ChallengeResponse) are roadmap E2.
+// meaning is open go as they were recorded; the client's checks (Ack, ChallengeResponse) are not looked at.
 void GameServer::welcome(Peer& p) {
     const Conquest& q = game_->rules();
     const uint32_t play = static_cast<uint32_t>(q.mode), seconds = static_cast<uint32_t>(q.time_limit);
@@ -844,6 +844,14 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
 
 // ---- client ----
 
+// What the original server asks of a 1.61 client: the CRC-32 (high bit first) its BF1942.exe had when released, by the
+// challenge's first four bytes
+static uint32_t client_check(const std::string& challenge) {
+    uint32_t first = 0;
+    for (size_t i = 0; i < 4 && i < challenge.size(); ++i) first |= static_cast<uint32_t>(static_cast<uint8_t>(challenge[i])) << (8 * i);
+    return first ^ 0xa14aac64;
+}
+
 const State* GameClient::state(uint16_t id, Component::Kind k) const {
     auto t = things_.find(id);
     if (t == things_.end()) return nullptr;
@@ -859,7 +867,8 @@ void GameClient::handle(const GameEvent& e) {
         case kChallenge:
             events_.push(make(kConnectionType, {0}));
             events_.push(make(kCreatePlayer, {static_cast<uint32_t>(team_ & 7), 0, 0, 0, 0, 0, 0, 0, 0}, {}, {name_}));
-            events_.push(make(kChallengeResponse, {0, 0, 0, 0, 0}, {}, {"", ""}));  // shortcut: unanswered; the original server checks it (E2)
+            // shortcut: no CD-key proof, so only servers in LAN mode (game.serverInternet 0) take us; add it from the player's own key for the others
+            events_.push(make(kChallengeResponse, {client_check(e.s[0]), 0, 0, 0xffffffffu, 0}, {}, {"", ""}));
             break;
         case kSetLevel: {
             things_.clear(), players_.clear(), flags_.clear(), parts_.clear(), templates_.clear(), states_.clear();
@@ -880,6 +889,9 @@ void GameClient::handle(const GameEvent& e) {
             tick = 0;
             con_ = on_level_(level_, mode_);  // shortcut: the level loads anew, as the window's game has no way back to the start
             if (!con_) throw std::runtime_error("network: the level " + level_ + " cannot be loaded");
+            break;
+        case kCreateMultipleObjects:  // shots under way, one id each
+            for (uint32_t i = 0; i < e.n[2]; ++i) handle(make(kCreateObject, {e.n[0], (e.n[1] + i) & 0xffff, 0}));
             break;
         case kCreateObject: {
             auto t = templates_.find(static_cast<int>(e.n[0]));
@@ -942,6 +954,9 @@ void GameClient::handle(const GameEvent& e) {
             spawns_ = id(0), score_ = id(1);
             things_[spawns_] = {{{{Component::Spawns, con_ ? spawn_group_count(*con_) : 0, 0, {}}}, std::vector<State>(1)}, "", spawns_};
             things_[score_] = {{{{Component::Score, 0, 0, {}}}, std::vector<State>(1)}, "", score_};
+            // shortcut: no checksum of the scripts and textures loaded, so servers that compare it (game.serverContentCheck
+            // 1 or 2) turn us away; reckon it to join those (network.md)
+            events_.push(make(kAck, {0}));
             events_.push(make(kCreatePlayerAck, {static_cast<uint32_t>(std::max(me_, 0))}));
             events_.push(make(kDatabaseCompleteAck));
             events_.push(make(kConnectionType, {5}));
@@ -970,14 +985,28 @@ void GameClient::receive(const Event& e) {
     }
     if (!d.ghosts.has_control) return;
     const Control& c = d.ghosts.control;
-    // shortcut: control states against a baseline (the original server's) are not resolved; ours sends whole ones
-    if (c.known && !c.delta) things_.at(c.id).o.states = c.states;
+    if (c.whole) {
+        Object& o = things_.at(c.id).o;
+        if (!c.delta) o.baselines[c.baseline] = c.states;
+        o.states = c.states;
+    }
     applied = std::max(applied, c.input);
     while (!unread_.empty() && sent_ - static_cast<int32_t>(unread_.size()) + 1 <= applied) unread_.pop_front();
 }
 
 void GameClient::spawn(int kit) {
-    events_.push(make(kSpawnRequest, {kAnyGroup, static_cast<uint32_t>(std::clamp(kit, 0, 4))}));
+    // shortcut: one of our side's active groups, by the clock; the original server takes no kAnyGroup. Until the player picks on a map
+    std::vector<int> ours;
+    const auto me = players_.find(me_);
+    if (const State* s = state(spawns_, Component::Spawns); s && me != players_.end() && con_) {
+        int bit = 0;
+        for (int number : spawn_group_numbers(*con_)) {
+            const auto g = s->groups.find(bit++);
+            if (g != s->groups.end() && g->second.active && g->second.team == me->second.team && number > 0) ours.push_back(number);
+        }
+    }
+    const uint32_t group = ours.empty() ? kAnyGroup : static_cast<uint32_t>(ours[tick % ours.size()]);
+    events_.push(make(kSpawnRequest, {group, static_cast<uint32_t>(std::clamp(kit, 0, 4))}));
 }
 
 void GameClient::send(Client& link, const Action& a) {
