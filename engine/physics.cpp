@@ -362,7 +362,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "settracertemplate" && a.size() >= 2 && a[1].find('/') != std::string::npos)
             wd.tracer_every = std::clamp(std::atoi(a[1].c_str() + a[1].find('/') + 1), 0, 100);
         else if (k == "ammotype") wd.ammo_type = std::atoi(a[0].c_str());
-        else if (k == "magtype") wd.heals = std::atoi(a[0].c_str()) == 1;
+        else if (k == "magtype") wd.heals = std::atoi(a[0].c_str()) == 1, wd.looks = std::atoi(a[0].c_str()) == 2;
         else if (k == "setinputfire") wd.alt = lower(a[0]) == "c_pialtfire";
         else if (k == "setfiredev") for (size_t i = 0; i < 3; ++i) wd.fire_dev[i] = num(a, i);
         else if (k == "setmindev") wd.min_dev = num(a);
@@ -377,7 +377,10 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         } else if (k == "setposition" && muzzle_next) parse_vec3(a[0], wd.muzzle_pos);
     }
     wd.detonates = lower(name) == "detonator";  // by its name, as the original's BFSoldierTemplate::init
-    if (wd.heals || wd.detonates) return wd.name = lower(name), wd;  // no projectile
+    if (wd.heals || wd.detonates || wd.looks) {  // no projectile
+        if (!use_scope) wd.scope.clear();
+        return wd.name = lower(name), wd;
+    }
     const ConObject* p = proj.empty() ? nullptr : find(con, proj);
     if (!p || !(wd.velocity > 0 || (wd.alt && wd.velocity == 0))) return WeaponDef{};  // bombs fall from rest
     wd.name = lower(name);

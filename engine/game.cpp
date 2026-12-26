@@ -932,7 +932,7 @@ void Game::parachute_of(const std::string& tmpl) {
 
 std::string Game::primary(int tm, int kt) const {  // the kit's first weapon with a projectile
     for (const std::string& w : kit_weapons(tm, kt))
-        if (const WeaponDef d = weapon_def(con, w); !d.heals && !d.detonates) return w;
+        if (const WeaponDef d = weapon_def(con, w); !d.heals && !d.detonates && !d.looks) return w;
     return "";
 }
 
@@ -1299,7 +1299,7 @@ void Game::fire(float t) {
         float p[3];
         phys.character_position(player, p);
         heal(t, p, team, soldier_tmpl, player_hp, hand, hand_ammo, hand_next, last_shot, -1);
-    } else if (player >= 0 && !hand.name.empty() && t >= hand_next && hand_ammo.take(t)) {
+    } else if (player >= 0 && !hand.name.empty() && !hand.looks && t >= hand_next && hand_ammo.take(t)) {
         hand_next = t + hand.interval;
         if (hand.detonates) return last_shot = t, set_off(-1);
         float p[3], d[3] = {std::sin(cam.yaw) * std::cos(cam.pitch), std::sin(cam.pitch), std::cos(cam.yaw) * std::cos(cam.pitch)}, pos[3], vel[3];

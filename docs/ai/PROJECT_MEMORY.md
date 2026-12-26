@@ -4,9 +4,9 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 ## 2026-12-26 — Aircraft fly by the original's laws, explosives by its detonator (E2)
 
-- The maintainer played with the original client: no delay left on Berlin, ships sail and fire; the sniper's scope turned ten times too fast, Midway offered no spawn points (ships' points had no group), aircraft never lifted off and an engineer's packs did not go off. All four fixed; played again on Midway, aircraft and landing craft are right, the scope and the packs not tried yet.
+- The maintainer played with the original client: no delay left on Berlin, ships sail and fire; the sniper's scope turned ten times too fast, Midway offered no spawn points (ships' points had no group), aircraft never lifted off and an engineer's packs did not go off. All four fixed; played again on Midway, aircraft and landing craft are right, and on El Alamein the scope and the packs. Binoculars could not be taken in hand; now they can, and zoom.
 - Thrust, lift, drag and inertia are now the Mac client's, in place of our guesses. A Spitfire's run on an original server is followed within about a second; all 19 aircraft take off, the C-47 for the first time. The throttle is held, no longer stored; G no longer detonates.
-- Both sweeps clean, 78 of 78. Next: the maintainer tries scope and packs, ships close to the shore (trouble reported), several people.
+- Both sweeps clean, 78 of 78. Next: the maintainer tries binoculars, the scout's camera for artillery, ships close to the shore (trouble reported), several people.
 
 ## 2026-12-26 — Our soldier moves as the original's (E2)
 

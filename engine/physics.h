@@ -78,6 +78,7 @@ struct WeaponDef {
     float reload = 0;                   // reloadTime (s)
     bool fire_once = false;             // fireOnce: one round per trigger pull
     bool detonates = false;             // the Detonator: its trigger sets off the soldier's explosive packs
+    bool looks = false;                 // magType 2, binoculars: only its zoom is used
     int ammo_type = 0;                  // ammoType: which supply depots refill it
     float radius = 0;                   // projectile radius: explosion (material2 damage falls off to 0 at it)
     std::string end_effect;             // projectile endEffectTemplate (an EffectBundle: explosion sound, later visuals)

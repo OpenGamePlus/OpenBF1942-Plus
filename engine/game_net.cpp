@@ -106,7 +106,8 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (b.ammo.reloading(t) || in.select >= 0) b.zoomed = false;
     const bool pull = in.fire && !(b.weapon.fire_once && b.fire_held);
     b.fire_held = in.fire;
-    if (!pull || b.weapon.name.empty()) return;
+    // shortcut: binoculars do not mark a spot for the artillery (the original's scout camera), when someone needs it
+    if (!pull || b.weapon.name.empty() || b.weapon.looks) return;
     if (b.weapon.heals) return heal(t, b.pos, b.team, b.tmpl, b.hp, b.weapon, b.ammo, b.next_fire, b.last_shot, static_cast<int>(bi));
     if (t < b.next_fire || !b.ammo.take(t)) return;
     b.next_fire = t + b.weapon.interval;
