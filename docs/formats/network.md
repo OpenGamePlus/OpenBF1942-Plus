@@ -221,7 +221,7 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 57 | SetTeam | u8, u8 | |
 | 58 | RadioMessage | u16, flag, u8 | yes |
 | 59 | TriggerObjectSpawner | u8 | |
-| 60 | HitFromPos | u3, u8 | when hit, probably the damage direction |
+| 60 | HitFromPos | u3 side, u8 strength | to a player who is hit (server `_giveDamage`, by reading): where from, seen by its soldier, or by the vehicle for each of its crew, in eighths: 0 ahead, 1–3 right, 4 behind, 5–7 left; damage / all hit points × 255. The client's screen shows it. Ours: the shooter's place for shots, the blast's for explosions (which place the original takes, and the edges between the sides, are unverified); none for falls and crashes |
 | 61 | RemoteCommand | 9 bytes, 64 bytes | |
 | 62 | ChangeKit | u8 | |
 

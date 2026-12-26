@@ -43,7 +43,7 @@ enum EventId : uint8_t {
     kSetVehicle, kExitVehicle, kDestroyPlayer, kConnectionType = 15, kCreatePlayerAck = 17, kMap = 19, kChallenge,
     kChallengeResponse, kGameRules, kWelcomeMsg, kResetMap, kServerInfo = 26, kServerInfo2, kHandlePickup = 35, kGameStatus,
     kControlPointCaptured, kChatFragment = 40, kTimerSync, kScoreMsg, kSpawnRequest = 47, kDataBaseComplete = 52,
-    kDatabaseCompleteAck, kSetLevel, kSessionId, kSetTeam = 57
+    kDatabaseCompleteAck, kSetLevel, kSessionId, kSetTeam = 57, kHitFromPos = 60
 };
 
 struct GameEvent {

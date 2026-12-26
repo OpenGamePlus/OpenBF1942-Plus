@@ -97,6 +97,9 @@ struct SoldierState {
     float forward = 0, right = 0;  // the way it steps, -1 to 1
     bool on_ground = false, zoomed = false, alt_held = false;
 };
+// Where a hit came from, seen by who faces along `at`, in eighths of a turn: 0 ahead, 2 right, 4 behind, 6 left
+int hit_side(const Mat4& at, const float from[3]);
+
 struct SpawnGroup { int team = 0; bool active = false; float x = 0, z = 0; };  // of the map's width
 struct VehicleState {
     std::string name;
@@ -208,6 +211,9 @@ public:
     void human_spawn(int who, int group, int kit);       // the spawn screen's answer: comes with the next wave, there if its side has it, else anywhere; 0 takes it back
     std::vector<SoldierState> soldier_states() const;
     std::vector<VehicleState> vehicle_states() const;
+    static size_t slot_of(const std::vector<std::pair<WeaponDef, Ammo>>& kit, int key);  // the weapon on number key `key` + 1; the size if none
+    struct Struck { int who, side; float share; };  // a person hit (index), from where (hit_side), the part of all hit points
+    std::vector<Struck> take_struck() { return std::exchange(struck_, {}); }  // since the last call
     const Conquest& rules() const { return game; }
 
     // A client's game (GameOptions::client): step() moves it on between two calls of show().
@@ -455,6 +461,7 @@ private:
     void wreck(Veh& v);                                     // it is destroyed: from now a wreck, with the explosion
     void shoot(Bot& b, size_t bi);                          // one round of the weapon in hand, where it looks
     void equip(Bot& b);                                     // its kit's weapons, full
+    std::vector<Struck> struck_;
     void arm(Bot& b, size_t slot);                          // a person's weapon in hand
     void drive_human(Bot& b, size_t bi, float t, float step);
     void enter(Bot& b, size_t bi);
@@ -625,7 +632,7 @@ private:
     void announce(int patch);  // a GamePlay.ssc announcement to the player, in its language
     // A medic pack in use by the soldier at p (source: as in SoundEvent)
     void heal(float t, const float p[3], int tm, const std::string& tmpl, float& hp, const WeaponDef& pack, Ammo& ammo, float& next, float& shot, int source);
-    void hurt(Bot& b, float d, int tag, const Killer* k = nullptr);
+    void hurt(Bot& b, float d, int tag, const Killer* k = nullptr, const float* from = nullptr);  // from: where it came from
     void parachute_of(const std::string& tmpl);  // chute_k and hands from a soldier template
     float healed_sound_ = -10;
     void radio(int key);

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — Weapon keys and the hit notice (E2)
+
+- Played on with the original client: an engineer's wrench and explosives were swapped. Number keys took the kit's *n*th weapon; the original takes the one with `itemIndex` *n*, so knife and rifle were swapped too. Now by `itemIndex`, in the window's game as well.
+- The player could not tell when hit: the original server sends HitFromPos (side and strength) with every hit, ours never did. Now sent, to vehicle crews too.
+- The new round loaded on the original client without a crash. Next: aircraft, ships and other levels with it.
+
 ## 2026-12-26 — The round's end crashed the original client (E2)
 
 - Its crash dump, at the same address as one of 2026-12-24, and the recorded packets show an order to destroy a soldier already gone: who dies aboard goes with the vehicle in the client, and we destroyed the vehicle first. The bodies now go first.

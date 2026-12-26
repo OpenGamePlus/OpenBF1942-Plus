@@ -476,7 +476,7 @@ void Game::print_weapon() const {
         std::printf("kit:");
         for (size_t i = 0; i < loadout.size(); ++i) {
             const WeaponDef& w = loadout[i].first;
-            std::printf(" %zu %s (%d x %d%s)", i + 1, w.name.c_str(), w.mag_size, w.mags, w.radius > 0 ? ", explodes" : "");
+            std::printf(" %d %s (%d x %d%s)", w.item, w.name.c_str(), w.mag_size, w.mags, w.radius > 0 ? ", explodes" : "");
         }
         std::printf("\n");
     }
@@ -932,6 +932,10 @@ std::string Game::primary(int tm, int kt) const {  // the kit's first weapon wit
     for (const std::string& w : kit_weapons(tm, kt))
         if (!weapon_def(con, w).heals) return w;
     return "";
+}
+
+size_t Game::slot_of(const std::vector<std::pair<WeaponDef, Ammo>>& kit, int key) {
+    return static_cast<size_t>(std::find_if(kit.begin(), kit.end(), [&](const auto& w) { return w.first.item == key + 1; }) - kit.begin());
 }
 
 void Game::select(size_t i) {
@@ -1525,8 +1529,19 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 // it adds to the direct hit. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
 // by the friendly-fire ratio, as the dedicated server's GameServer::calcDamage: a soldier, or a vehicle with a crew of
 // that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
-void Game::hurt(Bot& b, float d, int tag, const Killer* k) {
+int hit_side(const Mat4& at, const float from[3]) {
+    float ahead = 0, right = 0;
+    for (int i = 0; i < 3; ++i) right += at.m[i] * (from[i] - at.m[12 + i]), ahead += at.m[8 + i] * (from[i] - at.m[12 + i]);
+    return static_cast<int>(std::lround(std::atan2(right, ahead) * 4 / 3.14159265f) + 8) % 8;
+}
+
+void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from) {
     if (opt.client) return;  // the server says who is hurt
+    if (b.human && from && d > 0) {
+        Mat4 at = rotation_ypr(b.yaw, 0, 0);
+        std::copy(b.pos, b.pos + 3, at.m + 12);
+        struck_.push_back({static_cast<int>(&b - bots.data()), hit_side(at, from), std::min(1.0f, d / hitpoints(b.tmpl))});
+    }
     b.hp -= d;
     voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
     if (b.hp > 0) return;
@@ -1560,9 +1575,12 @@ void Game::apply_hits() {
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
         if (player_hp <= 0) kill_line(k, opt.player_name), player_dies(tag);
     };
-    auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k = nullptr) {
+    auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k, const float* from) {
         Veh& v = vehicles[i];
         if (opt.client) return;
+        for (const Seat& st : v.seats)  // the crew is told of it too
+            if (st.who >= 0 && bots[static_cast<size_t>(st.who)].human && from && d > 0)
+                struck_.push_back({st.who, hit_side(phys.transform(v.id), from), std::min(1.0f, d / hitpoints(v.name))});
         v.hp -= d;
 #ifndef NDEBUG  // Debug builds only: hundreds of hits per battle flood the console
         std::printf("hit %s (armour %d): %.1f damage, %.1f hp left\n", v.name.c_str(), armour, d, std::max(0.0f, v.hp));
@@ -1598,6 +1616,8 @@ void Game::apply_hits() {
         bool splash = h.radius > 0 && h.material2 >= 0;
         auto who = killers_.find(h.shot);
         const Killer* k = who == killers_.end() ? nullptr : &who->second;
+        // A shot comes from who fired it, a blast from where it went off
+        const float* shooter = k && k->who >= 0 ? bots[static_cast<size_t>(k->who)].pos : h.pos;
         auto direct = [&](int target) {
             return damage.damage(h.material, target) + (h.material2 >= 0 && !splash ? damage.damage(h.material2, target) : 0.0f);
         };
@@ -1612,13 +1632,13 @@ void Game::apply_hits() {
             for (Bot& b : bots)
                 if (b.ch == h.character && !b.dead) {
                     float hh = h.height * 1.8f / body_height(b.posture);  // as if standing
-                    hurt(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag, k);
+                    hurt(b, direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42) * ff(h.tag, b.team), h.tag, k, shooter);
                 }
         } else if (h.vehicle >= 0) {
             for (size_t i = 0; i < vehicles.size(); ++i)
                 if (vehicles[i].id == h.vehicle && !vehicles[i].wrecked) {
                     int target = h.armor >= 0 ? h.armor : vehicles[i].material;
-                    hurt_vehicle(i, direct(target) * ff(h.tag, vehicles[i].team), target, h.tag, k);
+                    hurt_vehicle(i, direct(target) * ff(h.tag, vehicles[i].team), target, h.tag, k, shooter);
                 }
         }
         for (Target& tg : targets_) {  // objective targets: a hit on (or within 0.5 m of) the box, and the blast
@@ -1638,14 +1658,14 @@ void Game::apply_hits() {
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
-                if (float f = falloff(b.pos, 1); f > 0) hurt(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k);
+                if (float f = falloff(b.pos, 1); f > 0) hurt(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k, h.pos);
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked) continue;
             Mat4 m = phys.transform(vehicles[i].id);
             float q[3] = {m.m[12], m.m[13], m.m[14]};
             // shortcut: distance to the vehicle's centre of mass, not its hull
             if (float f = falloff(q, 0); f > 0)
-                hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag, k);
+                hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag, k, h.pos);
         }
     }
     if (opt.client) return void(phys.take_crashes());
@@ -1662,7 +1682,7 @@ void Game::apply_hits() {
             int ground = c.water ? 1 : c.material >= 0 ? c.material : ground_material(c.pos[0], c.pos[2]);
             if (ground == 1 && !v.plane) continue;  // water (also terrain painted water): aircraft only
             float hit = damage.damage(ground, v.material) * c.speed * c.speed * std::pow(c.cos, c.water ? 2.0f : 3.0f) * (d ? d->speed_mod : 0.05f);
-            if (c.water ? hit > 0 : hit > 1) hurt_vehicle(i, hit, v.material, 0);
+            if (c.water ? hit > 0 : hit > 1) hurt_vehicle(i, hit, v.material, 0, nullptr, nullptr);  // no direction told
         }
     // Run over: a soldier on foot inside a moving vehicle's hull box (grown 0.4 m), ahead of its motion, takes
     // (speed relative to it - 3 m/s) x 15, once a second; credited to the crew's team. The original uses the collision rule (relative
@@ -1701,7 +1721,7 @@ void Game::apply_hits() {
             std::printf("run over by %s at %.1f m/s: %.0f damage\n", v.name.c_str(), sp, hit);
             Killer rk{"", display(v.name), v.team};  // the driver, with the vehicle as the weapon
             if (!v.seats.empty() && v.seats[0].who != -2) rk.name = v.seats[0].who == -1 ? opt.player_name : bots[static_cast<size_t>(v.seats[0].who)].name, rk.who = v.seats[0].who;
-            if (bot) hurt(*bot, hit * ff(v.team, bot->team), v.team, &rk);
+            if (bot) hurt(*bot, hit * ff(v.team, bot->team), v.team, &rk, m.m + 12);
             else hurt_player(hit * ff(v.team, team), v.team, &rk);
         }
     }
@@ -2579,7 +2599,7 @@ void Game::step(float t, float dt, const GameInput& in) {
     if (player >= 0) {
         if (cur < 0 && !player_dead)
             hand_dev.update(hand, posture, in.forward != 0, in.right != 0, !phys.character_on_ground(player), dt * 30);
-        if (in.select >= 0 && cur < 0) select(static_cast<size_t>(in.select));
+        if (in.select >= 0 && cur < 0) select(slot_of(loadout, in.select));
         if (in.prone) lying = !lying;
         if (in.view && cur >= 0) gunner_view = !gunner_view;
         else if (in.view && fp_parts) first_person = !first_person;

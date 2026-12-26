@@ -97,7 +97,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     b.jump_held = in.jump;
     if (in.prone) b.lying = !b.lying;
     if (int want = b.lying ? 2 : in.crouch ? 1 : 0; want != b.posture && phys.set_posture(b.ch, want)) b.posture = want;
-    if (in.select >= 0) arm(b, static_cast<size_t>(in.select));
+    if (in.select >= 0) arm(b, slot_of(b.loadout, in.select));
     b.ammo.tick(t, b.weapon);
     if (in.reload) b.ammo.reload(t, b.weapon);
     b.move_f = in.forward, b.move_r = in.right, b.moving = in.forward != 0 || in.right != 0;

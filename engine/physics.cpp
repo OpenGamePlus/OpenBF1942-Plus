@@ -347,6 +347,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
             wd.scope = "menu/texture/" + f;
         }
         else if (k == "roundoffire" && num(a) > 0) wd.interval = 1.0f / std::min(num(a), 50.0f);  // rounds per second
+        else if (k == "itemindex") wd.item = std::atoi(a[0].c_str());
         else if (k == "magsize") wd.mag_size = std::max(0, std::atoi(a[0].c_str()));
         else if (k == "numofmag") wd.mags = std::max(0, std::atoi(a[0].c_str()));
         else if (k == "reloadtime") wd.reload = std::clamp(num(a), 0.0f, 30.0f);

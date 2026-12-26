@@ -1969,6 +1969,19 @@ int main() {
         gray[2] = 3, gray[12] = 2, gray[14] = 2, gray[16] = 8, gray[17] = 0x20, gray[18] = 200;
         assert(tga_decode(gray).rgba[3] == 200 && tga_decode(gray).rgba[0] == 200);
     }
+    {  // number keys take the weapon with that itemIndex (an engineer's kit), and the side a hit comes from
+        std::vector<std::pair<WeaponDef, Ammo>> kit(6);
+        const int items[] = {3, 2, 1, 6, 5, 4};  // rifle, pistol, knife, wrench, mine, explosives
+        for (size_t i = 0; i < 6; ++i) kit[i].first.item = items[i];
+        assert(Game::slot_of(kit, 3) == 5 && Game::slot_of(kit, 5) == 3 && Game::slot_of(kit, 0) == 2 && Game::slot_of(kit, 6) == 6);
+        Mat4 at = rotation_ypr(90, 0, 0);
+        at.m[12] = 10;
+        const auto side = [&](float ahead, float right) {
+            const float from[3] = {10 + ahead * at.m[8] + right * at.m[0], 1, ahead * at.m[10] + right * at.m[2]};
+            return hit_side(at, from);
+        };
+        assert(side(5, 0) == 0 && side(5, 5) == 1 && side(0, 5) == 2 && side(-5, 0) == 4 && side(-5, -5) == 5 && side(0, -5) == 6 && side(5, -5) == 7);
+    }
     {  // magazines and reload
         WeaponDef w;
         w.mag_size = 2, w.mags = 2, w.reload = 3;

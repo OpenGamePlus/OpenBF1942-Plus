@@ -557,6 +557,9 @@ void GameServer::update() {
     };
     const std::vector<VehicleState> vehicles = game_->vehicle_states();
     std::vector<SoldierState> soldiers = game_->soldier_states();
+    for (const Game::Struck& h : game_->take_struck())
+        for (Peer& p : peers_)
+            if (p.who == h.who) put(p, make(kHitFromPos, {static_cast<uint32_t>(h.side), static_cast<uint32_t>(std::lround(h.share * 255))}));
     std::set<int> driven;
     for (const SoldierState& b : soldiers)
         if (!b.dead && b.seat == 0) driven.insert(b.veh);
