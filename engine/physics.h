@@ -150,6 +150,8 @@ float engine_drag(const VehicleDef& d);
 WeaponDef weapon_def(const Con& con, const std::string& name);
 
 // Walks an object template tree (first LodObject child only). Throws if it has no hull geometry.
+// What setInputToYaw / Pitch / Roll name: a c_PI* constant, or its number (stationary machine guns: 4)
+JointDef::Input player_input(const std::string& s);
 VehicleDef vehicle_def(const Con& con, const Vfs& vfs, const std::string& name);
 
 class Physics {

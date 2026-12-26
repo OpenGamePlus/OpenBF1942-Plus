@@ -161,7 +161,7 @@ Sweep in 30 m of water: every `VCSea` vehicle with floats and both amphibians fl
 
 | Part | Motion |
 |---|---|
-| `RotationalBundle` | per axis (yaw / pitch / roll = `setInputToYaw/Pitch/Roll`): absolute inputs (`c_PIYaw`, `c_PIPitch`, `c_PIRoll`, `c_PIThrottle`) drive towards `setMinRotation` / `setMaxRotation` at `setMaxSpeed` °/s, back to 0 with `setAutomaticReset`; `c_PIMouseLookX/Y` turn at `setMaxSpeed` and stop at the limits if any (turret yaw has none). Direction: sign of `setAcceleration`. Steering hubs, steering wheels, turrets, guns, the LCVP ramp |
+| `RotationalBundle` | per axis (yaw / pitch / roll = `setInputToYaw/Pitch/Roll`): absolute inputs (`c_PIYaw`, `c_PIPitch`, `c_PIRoll`, `c_PIThrottle`) drive towards `setMinRotation` / `setMaxRotation` at `setMaxSpeed` °/s, back to 0 with `setAutomaticReset`; `c_PIMouseLookX/Y` turn at `setMaxSpeed` and stop at the limits if any (turret yaw has none). Direction: sign of `setAcceleration`. Steering hubs, steering wheels, turrets, guns, the LCVP ramp Inputs may be numbers: 0 yaw, 1 pitch, 2 roll, 3 throttle, 4 and 5 mouse look x and y (stationary MG42 and Browning, the Panzer IV's machine gun, six XPack2 vehicles) |
 | `Spring` | rolls with the ground speed (dummy rollers with the hull's) and is pushed up from its model position by its spring's compression; rollers by the mean of the others |
 | `Wing` | pitched by its deflection × range |
 | Meshes directly under a `c_ETPlane` engine | propeller spin, 300 + 1,500 × throttle °/s (guessed) |

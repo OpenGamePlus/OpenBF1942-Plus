@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — Stationary machine guns turn (E2)
+
+- An original client's player could not aim a stationary MG42. The orders arrived; the template names its inputs by number (`setInputToYaw 4`), and we read names only. The Browning, the Panzer IV's machine gun and six XPack2 vehicles do the same.
+- They never turned in our own game either, for bots included. Checked on Berlin with a player on one over the network: it swings to its 70° stop.
+- Next: whether the delay is gone; aircraft, ships and other levels with the original client.
+
 ## 2026-12-26 — The server's clock ran 10 % fast under WSL (E2)
 
 - The player felt a delay. A recording showed the original client making 30 steps a second and `obf_server` 33: WSL had sped up Linux's steady clock (`adjtimex` tick 11000) to catch up with Windows. Server and window now count time on the raw clock (`net::clock_ms`), 1.000 of Windows' here.

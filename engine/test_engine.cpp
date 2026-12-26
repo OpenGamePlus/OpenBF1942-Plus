@@ -1982,6 +1982,9 @@ int main() {
         };
         assert(side(5, 0) == 0 && side(5, 5) == 1 && side(0, 5) == 2 && side(-5, 0) == 4 && side(-5, -5) == 5 && side(0, -5) == 6 && side(5, -5) == 7);
     }
+    // Inputs by name, or by number as a stationary machine gun gives them
+    assert(player_input("c_PIMouseLookX") == JointDef::LookX && player_input("4") == JointDef::LookX && player_input("5") == JointDef::LookY);
+    assert(player_input("0") == JointDef::Yaw && player_input("c_PINone") == JointDef::None && player_input("6") == JointDef::None);
     {  // magazines and reload
         WeaponDef w;
         w.mag_size = 2, w.mags = 2, w.reload = 3;

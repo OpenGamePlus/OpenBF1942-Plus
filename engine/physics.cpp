@@ -85,13 +85,6 @@ struct Walker {
     int visits = 0;
     std::map<std::string, int> seen;  // visits by name: joint keys, counted as scene.cpp's build_object does
 
-    static JointDef::Input input(const std::string& s) {
-        std::string in = lower(s);
-        return in == "c_pipitch" ? JointDef::Pitch : in == "c_piroll" ? JointDef::Roll : in == "c_piyaw" ? JointDef::Yaw
-             : in == "c_pithrottle" ? JointDef::Throttle : in == "c_pimouselookx" ? JointDef::LookX
-             : in == "c_pimouselooky" ? JointDef::LookY : JointDef::None;
-    }
-
     void wing(const ConObject& t, const Mat4& world) {
         WingDef w;
         float off[3] = {}, mn[3] = {}, mx[3] = {}, speed[3] = {}, acc[3] = {};
@@ -106,8 +99,8 @@ struct Walker {
             else if (k == "setmaxspeed") parse_vec3(a[0], speed);
             else if (k == "setacceleration") parse_vec3(a[0], acc);
             else if (k == "setinputtopitch") {
-                std::string in = lower(a[0]);
-                w.input = in == "c_pipitch" ? 1 : in == "c_piroll" ? 2 : in == "c_piyaw" ? 3 : 0;
+                const JointDef::Input in = player_input(a[0]);
+                w.input = in == JointDef::Pitch ? 1 : in == JointDef::Roll ? 2 : in == JointDef::Yaw ? 3 : 0;
             }
         }
         float range = std::max(std::fabs(mn[1]), std::fabs(mx[1]));
@@ -169,9 +162,9 @@ struct Walker {
             float acc[3] = {};
             for (auto& [k, a] : t->props) {
                 if (a.empty()) continue;
-                if (k == "setinputtoyaw") j.input[0] = input(a[0]);
-                else if (k == "setinputtopitch") j.input[1] = input(a[0]);
-                else if (k == "setinputtoroll") j.input[2] = input(a[0]);
+                if (k == "setinputtoyaw") j.input[0] = player_input(a[0]);
+                else if (k == "setinputtopitch") j.input[1] = player_input(a[0]);
+                else if (k == "setinputtoroll") j.input[2] = player_input(a[0]);
                 else if (k == "setminrotation") parse_vec3(a[0], j.mn);
                 else if (k == "setmaxrotation") parse_vec3(a[0], j.mx);
                 else if (k == "setmaxspeed") parse_vec3(a[0], j.speed);
@@ -232,7 +225,7 @@ struct Walker {
                 parse_vec3(a[0], v);
                 (k == "setmaxspeed" ? roll_speed : roll_acc) = std::fabs(v[2]);
             }
-            if ((type == "rotationalbundle" || type == "engine") && k == "setinputtoyaw" && lower(a[0]) == "c_piyaw") yaw_input = true;
+            if ((type == "rotationalbundle" || type == "engine") && k == "setinputtoyaw" && player_input(a[0]) == JointDef::Yaw) yaw_input = true;
             if (type == "engine" && k == "setenginetype" && lower(a[0]) == "c_ettank") def.tracked = true;
             if (k == "setmaxrotation" || k == "setmaxspeed") {
                 float v[3];
@@ -393,6 +386,16 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     wd.bounce = !die_after && !collision_effect;
     if (!use_scope) wd.scope.clear();
     return wd;
+}
+
+JointDef::Input player_input(const std::string& s) {
+    static const std::pair<const char*, JointDef::Input> inputs[] = {
+        {"c_piyaw", JointDef::Yaw}, {"c_pipitch", JointDef::Pitch}, {"c_piroll", JointDef::Roll},
+        {"c_pithrottle", JointDef::Throttle}, {"c_pimouselookx", JointDef::LookX}, {"c_pimouselooky", JointDef::LookY}};
+    const std::string in = lower(s);
+    for (size_t i = 0; i < std::size(inputs); ++i)
+        if (in == inputs[i].first || in == std::to_string(i)) return inputs[i].second;
+    return JointDef::None;
 }
 
 VehicleDef vehicle_def(const Con& con, const Vfs& vfs, const std::string& name) {
