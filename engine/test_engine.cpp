@@ -582,8 +582,8 @@ int main() {
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         t = phys.transform(k);
         float heading = std::atan2(t.m[8], t.m[10]) * 57.29578f;  // +z forward, positive = turned right
-        // Nearing 32 deg/s by 1/s: 32 x (2 - (1 - e^-2)) = 36 degrees in 2 s
-        assert(heading > 32 && heading < 40 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
+        // Nearing 0.6 x 32 deg/s by 1.3/s: 19.2 x (2 - (1 - e^-2.6) / 1.3) = 25 degrees in 2 s
+        assert(heading > 21 && heading < 28 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
         float spin[3];
         phys.drive(k, 0, 0);
         for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
@@ -613,6 +613,15 @@ int main() {
         auto [climb, low] = run(15, t5);
         assert(climb > 2 && climb < 8 && low < 4);
         EngineState idle;
+        // Full steer: the inner track runs backwards. Recorded from 11.4 m/s: 9.9 after 0.8 s, 5.5 after 1.5 s, two gears down.
+        t34.tracked = true;
+        EngineState turning{0.92f, 1, 5, 0};
+        float speed = 11.4f, k = engine_drag(t34);
+        for (int i = 0; i < 100; ++i) {
+            if (i == 48) assert(speed > 8.5f && speed < 10.5f && turning.gear == 5);
+            speed += (engine_pull(turning, t34, 1, speed, 1.0f / 60, 1) - k * speed * speed) / 60;
+        }
+        assert(speed > 4 && speed < 8 && turning.gear <= 3);
         assert(engine_pull(idle, VehicleDef{}, 1, 0, 1.0f / 60) == 0);  // no engine (torque 0): no pull
     }
 

@@ -865,10 +865,25 @@ float engine_ratio(const VehicleDef& d, int gear) {
     return d.differential * 3.5f / table(g, 6, 100.0f * static_cast<float>(gear) / static_cast<float>(std::max(d.gears, 1)));
 }
 
-float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt) {
+float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt, float steer) {
     if (d.torque <= 0) return 0;
     float step = d.throttle_rate > 0 ? d.throttle_rate * dt : 2.0f;
     e.input += std::clamp(throttle - e.input, -step, step);
+    if (d.tracked && std::fabs(steer) > 0.05f) {
+        // The Mac client's tracks: each chases state x (1 +- 1.5 x steer) x ratio, both within the grip cap; the one that
+        // pulls hardest is the load, and the state follows by its own law (0.05 of the difference each 1/30 s).
+        const float ratio = engine_ratio(d, e.gear), way = e.input < 0 ? -1.0f : 1.0f;
+        float pull = 0, load = 0;
+        for (float side : {1 + 1.5f * steer, 1 - 1.5f * steer}) {
+            const float f = std::clamp((std::clamp(e.state * side, -1.0f, 1.0f) * ratio - v) / kTrack, -14.73f, 14.73f);
+            pull += f / 2, load = std::max(load, way * f);
+        }
+        e.load = way * std::min(1.0f, kLoad * load * ratio / (d.torque * torque_curve(e.state)));
+        e.state = std::clamp(e.state + 1.5f * dt * (e.input - e.load - e.state / 2), -1.0f, 1.2f);
+        if (e.state > d.gear_up && e.gear < d.gears) ++e.gear;
+        else if (e.state < d.gear_down && e.gear > 1) --e.gear;
+        return pull;
+    }
     // The state settled for this speed (the client's state follows within a fraction of a second; integrating it
     // here oscillated through the wheels): s = 2 (input - load), load = kLoad x pull x ratio / torque, pull =
     // (s x ratio - v) / kTrack. A negative load counts as none (the client's rule for tanks going forward).
@@ -917,7 +932,7 @@ void Physics::Impl::forces(Vehicle& v) {
     // Wheels driven by the gearbox above (cars, tanks, amphibians on land). Cars and tanks: hull drag balances its pull
     // at top speed (the template drag is unused); amphibians keep the template drag (drag x v^2 / 150, placeholder).
     float k_drag = d.drag / 150.0f, pull = 0;
-    if (!d.plane) pull = engine_pull(v.engine, d, v.throttle, lin.Dot(T.GetAxisZ()), kStep);
+    if (!d.plane) pull = engine_pull(v.engine, d, v.throttle, lin.Dot(T.GetAxisZ()), kStep, v.steer);
     if (!d.plane && !d.ship && d.torque > 0) k_drag = engine_drag(d);
     const float mu = 1.0f;  // shortcut: c_PGF* grip models and materialFriction not applied yet
     IgnoreSingleBodyFilter self(v.id);
@@ -975,12 +990,13 @@ void Physics::Impl::forces(Vehicle& v) {
     for (size_t i = 0; i < d.wheels.size() && contacts > 0; ++i)  // drawing: the rollers that carry nothing go along
         if (d.wheels[i].strength <= 0) v.wheel_offset[i] = sunk / static_cast<float>(contacts);
     if (d.tracked && contacts > 0) {
-        // The Berlin recording's tanks (14 turns with the steer input): the yaw rate nears its full value by 1/s; let go,
-        // it falls by 2 rad/s^2 and its last bit by 8/s. At speed at most 5 m/s^2 sideways (p99 of 4-10 m/s turns).
-        const float v_f = std::fabs(lin.Dot(T.GetAxisZ())), cap = 5.0f / std::max(v_f, 0.1f);
-        const float full = v.steer * d.turn_rate * 3.14159265f / 180.0f, want = std::clamp(full, -cap, cap);
+        // The Berlin recording's tanks (14 turns with the steer input): the yaw rate nears its full value by 1.3/s, 0.6 of
+        // it when hardly moving; let go, it falls by 2 rad/s^2 and its last bit by 8/s. At speed at most 8.5 m/s^2 sideways.
+        const float v_f = std::fabs(lin.Dot(T.GetAxisZ())), cap = 8.5f / std::max(v_f, 0.1f);
+        const float full = v.steer * d.turn_rate * 3.14159265f / 180.0f * std::clamp(0.4f + 0.2f * v_f, 0.6f, 1.0f);
+        const float want = std::clamp(full, -cap, cap);
         const bool slower = want * v.turn >= 0 && std::fabs(want) <= std::fabs(v.turn);
-        v.turn += (slower ? std::clamp((want - v.turn) * 8, -2.0f, 2.0f) : full - v.turn) * kStep;
+        v.turn += (slower ? std::clamp((want - v.turn) * 8, -2.0f, 2.0f) : 1.3f * (full - v.turn)) * kStep;
         bi.SetAngularVelocity(v.id, ang + up * (0.2f * (v.turn - yaw_rate)));  // firmly: along a wall it still turns
     } else {
         v.turn = yaw_rate;

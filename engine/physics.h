@@ -140,7 +140,8 @@ struct EngineState {
 float engine_ratio(const VehicleDef& d, int gear);
 // One step of dt at forward speed v (m/s): updates state, input and gear; returns the pull, m/s^2 along the hull
 // (negative: the engine holds the vehicle back), before wheel grip.
-float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt);
+// steer (tracked vehicles, -1 .. 1) runs one track faster and the other slower or backwards, which slows the hull.
+float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt, float steer = 0);
 // Hull drag of a land vehicle, m^-1 (drag acceleration = this x speed^2): balances the full-throttle pull at top speed.
 float engine_drag(const VehicleDef& d);
 

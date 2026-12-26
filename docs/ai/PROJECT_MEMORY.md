@@ -5,7 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-25 — Tanks turn as recorded, and what turns them is sent (E2)
 
 - Control states now hold the angular friction (contacts' place × friction, before the inertia), and none of the pushes of wings, floats and propellers, which the client works out itself. Meaning read in the Mac client and fitted on the recording.
-- The recording has the steer input after all: tanks took 6 ticks to full turn, the original over a second. The commanded yaw rate now follows the recorded curve; bots do as well on the 78-level sweep. Open: the original loses half its speed in a hard turn.
+- The recording has the steer input after all: tanks took 6 ticks to full turn, the original over a second. The commanded yaw rate now follows the recorded curve; in a hard turn the inner track runs backwards, as in the Mac client, and the tank loses half its speed as recorded. Bots do as well on the 78-level sweep.
 - Next: an original client through a new round, and driving.
 
 ## 2026-12-25 — A driven vehicle as the original sends it (E2)

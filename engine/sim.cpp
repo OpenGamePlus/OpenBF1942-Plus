@@ -205,7 +205,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 check(0, who + "dead", shown->dead(), r.dead, 0), check(0, who + "vehicle", shown->riding(), ridden(r.veh), 0);
                 check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0, 1, 0);
                 const auto p = shown->player_position();
-                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], 0.1 + 0.2 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear, all the way down if it was falling
+                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && r.vel[1] < -0.1f ? 0.5 : 0.1) + 0.2 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear, all the way down if it was falling (0.5: off a kerb)
                 continue;
             }
             auto b = named.find(r.name);
