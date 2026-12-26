@@ -112,6 +112,7 @@ struct VehicleState {
     std::map<Part, std::array<float, 3>> rates;           // of the moving parts: speeds, as Physics::part_rates
     EngineState engine;
     float steer = 0;                                      // Physics::engine
+    std::array<float, 2> footing{};                       // Physics::footing
     std::map<std::pair<std::string, int>, std::array<float, 4>> springs;  // Physics::springs
 };
 

@@ -582,7 +582,13 @@ int main() {
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         t = phys.transform(k);
         float heading = std::atan2(t.m[8], t.m[10]) * 57.29578f;  // +z forward, positive = turned right
-        assert(heading > 45 && heading < 75 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
+        // Nearing 32 deg/s by 1/s: 32 x (2 - (1 - e^-2)) = 36 degrees in 2 s
+        assert(heading > 32 && heading < 40 && std::fabs(t.m[12] - 30) < 0.5f && std::fabs(t.m[14] - 90) < 0.5f);
+        float spin[3];
+        phys.drive(k, 0, 0);
+        for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
+        phys.spin(k, spin);
+        assert(std::fabs(spin[1]) < 0.02f);  // let go, it stops within a second
     }
 
     // Engine alone (a point mass): a T34 (3.5 x 3.5, 5 gears 0.95 / 0.45, 1 s throttle ramp) runs through its gears to

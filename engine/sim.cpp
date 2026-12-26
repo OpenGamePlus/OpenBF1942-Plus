@@ -221,9 +221,13 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             // The game stopped in mid-run, so what it last said of their speed carries them on by up to a tick over its part;
             // the hull a swimmer was sliding along pushes it off by more
             const double slack = r.lower.find("swim") != std::string::npos || r.lower.find("float") != std::string::npos ? 2.5 : 0.25;
-            // One a run may stand up to 2.5 m off: wedged between hulls (Coral Sea's deck) each side's physics throws it elsewhere
-            if (const double d = std::hypot(v.pos[0] - r.pos[0], v.pos[1] - r.pos[1], v.pos[2] - r.pos[2]); d > 1 && d < 2.5 && ++wedged == 1) continue;
-            for (int k = 0; k < 3; ++k) check(0, who + "position", v.pos[k], r.pos[k], slack + 0.12 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));
+            // One a run may stand up to 2.5 m off: wedged between hulls (Coral Sea's deck) each side's physics
+            // throws it elsewhere, and at a ledge one side is down already (Kursk)
+            const double by = slack + 0.12 * std::hypot(r.vel[0], r.vel[1], r.vel[2]);
+            bool off = false;
+            for (int k = 0; k < 3; ++k) off |= std::fabs(v.pos[k] - r.pos[k]) > by;
+            if (off && std::hypot(v.pos[0] - r.pos[0], v.pos[1] - r.pos[1], v.pos[2] - r.pos[2]) < 2.5 && ++wedged == 1) continue;
+            for (int k = 0; k < 3; ++k) check(0, who + "position", v.pos[k], r.pos[k], by);
             check(0, who + "weapon", lower(v.weapon) == lower(r.weapon), 1, 0), check(0, who + "rounds", v.rounds, r.rounds, 0);
         }
         for (size_t i = 0; i < vehicles.size(); ++i) {

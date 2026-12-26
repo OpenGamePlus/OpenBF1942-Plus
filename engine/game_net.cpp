@@ -252,7 +252,7 @@ std::vector<VehicleState> Game::vehicle_states() const {
         VehicleState s;
         s.name = v.name, s.life = v.life, s.wrecked = v.wrecked, s.hp = std::max(0.0f, v.hp), s.at = phys.transform(v.id);
         phys.velocity(v.id, s.vel), phys.spin(v.id, s.spin), s.angles = phys.part_angles(v.id);
-        s.rates = phys.part_rates(v.id), s.engine = phys.engine(v.id, s.steer), s.springs = phys.springs(v.id);
+        s.rates = phys.part_rates(v.id), s.engine = phys.engine(v.id, s.steer), s.springs = phys.springs(v.id), s.footing = phys.footing(v.id);
         for (const Seat& st : v.seats) {
             const int seat = static_cast<int>(s.seats.size());
             s.seats.push_back(lower(st.pco));

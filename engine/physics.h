@@ -126,6 +126,7 @@ struct VehicleDef {
     // End (in floats) of each part's points in hull: one convex hull per part, joined as a compound (a carrier's deck
     // and island, a tank's hull and turret). Empty: one convex hull of all points.
     std::vector<size_t> hull_split;
+    float turn_inertia = 0;     // about the vertical, over the mass, as the original takes it: a third of width^2 + length^2
 };
 
 // A land vehicle's Engine (cars and tanks; docs/formats/vehicles.md#engine-model-implemented-partly-verified).
@@ -178,6 +179,8 @@ public:
     EngineState engine(int vehicle, float& steer) const;  // steer: what the engine turns the hull by (tanks), else 0
     // By Spring template and occurrence (as joint()): its place in its part, and how far it is pushed up.
     std::map<std::pair<std::string, int>, std::array<float, 4>> springs(int vehicle) const;
+    // The wheels' grip on the hull: how far below its origin they touch the ground, and VehicleDef::turn_inertia.
+    std::array<float, 2> footing(int vehicle) const;
     void set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle);
     void look(int vehicle, float x, float y, int seat = 0);  // c_PIMouseLookX / Y in [-1, 1]: that seat's turrets and guns
     // Local transform of a moving part for build_object (identity for parts that do not move).

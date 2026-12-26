@@ -575,12 +575,21 @@ void GameServer::update() {
                     s.position = {v.at.m[12], v.at.m[13], v.at.m[14]}, s.rotation = to_quat(v.at);
                     // The original's body holds, for its next step, gravity and drag (0.08 of the velocity on the recorded
                     // tanks) as acceleration and what the wheels do as friction; the springs' push comes in the step itself.
-                    // shortcut: friction is what the last step did to the velocity, and none about the axes.
+                    // Wings, floats and propellers push in the step too: without wheels on springs there is no friction.
+                    // shortcut: friction is what the last step did to the velocities, not each wheel's own.
+                    const bool wheels = std::any_of(t.o.parts.begin(), t.o.parts.end(), [](const Component& p) { return p.kind == Component::Spring; });
                     for (size_t x = 0; x < 3; ++x) {
                         const float drag = 0.08f * v.vel[x];
-                        s.friction[x] = x == 1 ? 0 : std::clamp((v.vel[x] - s.velocity[x]) * 30 + drag, -30.0f, 30.0f);
+                        s.friction[x] = x == 1 || !wheels ? 0 : std::clamp((v.vel[x] - s.velocity[x]) * 30 + drag, -30.0f, 30.0f);
                         s.acceleration[x] = -drag - (x == 1 ? kGravity : 0);
                     }
+                    // About the axes: the mean of place x friction where the wheels touch, before the inertia divides it.
+                    const float *up = v.at.m + 4, *f = s.friction.data(), low = -v.footing[0];
+                    float turn = 0;
+                    for (size_t x = 0; x < 3; ++x) turn += up[x] * (v.spin[x] - s.spin[x]) * 30 * v.footing[1];
+                    turn = wheels ? std::clamp(turn, -40.0f, 40.0f) : 0;
+                    s.spin_friction = {low * (up[1] * f[2] - up[2] * f[1]) + turn * up[0], low * (up[2] * f[0] - up[0] * f[2]) + turn * up[1],
+                                          low * (up[0] * f[1] - up[1] * f[0]) + turn * up[2]};
                     s.flag = true;
                     std::copy(v.vel, v.vel + 3, s.velocity.begin()), std::copy(v.spin, v.spin + 3, s.spin.begin());
                     s.n[4] = v.wrecked ? 0 : std::clamp(static_cast<int>(std::ceil(v.hp)), 0, std::max(c.b, 0));

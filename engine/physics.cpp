@@ -458,6 +458,10 @@ VehicleDef vehicle_def(const Con& con, const Vfs& vfs, const std::string& name) 
                 def.hull_split.push_back(def.hull.size());
             }
         }
+        if (def.turn_inertia == 0) {  // the first mesh is the hull
+            const float w = m.bbox[3] - m.bbox[0], l = m.bbox[5] - m.bbox[2], inertia = (w * w + l * l) / 3;
+            if (std::isfinite(inertia)) def.turn_inertia = inertia;
+        }
         for (int i = 0; i < 8; ++i) {  // fallback if no part has a collision block (cockpits, guns often have none)
             xform(item.world, m.bbox[i & 1 ? 3 : 0], m.bbox[i & 2 ? 4 : 1], m.bbox[i & 4 ? 5 : 2], p);
             boxes.insert(boxes.end(), p, p + 3);
@@ -486,6 +490,7 @@ struct Physics::Impl {
         VehicleDef def;
         BodyID id;
         float throttle = 0, steer = 0, pitch = 0, roll = 0, prop_angle = 0;
+        float turn = 0;  // tracked: the yaw rate its tracks turn it at now, rad/s
         std::vector<std::array<float, 2>> looks;  // per seat: c_PIMouseLookX / Y
         std::vector<float> wheel_steer, deflection;
         std::vector<float> wheel_spin, wheel_offset;  // degrees; metres up the spring from the model position
@@ -757,7 +762,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     BodyInterface& bi = p_->sys.GetBodyInterface();
     bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, v.def.fixed ? EActivation::DontActivate : EActivation::Activate);
     if (!v.def.fixed) bi.SetLinearAndAngularVelocity(v.id, Vec3::sZero(), Vec3::sZero());
-    v.throttle = v.steer = v.pitch = v.roll = 0, v.engine = {};
+    v.throttle = v.steer = v.pitch = v.roll = v.turn = 0, v.engine = {};
     for (auto& l : v.looks) l = {0, 0};
     std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
     std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.rate.clear(), v.wet = false;
@@ -821,6 +826,14 @@ std::map<std::pair<std::string, int>, std::array<float, 4>> Physics::springs(int
             out[key] = {w.local[0], w.local[1], w.local[2], v.wheel_offset[static_cast<size_t>(j.wheel)]};
         }
     return out;
+}
+
+std::array<float, 2> Physics::footing(int vehicle) const {
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    float below = 0;
+    for (size_t i = 0; i < v.def.wheels.size(); ++i)
+        below += (v.def.wheels[i].radius - v.def.wheels[i].pos[1] - v.wheel_offset[i]) / static_cast<float>(v.def.wheels.size());
+    return {below, v.def.turn_inertia};
 }
 
 void Physics::set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle) {
@@ -961,11 +974,16 @@ void Physics::Impl::forces(Vehicle& v) {
     v.on_wheels = contacts > 0;
     for (size_t i = 0; i < d.wheels.size() && contacts > 0; ++i)  // drawing: the rollers that carry nothing go along
         if (d.wheels[i].strength <= 0) v.wheel_offset[i] = sunk / static_cast<float>(contacts);
-    if (d.tracked && contacts > 0) {  // turn on the spot: blend the yaw rate towards the command
-        // At speed at most 5 m/s^2 sideways: the Berlin recording's driven T34 (p99 of 4-10 m/s turns; 38 deg/s at 9 m/s).
-        float v_f = std::fabs(lin.Dot(T.GetAxisZ())), cap = 5.0f / std::max(v_f, 0.1f);
-        float want = std::clamp(v.steer * d.turn_rate * 3.14159265f / 180.0f, -cap, cap);
-        bi.SetAngularVelocity(v.id, ang + up * (0.2f * (want - yaw_rate)));
+    if (d.tracked && contacts > 0) {
+        // The Berlin recording's tanks (14 turns with the steer input): the yaw rate nears its full value by 1/s; let go,
+        // it falls by 2 rad/s^2 and its last bit by 8/s. At speed at most 5 m/s^2 sideways (p99 of 4-10 m/s turns).
+        const float v_f = std::fabs(lin.Dot(T.GetAxisZ())), cap = 5.0f / std::max(v_f, 0.1f);
+        const float full = v.steer * d.turn_rate * 3.14159265f / 180.0f, want = std::clamp(full, -cap, cap);
+        const bool slower = want * v.turn >= 0 && std::fabs(want) <= std::fabs(v.turn);
+        v.turn += (slower ? std::clamp((want - v.turn) * 8, -2.0f, 2.0f) : full - v.turn) * kStep;
+        bi.SetAngularVelocity(v.id, ang + up * (0.2f * (v.turn - yaw_rate)));  // firmly: along a wall it still turns
+    } else {
+        v.turn = yaw_rate;
     }
     bool wet = floats(v, T, lin, ang, com);
     wings(v, T, lin, ang, com);
