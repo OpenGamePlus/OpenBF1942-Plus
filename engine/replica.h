@@ -163,5 +163,6 @@ void write(BitWriter& w, const Ghosts& g, const Lookup& lookup);
 // The networked objects one template makes, on consecutive ids: itself, the seats below it, then the parts whose info
 // forces an id of their own (a kit's weapons). Rules: docs/formats/network.md "Descriptor contents".
 std::vector<Components> components(const Con& con, const std::string& tmpl);
+std::vector<State> fresh(const Components& parts);  // their states when made: weapons are full
 
 }  // namespace obf::net

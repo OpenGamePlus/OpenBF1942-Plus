@@ -127,6 +127,8 @@ static void test_replica() {
     assert(car.size() == 2 && is(car[0], {{C::Body, 1, 100}, {C::Engine, 4, 0}, {C::Spring, 0, 0}, {C::Spring, 0, 0}, {C::Bundle, 0, 0}}));
     assert(is(car[1], {{C::Seat, 0, 0}, {C::Firearm, -1, 1}}));
     assert(kit.size() == 2 && is(kit[0], {{C::Kit, 0, 0}}) && is(kit[1], {{C::Firearm, 8, 4}}));
+    assert(fresh(kit[1])[0].n[0] == 8 && fresh(kit[1])[0].n[1] == 4);  // no magazine at all crashes the original client when it fires
+    assert(fresh(car[1])[1].n[0] == -1 && fresh(car[1])[1].n[1] == 1);
     assert(components(con, "Nothing").empty() && throws([&] { components(con, "Loop"); }));
 
     std::map<uint16_t, Object> ids{{1, {{{C::Player}}, {}}}, {520, {car[0], {}}}, {521, {car[1], {}}}, {600, {{{C::Soldier, 30}}, {}}}};

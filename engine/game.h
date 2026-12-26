@@ -87,7 +87,7 @@ struct SoldierState {
     int veh = -1, seat = -1;   // index in the vehicle list
     std::string lower, upper;  // animation states
     std::string weapon;        // in hand
-    int rounds = -1, mags = -1;  // of that weapon; -1: no limit
+    int rounds = -1, mags = -1;  // of that weapon, the loaded magazine among them; -1: no limit
     bool parachute = false;
     int kills = 0, deaths = 0;   // kills: less those of its own team
     float spawn_in = 0;          // dead: seconds to the next spawn wave

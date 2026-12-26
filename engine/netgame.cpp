@@ -293,7 +293,7 @@ uint16_t GameServer::create(const std::string& tmpl, const float pos[3], const f
         if (tries > 0x20000) throw std::runtime_error("network: no free object ids");
         id = id + count > 0xffff ? kFirstObject : id + 1;
     }
-    for (uint16_t i = 0; i < count; ++i) things_[static_cast<uint16_t>(id + i)] = {{ls[i], std::vector<State>(ls[i].size())}, lower(tmpl), static_cast<uint16_t>(id)};
+    for (uint16_t i = 0; i < count; ++i) things_[static_cast<uint16_t>(id + i)] = {{ls[i], fresh(ls[i])}, lower(tmpl), static_cast<uint16_t>(id)};
     next_ = id + count > 0xffff ? kFirstObject : static_cast<uint16_t>(id + count);
     Root r;
     r.tmpl = lower(tmpl), r.count = count;
@@ -617,7 +617,7 @@ void GameServer::update() {
             });
             set(t, Component::Firearm, [&](const Component& c, State& s) {
                 for (const std::string& part : c.parts)
-                    if (auto a = v.ammo.find({seat, part}); a != v.ammo.end()) s.n[0] = std::min(a->second[0], c.a), s.n[1] = std::min(a->second[1], c.b);
+                    if (auto a = v.ammo.find({seat, part}); a != v.ammo.end() && a->second[0] >= 0) s.n[0] = std::min(a->second[0], c.a), s.n[1] = std::min(a->second[1], c.b);
             });
         }
     }
@@ -682,7 +682,7 @@ void GameServer::update() {
             Thing& t = things_.at(static_cast<uint16_t>(s.kit + k));
             set(t, Component::Kit, [&](const Component&, State& x) { x.n[1] = who, x.n[2] = 1, x.n[3] = b.team; });
             set(t, Component::Firearm, [&](const Component& c, State& x) {
-                if (!c.parts.empty() && c.parts[0] == lower(b.weapon)) x.n[0] = std::min(b.rounds, c.a), x.n[1] = std::min(b.mags, c.b);
+                if (b.rounds >= 0 && !c.parts.empty() && c.parts[0] == lower(b.weapon)) x.n[0] = std::min(b.rounds, c.a), x.n[1] = std::min(b.mags, c.b);
             });
         }
     }
@@ -877,7 +877,7 @@ void GameClient::handle(const GameEvent& e) {
             if (!con_ || t == templates_.end()) break;
             const std::vector<Components>& ls = lists(*con_, parts_, t->second);
             for (size_t i = 0; i < ls.size() && id(1) + i <= 0xffff; ++i)
-                things_[static_cast<uint16_t>(id(1) + i)] = {{ls[i], std::vector<State>(ls[i].size())}, t->second, id(1)};
+                things_[static_cast<uint16_t>(id(1) + i)] = {{ls[i], fresh(ls[i])}, t->second, id(1)};
             if (!ls.empty() && !ls[0].empty() && ls[0][0].kind == Component::ControlPoint) flags_.push_back(id(1));
             if (!ls.empty() && !ls[0].empty() && e.f.size() >= 6) {
                 State& s = things_[id(1)].o.states[0];

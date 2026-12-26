@@ -236,7 +236,7 @@ std::vector<SoldierState> Game::soldier_states() const {
         const bool side = on_sidearm(b, now);
         const Ammo& a = side ? b.side_ammo : b.ammo;
         s.weapon = side ? b.sidearm.name : b.weapon.name;
-        if (!a.unlimited) s.rounds = a.rounds, s.mags = a.spare;
+        if (!a.unlimited) s.rounds = a.rounds, s.mags = a.spare + 1;
         if (b.dead && b.wants_spawn) s.spawn_group = b.spawn_group;
         if (b.dead) s.killer = b.killer, s.killed_with = b.killed_with;
         if (b.dead) s.spawn_in = std::max(0.0f, next_wave(b.died_at) - now);
@@ -257,7 +257,7 @@ std::vector<VehicleState> Game::vehicle_states() const {
             const int seat = static_cast<int>(s.seats.size());
             s.seats.push_back(lower(st.pco));
             for (const auto& [w, a] : {std::pair<const WeaponDef&, const Ammo&>{st.weapon, st.ammo}, {st.alt, st.alt_ammo}})
-                if (!w.name.empty()) s.ammo[{seat, lower(w.name)}] = a.unlimited ? std::array<int, 2>{-1, -1} : std::array<int, 2>{a.rounds, a.spare};
+                if (!w.name.empty()) s.ammo[{seat, lower(w.name)}] = a.unlimited ? std::array<int, 2>{-1, -1} : std::array<int, 2>{a.rounds, a.spare + 1};
         }
         out.push_back(std::move(s));
     }
@@ -403,7 +403,7 @@ void Game::show_vehicle(Veh& v, const VehicleState& s, const VehicleState* befor
                     if (main) fire_seat(v, static_cast<size_t>(k), v.team, now);
                     else drop(v, st, now, v.team);
                 }
-        ammo.rounds = a[0], ammo.spare = std::max(0, a[1]);
+        ammo.rounds = a[0], ammo.spare = std::max(0, a[1] - 1);
     }
 }
 
@@ -440,7 +440,7 @@ void Game::show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int s
     } else if (on_foot && b.veh < 0) {
         for (int n = std::min(b.ammo.rounds - s.rounds, 4); s.rounds >= 0 && !b.weapon.heals && n > 0; --n) shoot(b, bi);
     }
-    if (s.rounds >= 0) b.ammo.rounds = s.rounds, b.ammo.spare = std::max(0, s.mags);
+    if (s.rounds >= 0) b.ammo.rounds = s.rounds, b.ammo.spare = std::max(0, s.mags - 1);
     if (!reloads(s.upper)) b.ammo.reload_until = -1;
     else if (!b.ammo.reloading(now)) b.ammo.reload_until = now + b.weapon.reload;
     const bool got_out = b.veh >= 0 && on_foot;
@@ -503,10 +503,10 @@ void Game::show_player(const SoldierState& s, int veh, int at) {
     // What we did ourselves holds until the server has disagreed for a while
     if (int p = pose_of(s.lower); pose_off_(p >= 0 && p != posture, now)) lying = p == 2;
     const bool same = lower(hand.name) == lower(s.weapon);
-    if (!ammo_off_(!same || (s.rounds >= 0 && (s.rounds != hand_ammo.rounds || s.mags != hand_ammo.spare)), now)) return;
+    if (!ammo_off_(!same || (s.rounds >= 0 && (s.rounds != hand_ammo.rounds || std::max(0, s.mags - 1) != hand_ammo.spare)), now)) return;
     for (size_t i = 0; i < loadout.size() && !same; ++i)
         if (lower(loadout[i].first.name) == lower(s.weapon)) select(i);
-    if (s.rounds >= 0 && lower(hand.name) == lower(s.weapon)) hand_ammo.rounds = s.rounds, hand_ammo.spare = std::max(0, s.mags), hand_ammo.reload_until = -1;
+    if (s.rounds >= 0 && lower(hand.name) == lower(s.weapon)) hand_ammo.rounds = s.rounds, hand_ammo.spare = std::max(0, s.mags - 1), hand_ammo.reload_until = -1;
 }
 
 std::map<int, SpawnGroup> Game::spawn_groups() const {

@@ -588,6 +588,13 @@ struct Builder {
 
 }  // namespace
 
+std::vector<State> fresh(const Components& parts) {
+    std::vector<State> out(parts.size());
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].kind == Component::Firearm) out[i].n[0] = parts[i].a, out[i].n[1] = parts[i].b;
+    return out;
+}
+
 std::vector<Components> components(const Con& con, const std::string& tmpl) {
     auto objects = con.templates.find("objecttemplate");
     if (objects == con.templates.end()) return {};

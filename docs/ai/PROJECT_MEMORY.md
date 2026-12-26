@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — Firing a tank crashed the original client (E2)
+
+- Driving on `obf_server`, the original client closed with an access violation. Its crash dump puts it in the shot: the weapon had no magazine left to make a projectile from. We sent spare magazines, the original counts the loaded one too, so every tank gun was at 0.
+- The same for weapons not yet in hand (sent as empty when made) and for those without a limit (−1 magazines). All now start full from the template, as recorded; `obf_sim --net` checks the magazines.
+- Next: driving and a new round with the original client.
+
 ## 2026-12-25 — Tanks turn as recorded, and what turns them is sent (E2)
 
 - Control states now hold the angular friction (contacts' place × friction, before the inertia), and none of the pushes of wings, floats and propellers, which the client works out itself. Meaning read in the Mac client and fitted on the recording.

@@ -158,7 +158,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 if (auto q = r.angles.find({same_seat(v.seats, part.first, r.seats), part.second}); q != r.angles.end())
                     for (size_t i = 0; i < 3; ++i) check(k, v.name + " " + part.second, std::remainder(a[i] - q->second[i], 360.0f), 0, 1);
             for (const auto& [w, a] : v.ammo)
-                if (auto q = r.ammo.find({same_seat(v.seats, w.first, r.seats), w.second}); q != r.ammo.end()) check(k, v.name + " " + w.second + " rounds", a[0], q->second[0], 0);
+                if (auto q = r.ammo.find({same_seat(v.seats, w.first, r.seats), w.second}); q != r.ammo.end()) check(k, v.name + " " + w.second + " rounds", a[0], q->second[0], 0), check(k, v.name + " " + w.second + " magazines", a[1], a[1] < 0 ? -1 : q->second[0] < 0 ? std::max(a[1], 1) : q->second[1], 0);  // -1: the template sets no limit
         }
         for (const auto& [n, b] : men) {
             const SoldierState& r = soldiers[static_cast<size_t>(n)];
