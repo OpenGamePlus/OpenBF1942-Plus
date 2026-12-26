@@ -381,7 +381,7 @@ int run(int argc, char** argv, Online* online = nullptr) {
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
                      "  aircraft: 20 s take-off run, pulling up from 12 s to 16 s; the vehicle fires from 2 s (--fire-ahead: gun\n"
                      "  straight ahead, no steering)\n"
-                     "  --play: walk a soldier (keys from the profile's Settings/Controls.con, else these defaults: WASD, shift walks, space jumps, the mouse looks (F10 frees it), left mouse fires, R reloads, 1-9 weapons, G detonates explosive packs, left ctrl crouches, Z lies down, V first / third person, in a vehicle the cockpit or chase view), E gets into / out of the nearest vehicle, 1-8 change seat, F1-F7 radio menu then F1-F7 message\n"
+                     "  --play: walk a soldier (keys from the profile's Settings/Controls.con, else these defaults: WASD, shift walks, space jumps, the mouse looks (F10 frees it), left mouse fires, R reloads, 1-9 weapons, the right mouse button zooms or, with explosive packs, takes the detonator (fire sets them off), left ctrl crouches, Z lies down, V first / third person, in a vehicle the cockpit or chase view), E gets into / out of the nearest vehicle, 1-8 change seat, F1-F7 radio menu then F1-F7 message\n"
                      "  (parked vehicles are drivable with --play or --drive; --play with --drive starts in the nearest parked one of that kind, else a new one); with --shot: runs 2 s, gets into the nearest vehicle,\n"
                      "  drives 2 s, gets out, then reports how far the parked vehicles moved while settling, then plays --sim seconds\n"
                      "  (default 10) of conquest and prints flag changes and tickets\n"
@@ -616,14 +616,14 @@ int run(int argc, char** argv, Online* online = nullptr) {
             in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
             in.look_x = axis("c_pimouselookx"), in.look_y = axis("c_pimouselooky");  // mouse right / down = +
             if (!play.empty()) {  // view on foot: 0.004 rad per count at the default sensitivity (shortcut: ours, the original's degrees per count unread)
-                // zoomed, slower by the field of view (shortcut: the original's zoomed sensitivity unread)
+                // zoomed, slower by the field of view, as the original
                 const float turn = 0.004f / 1.35f * controls.scale(map) * cam.fov, moved[2] = {mouse_x * turn, mouse_y * turn};
                 Controls::Down none = [](const std::string&) { return false; };
                 cam.yaw += controls.axis(map, "c_pimouselookx", none, moved);
                 cam.pitch = std::clamp(cam.pitch - controls.axis(map, "c_pimouselooky", none, moved), -1.5f, 1.5f);
             }
             in.jump = held("c_piaction"), in.slow = held("c_piwalk"), in.use = pressed("c_piuse"), in.reload = held("c_pireload");
-            in.detonate = held("c_pidrop"), in.crouch = held("c_picrouch"), in.prone = pressed("c_pilie"), in.view = toggle_view;
+            in.crouch = held("c_picrouch"), in.prone = pressed("c_pilie"), in.view = toggle_view;
             for (int n = 0; n < 9; ++n)  // on foot a kit weapon, in a vehicle a seat (as the original's c_PIMenuSelect)
                 if (held("c_pimenuselect" + std::to_string(n + 1))) in.select = in.seat = n;
             for (int n = 0; n < 8; ++n)

@@ -248,7 +248,7 @@ Action to_action(const GameInput& in, float turn, float up, bool on_foot) {
     a.axis(kPitch, in.pitch), a.axis(kRoll, in.roll);
     a.axis(kLookX, on_foot ? turn / kTurn : in.look_x), a.axis(kLookY, on_foot ? -up / kUp : in.look_y);
     const std::pair<bool, int> keys[] = {{in.fire, kFire}, {in.jump, kJump}, {in.use, kUse}, {in.slow, kWalk}, {in.alt_fire, kAltFire},
-                                         {in.reload, kReload}, {in.detonate, kDrop}, {in.prone, kLie}, {in.crouch, kCrouch}};
+                                         {in.reload, kReload}, {in.prone, kLie}, {in.crouch, kCrouch}};
     for (auto [on, key] : keys)
         if (on) a.press(key);
     const int slot = on_foot ? in.select : in.seat;
@@ -267,7 +267,7 @@ GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& 
     if (!on_foot) in.look_x = stick(kLookX), in.look_y = stick(kLookY);
     turn = on_foot ? axis(kLookX) * kTurn : 0, up = on_foot ? -axis(kLookY) * kUp : 0;
     in.fire = a.button(kFire), in.jump = a.button(kJump), in.slow = a.button(kWalk), in.alt_fire = a.button(kAltFire), in.crouch = a.button(kCrouch);
-    in.use = pressed(kUse), in.reload = pressed(kReload), in.detonate = pressed(kDrop), in.prone = pressed(kLie);
+    in.use = pressed(kUse), in.reload = pressed(kReload), in.prone = pressed(kLie);
     for (int i = 0; i < 9; ++i)
         if (pressed(kSelect1 + i)) in.select = in.seat = i;
     return in;
@@ -1137,6 +1137,7 @@ void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& 
                     if (part > 0) game.push_player(by);
                     // The same for the view: above what the format rounds off, the next actions turn the server's to ours
                     float yaw = std::remainder(b.yaw - then.yaw, 360.0f), pitch = b.pitch - then.pitch;
+                    worst_turn = std::max(worst_turn, std::fabs(yaw));
                     if (std::fabs(yaw) < 1.5f) yaw = 0;
                     if (std::fabs(pitch) < 3) pitch = 0;
                     yaw_ += yaw, pitch_ += pitch;
@@ -1150,7 +1151,7 @@ void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& 
     }
     // What was pressed between two actions goes with the next one
     GameInput next = in;
-    next.use |= held_.use, next.reload |= held_.reload, next.detonate |= held_.detonate, next.prone |= held_.prone;
+    next.use |= held_.use, next.reload |= held_.reload, next.prone |= held_.prone;
     next.jump |= held_.jump, next.fire |= held_.fire, next.alt_fire |= held_.alt_fire;
     if (next.select < 0) next.select = held_.select;
     if (next.seat < 0) next.seat = held_.seat;
@@ -1165,9 +1166,10 @@ void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& 
     float turn = 0, up = 0;
     if (on_foot && !game.dead())
         turn = std::remainder(game.cam.yaw * kDegrees - yaw_, 360.0f), up = game.cam.pitch * kDegrees - pitch_;
-    const Action a = to_action(held_, turn, up, on_foot);
+    const Action a = to_action(held_, turn / zoom_, up / zoom_, on_foot);
     from_action(a, {}, on_foot, turn, up);  // as the server will read it
-    yaw_ += turn, pitch_ += up;
+    yaw_ += turn * zoom_, pitch_ += up * zoom_;
+    zoom_ = game.cam.fov;
     held_ = {};
     net.send(link, a);
     if (!on_foot || game.dead()) return;

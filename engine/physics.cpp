@@ -94,6 +94,9 @@ struct Walker {
             else if (k == "setflaplift") w.flap = num(a);
             else if (k == "setregulatetolift") w.regulate = num(a);
             else if (k == "setpositionoffset") parse_vec3(a[0], off);
+            else if (k == "setpitchoffset") w.offset = num(a);
+            else if (k == "setwingtoregulatorratio") w.ratio = num(a);
+            else if (k == "setautomaticreset") w.reset = num(a) != 0;
             else if (k == "setminrotation") parse_vec3(a[0], mn);
             else if (k == "setmaxrotation") parse_vec3(a[0], mx);
             else if (k == "setmaxspeed") parse_vec3(a[0], speed);
@@ -106,14 +109,10 @@ struct Walker {
         float range = std::max(std::fabs(mn[1]), std::fabs(mx[1]));
         if (range > 0 && speed[1] > 0) w.rate = speed[1] / range;
         if (acc[1] < 0) w.sign = -1;
-        w.range = range;
+        w.range = range, w.lo = mn[1], w.hi = mx[1];
         xform(world, 0, 0, 0, w.pos);
         for (int i = 0; i < 3; ++i) w.pos[i] += off[i];  // offset in vehicle axes: main wings use it to act at the centre
-        // Normal without its forward part: sweep + dihedral tilt it ~0.5 deg back, which would act as built-in incidence
-        // (excess lift ahead of the centre: a hands-off Mustang loops slowly).
-        float n[3] = {world.m[4], world.m[5], 0.0f}, l = std::sqrt(n[0] * n[0] + n[1] * n[1]);
-        if (std::isfinite(l) && l > 1e-6f)
-            for (int i = 0; i < 3; ++i) w.normal[i] = n[i] / l;
+        for (int i = 0; i < 3; ++i) w.normal[i] = world.m[4 + i], w.ahead[i] = world.m[8 + i];
         def.wings.push_back(w);
     }
 
@@ -186,12 +185,26 @@ struct Walker {
         if (etype == "c_etplane") def.plane = true;
         if (etype == "c_etship") def.ship = true;
         if (type == "engine" && !propeller) ctx.driven = true;  // aircraft wheels roll freely
-        if (propeller) {  // multi-engine aircraft and ships: thrust adds up
+        if (etype == "c_etplane") {
+            PropDef p;
+            float top = 0, speed = 0, v[3];
+            for (auto& [k, a] : t->props)
+                if (a.empty()) continue;
+                else if (k == "settorque") p.torque = num(a);
+                else if (k == "setdifferential") p.differential = num(a);
+                else if (k == "setnopropellereffectatspeed") p.fade = num(a);
+                else if (k == "setmaxrotation") parse_vec3(a[0], v), top = v[2];
+                else if (k == "setmaxspeed") parse_vec3(a[0], v), speed = v[2];
+            if (top > 0 && speed > 0) p.rate = speed / top;
+            xform(world, 0, 0, 0, p.pos);
+            for (int i = 0; i < 3; ++i) p.axis[i] = world.m[8 + i];
+            if (p.torque > 0 && p.fade > 0) def.props.push_back(p);
+        }
+        if (etype == "c_etship") {
             float tq = 0;
             for (auto& [k, a] : t->props)
                 if (!a.empty() && k == "settorque") tq = num(a);
-            // shortcut: thrust = sum of setTorque / 4 m/s^2, differential ignored. Single-engine fighters say 15 x 5,
-            // twins 2 x 7.5 x 2.1, the B-17 4 x 2.6 x 1.9: summed torque matches the fighters' (B-17 a bit lower), the product does not.
+            // shortcut: sum of setTorque / 4 m/s^2; the aircraft's law (fly()) should hold for ships too, once their drag is read.
             def.thrust += tq / 4.0f;
         }
         if (type == "wing") wing(*t, world);
@@ -211,6 +224,7 @@ struct Walker {
             if (a.empty()) continue;
             if (depth == 0 && k == "mass") def.mass = num(a);
             if (depth == 0 && k == "drag") def.drag = num(a);
+            if (depth == 0 && k == "inertiamodifier") parse_vec3(a[0], def.inertia_mod);
             if (depth == 0 && k == "setsoldierexitlocation") parse_vec3(a[0], def.exit);
             if (depth == 0 && k == "hitpoints") def.hitpoints = num(a);
             if (depth == 0 && k == "speedmod") def.speed_mod = num(a);
@@ -362,7 +376,8 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
                 wd.muzzle = lower(a[0]), muzzle_next = true;
         } else if (k == "setposition" && muzzle_next) parse_vec3(a[0], wd.muzzle_pos);
     }
-    if (wd.heals) return wd.name = lower(name), wd;  // a medic pack: no projectile
+    wd.detonates = lower(name) == "detonator";  // by its name, as the original's BFSoldierTemplate::init
+    if (wd.heals || wd.detonates) return wd.name = lower(name), wd;  // no projectile
     const ConObject* p = proj.empty() ? nullptr : find(con, proj);
     if (!p || !(wd.velocity > 0 || (wd.alt && wd.velocity == 0))) return WeaponDef{};  // bombs fall from rest
     wd.name = lower(name);
@@ -465,6 +480,7 @@ VehicleDef vehicle_def(const Con& con, const Vfs& vfs, const std::string& name) 
         if (def.turn_inertia == 0) {  // the first mesh is the hull
             const float w = m.bbox[3] - m.bbox[0], l = m.bbox[5] - m.bbox[2], inertia = (w * w + l * l) / 3;
             if (std::isfinite(inertia)) def.turn_inertia = inertia;
+            for (int i = 0; i < 3; ++i) def.box[i] = m.bbox[3 + i] - m.bbox[i];
         }
         for (int i = 0; i < 8; ++i) {  // fallback if no part has a collision block (cockpits, guns often have none)
             xform(item.world, m.bbox[i & 1 ? 3 : 0], m.bbox[i & 2 ? 4 : 1], m.bbox[i & 4 ? 5 : 2], p);
@@ -503,6 +519,8 @@ struct Physics::Impl {
         bool wet = false;  // centre of mass under the water level (water impacts on entering)
         bool on_wheels = false;  // some wheel touched the ground in the last step
         EngineState engine;
+        std::vector<EngineState> props;  // aircraft: per PropDef
+        std::vector<float> swing;        // aircraft: per wing without automatic reset, degrees per second
     };
     std::vector<Vehicle> vehicles;
     std::vector<float> ground;  // terrain samples [z][x] as the height field, n x n, cell metres apart
@@ -583,7 +601,8 @@ struct Physics::Impl {
 
     void forces(Vehicle& v);
     void animate(Vehicle& v);
-    void wings(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com);
+    void fly(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com);
+    void rudders(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com);
     bool floats(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com);
 };
 
@@ -745,6 +764,14 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     bs.mMassPropertiesOverride.mMass = def.mass;
     bs.mLinearDamping = 0;  // drag is ours
     bs.mAngularDamping = 0.5f;
+    if (def.plane && def.box[0] > 0 && def.box[1] > 0 && def.box[2] > 0) {  // the original's: from the hull mesh's box, over the mass
+        const float w = def.box[0] * def.box[0], h = def.box[1] * def.box[1], l = def.box[2] * def.box[2];
+        const float* f = def.inertia_mod;
+        auto part = [&](float a, float k) { return def.mass * a / 3 * (k > 0 ? k : 1); };
+        bs.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided;
+        bs.mMassPropertiesOverride.mInertia = Mat44::sScale(Vec3(part(h + l, f[0]), part(w + l, f[1]), part(w + h, f[2])));
+        bs.mAngularDamping = 0;  // fly()'s
+    }
     bs.mAllowSleeping = false;
     bs.mUserData = p_->vehicles.size() + 1;  // for the contact listener
     bs.mMotionQuality = EMotionQuality::LinearCast;  // fast, thin hulls (aircraft) must not tunnel through the terrain
@@ -752,7 +779,7 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     v.def = def;
     v.id = p_->sys.GetBodyInterface().CreateAndAddBody(bs, EActivation::Activate);
     v.wheel_steer.assign(def.wheels.size(), 0.0f);
-    v.deflection.assign(def.wings.size(), 0.0f);
+    v.deflection.assign(def.wings.size(), 0.0f), v.swing.assign(def.wings.size(), 0.0f), v.props.resize(def.props.size());
     v.wheel_spin.assign(def.wheels.size(), 0.0f);
     v.wheel_offset.assign(def.wheels.size(), 0.0f);
     p_->vehicles.push_back(std::move(v));
@@ -769,6 +796,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     v.throttle = v.steer = v.pitch = v.roll = v.turn = 0, v.engine = {};
     for (auto& l : v.looks) l = {0, 0};
     std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
+    std::fill(v.swing.begin(), v.swing.end(), 0.0f), v.props.assign(v.props.size(), {});
     std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.rate.clear(), v.wet = false;
 }
 
@@ -817,7 +845,8 @@ EngineState Physics::engine(int vehicle, float& steer) const {
     const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
     steer = v.def.tracked ? v.steer : 0;
     EngineState e = v.engine;
-    if (v.def.plane || v.def.torque <= 0) e.input = e.state = v.throttle;  // propellers: no gearbox
+    if (v.def.plane && !v.props.empty()) e = v.props[0];
+    else if (v.def.plane || v.def.torque <= 0) e.input = e.state = v.throttle;  // propellers: no gearbox
     return e;
 }
 
@@ -981,8 +1010,9 @@ void Physics::Impl::forces(Vehicle& v) {
         if (v.throttle != 0 && v.throttle * vf < -1.0f) Ff = (vf > 0 ? -1.0f : 1.0f) * 0.8f * mu * N;  // braking
         else if (w.driven && driven > 0) Ff = pull * d.mass / static_cast<float>(driven);
         // No throttle: engine braking (0.5 s time constant), full hold below 0.5 m/s so parked vehicles do not creep.
-        // Aircraft roll out gently: hard brakes nose a tail-dragger over.
-        if (v.throttle == 0) Ff = std::fabs(vf) < 0.5f ? -0.5f * vf * mw / kStep : -(d.plane ? 0.3f : 2.0f) * vf * mw;
+        if (v.throttle == 0) Ff = std::fabs(vf) < 0.5f ? -0.5f * vf * mw / kStep : -2.0f * vf * mw;
+        // Aircraft have no brakes: their wheels hold back 1.5 m/s^2 (a Spitfire's take-off run on an original server).
+        if (d.plane) Ff = -std::clamp(0.5f * vf / kStep, -1.5f, 1.5f) * mw;
         float lim = mu * N, tot = std::sqrt(Fs * Fs + Ff * Ff);
         if (tot > lim && tot > 0) Fs *= lim / tot, Ff *= lim / tot;
         // Along the ground normal: along the tilted body axis a pitched vehicle would push itself backwards.
@@ -1006,31 +1036,83 @@ void Physics::Impl::forces(Vehicle& v) {
         v.turn = yaw_rate;
     }
     bool wet = floats(v, T, lin, ang, com);
-    wings(v, T, lin, ang, com);
-    // Propellers push along the body at the centre; a ship's only while it floats. Ships reverse at half power.
-    float th = d.ship && !d.plane ? (v.throttle < 0 ? 0.5f * v.throttle : v.throttle) : std::max(0.0f, v.throttle);
-    if (d.plane || (d.ship && wet)) bi.AddForce(v.id, T.GetAxisZ() * (th * d.thrust * d.mass));
+    if (d.plane) return fly(v, T, lin, ang, com);
+    rudders(v, T, lin, ang, com);
+    // Propellers push along the body at the centre, only while it floats. Ships reverse at half power.
+    float th = v.throttle < 0 ? 0.5f * v.throttle : v.throttle;
+    if (d.ship && wet) bi.AddForce(v.id, T.GetAxisZ() * (th * d.thrust * d.mass));
     float sp = lin.Length();
     bi.AddForce(v.id, -lin * (k_drag * d.mass * sp));
 }
 
-// Wings (unverified, docs/formats/vehicles.md): per wing, as acceleration x mass along the wing normal:
-//   -kLift * setWingLift * v_n * |v|           angle-of-attack lift and damping
-//   -kFlap * setFlapLift * deflection * v_f^2   control surface, deflection in [-1, 1] = input x sign(setAcceleration);
-//                                               a positive pitch rotation raises the trailing edge (D3D convention), so it pushes down.
-//   This gives c_PIRoll +1 = roll right, c_PIYaw +1 = nose right (as cars), c_PIPitch +1 = nose down (stick forward).
-//   +g / n_regulated * min(1, (v_f / kRegulateSpeed)^2)   self-levelling main wings. Every retail regulated wing says 4.91
-//      (g / 2), but the Il-2 has one such wing and the SBD three; reading it per wing gives them 0.5 g and 1.5 g, so the
-//      regulated wings are taken to hold 1 g together. Unverified.
-void Physics::Impl::wings(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com) {
-    // shortcut: placeholder constants, tuned so a Mustang climbs out at ~30 m/s and rolls/pitches briskly.
-    // Lift values are tuned for g = 9.82: the Mac client's PhysicsWing / PhysicsFloatingBundle::updatePhysics scale
-    // them by the world gravity / 9.82.
-    const float kLift = 0.01f * kGravity / 9.82f, kFlap = 0.001f * kGravity / 9.82f, kRegulateSpeed = 30.0f;
+// Aircraft as the Mac client has them (PhysicsEngine, PhysicsWing, Engine / Wing::handleUpdate, PhysicsNode's advanced drag),
+// checked against a Spitfire's take-off run on an original server: docs/formats/vehicles.md#aircraft-implemented-partly-verified.
+void Physics::Impl::fly(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com) {
+    BodyInterface& bi = sys.GetBodyInterface();
+    const VehicleDef& d = v.def;
+    const auto dir = [&](const float* a) { return T.Multiply3x3(Vec3(a[0], a[1], a[2])); };
+    const float air = 1 - std::clamp(static_cast<float>(com.GetY()) / 1000, 0.0f, 1.0f);  // airDensityZeroAtHeight's default
+    for (size_t i = 0; i < d.props.size(); ++i) {
+        const PropDef& p = d.props[i];
+        EngineState& e = v.props[i];
+        e.input += std::clamp(v.throttle - e.input, -p.rate * kStep, p.rate * kStep);
+        e.state = std::clamp(e.state + 1.5f * kStep * (e.input - e.load - e.state / 2), -1.0f, 1.2f);
+        const Vec3 axis = dir(p.axis);
+        const float slip = e.state - air * lin.Dot(axis) / p.fade, ratio = p.differential * 3.5f / 0.94f;
+        const float push = (slip * std::fabs(slip) + 0.1f * std::fabs(e.state)) * ratio;
+        e.load = 0.99f * push / (p.torque * torque_curve(e.state));
+        bi.AddForce(v.id, axis * (push * d.mass), T * Vec3(p.pos[0], p.pos[1], p.pos[2]));
+    }
+    // Lift of a surface with normal n in the flow u (positive: the flow comes from above, it pushes down).
+    const auto lift = [](Vec3 u, Vec3 n, float k) {
+        const float s = u.Length();
+        if (s < 1e-3f) return 0.0f;
+        const float sine = std::clamp(u.Dot(n) / s, -1.0f, 1.0f), a = std::asin(sine) * 57.29578f, b = std::fabs(a);
+        return k * 0.0025f * s * s * (0.25f * sine + (b < 45 ? 0.75f * a * (45 - b) / 506.25f : 0.0f));
+    };
+    const float g = kGravity / 9.82f;
+    for (size_t i = 0; i < d.wings.size(); ++i) {
+        const WingDef& w = d.wings[i];
+        if (w.lift + w.flap <= 0) continue;
+        const float k = (w.lift + w.flap) * g;
+        const Vec3 up = dir(w.normal), ahead = dir(w.ahead);
+        const auto normal = [&](float deg) { return up * std::cos(deg * 0.0174533f) + ahead * std::sin(deg * 0.0174533f); };
+        const auto tilt = [&] { return w.flap * v.deflection[i] * w.range / (w.lift + w.flap) - w.offset; };
+        const RVec3 p = T * Vec3(w.pos[0], w.pos[1], w.pos[2]);
+        const Vec3 u = lin + ang.Cross(Vec3(p - com));
+        float in = (w.input == 1 ? v.pitch : w.input == 2 ? v.roll : w.input == 3 ? v.steer : 0.0f) * w.sign;
+        if (w.regulate > 0) {  // trims itself until it carries its share as if flying where the nose points
+            const Vec3 level = T.GetAxisZ() * u.Length();
+            in = std::clamp(-g * (lift(level, normal(tilt()), k) + w.ratio * lift(level, normal(-w.offset), k) + w.regulate), -1.0f, 1.0f) * w.sign;
+        }
+        if (w.range > 0) {
+            float deg = v.deflection[i] * w.range;
+            const float step = w.rate * w.range * kStep;  // setMaxSpeed
+            // shortcut: without automatic reset setAcceleration (120 in retail, 2 to 40 times the speed) counts as at once.
+            deg += w.reset ? std::clamp(in * w.hi - deg, -step, step) : in * step;
+            v.deflection[i] = std::clamp(deg, std::min(w.lo, w.hi), std::max(w.lo, w.hi)) / w.range;
+        }
+        const Vec3 n = normal(tilt());
+        bi.AddForce(v.id, n * (-std::clamp(lift(u, n, k) * air, -200.0f, 200.0f) * d.mass), p);
+    }
+    // Drag by the box's faces (ellipses): along the nose, up and sideways, and against turning.
+    // shortcut: the original multiplies it by up to 25 under water; ditched aircraft are not handled.
+    const float e = 3.14f / 4, front = d.box[0] * d.box[1] * e, top = d.box[0] * d.box[2] * e, side = d.box[1] * d.box[2] * e;
+    const auto against = [&](Vec3 m, float x, float y, float z) {
+        return (T.GetAxisX() * (m.Dot(T.GetAxisX()) * x) + T.GetAxisY() * (m.Dot(T.GetAxisY()) * y) + T.GetAxisZ() * (m.Dot(T.GetAxisZ()) * z)) *
+               (-d.drag * m.Length());
+    };
+    bi.AddForce(v.id, against(lin, side, top, front));
+    bi.AddTorque(v.id, against(ang, top + front, front + side, top + side));
+}
+
+// Water rudders of ships: -kFlap x setFlapLift x deflection x v_f^2 along the normal, deflection in [-1, 1] = input x
+// sign(setAcceleration). shortcut: a guessed constant; the original uses the aircraft's wing law, ten times as strong in water.
+void Physics::Impl::rudders(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com) {
+    const float kLift = 0.01f * kGravity / 9.82f, kFlap = 0.001f * kGravity / 9.82f;
     BodyInterface& bi = sys.GetBodyInterface();
     const VehicleDef& d = v.def;
     Vec3 fwd = T.GetAxisZ();
-    float n_reg = static_cast<float>(std::count_if(d.wings.begin(), d.wings.end(), [](const WingDef& w) { return w.regulate > 0; }));
     Mat44 inv_inertia = Mat44::sZero();
     {
         BodyLockRead lock(sys.GetBodyLockInterface(), v.id);
@@ -1045,13 +1127,11 @@ void Physics::Impl::wings(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3
         Vec3 n = T.Multiply3x3(Vec3(w.normal[0], w.normal[1], w.normal[2]));
         Vec3 vp = lin + ang.Cross(Vec3(p - com));
         float s = vp.Length(), vn = vp.Dot(n), vf = std::max(0.0f, vp.Dot(fwd));
-        // Explicit damping must not overshoot: cap the angle-of-attack force at half of what stops v_n in one step,
-        // using the effective mass at the wing (a narrow hull has little roll inertia; uncapped it oscillates).
+        // Explicit damping must not overshoot: at most half of what stops v_n in one step, with the effective mass there.
         Vec3 rn = Vec3(p - com).Cross(n);
         float m_eff = 1.0f / (1.0f / d.mass + rn.Dot(inv_inertia.Multiply3x3(rn)));
         float aoa = -kLift * w.lift * vn * s, cap = 0.5f * std::fabs(vn) / kStep * m_eff / d.mass;
         float a = std::clamp(aoa, -cap, cap) - kFlap * w.flap * v.deflection[i] * vf * vf;
-        if (w.regulate > 0) a += kGravity / n_reg * std::min(1.0f, vf * vf / (kRegulateSpeed * kRegulateSpeed));
         bi.AddForce(v.id, n * (a * d.mass), p);
     }
 }

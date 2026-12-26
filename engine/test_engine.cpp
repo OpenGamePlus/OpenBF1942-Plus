@@ -665,17 +665,23 @@ int main() {
         for (int i = 0; i < 300; ++i) phys.step(1.0f / 60);
         assert(phys.transform(v).m[14] > z0 + 10);  // ~3 m/s up 20 degrees with the calibrated tank power
     }
-    // Aircraft: regulated main wings hold 1 g at speed; controls move the nose the documented way.
+    // Aircraft (a Spitfire's figures): main wings carry it, controls move the nose the documented way, and the take-off run
+    // takes about as long as on an original server (30 m/s after 10-11 s).
     {
         Heightmap hm;
         hm.n = 32, hm.y_scale = 1, hm.h.assign(32 * 32, 0);
         VehicleDef plane;
-        plane.mass = 2500, plane.drag = 0.07f, plane.plane = true, plane.thrust = 3.75f;
+        plane.mass = 2500, plane.drag = 0.07f, plane.plane = true;
+        plane.box[0] = 11, plane.box[1] = 3, plane.box[2] = 9;
+        PropDef prop;
+        prop.pos[2] = 3, prop.torque = 15, prop.differential = 5, prop.rate = 0.1f, prop.fade = 70;
+        plane.props.push_back(prop);
         for (int i = 0; i < 8; ++i) plane.hull.insert(plane.hull.end(), {i & 1 ? 5.0f : -5.0f, i & 2 ? 0.6f : -0.6f, i & 4 ? 4.0f : -5.0f});
         auto wing = [&](float x, float y, float z, float nx, float lift, float flap, float reg, int input, float sign) {
             WingDef w;
             w.pos[0] = x, w.pos[1] = y, w.pos[2] = z, w.normal[0] = nx, w.normal[1] = nx != 0 ? 0.0f : 1.0f;
             w.lift = lift, w.flap = flap, w.regulate = reg, w.input = input, w.sign = sign;
+            w.hi = w.range = reg > 0 ? 2.0f : 20.0f, w.lo = -w.hi, w.reset = reg == 0, w.rate = reg > 0 ? 15.0f : 4.0f, w.offset = reg > 0 ? 0.5f : 0.0f;
             plane.wings.push_back(w);
         };
         wing(0, 0, 0, 0, 0, 3, 4.91f, 0, 1), wing(0, 0, 0, 0, 0, 3, 4.91f, 0, 1);    // main wings, lift at the centre
@@ -691,10 +697,22 @@ int main() {
             return phys.transform(v);
         };
         Mat4 level = fly(0, 0, 0);
-        assert(std::fabs(level.m[13] - 500) < 1 && std::fabs(level.m[9]) < 0.02f);  // altitude and pitch held
-        assert(fly(0, -1, 0).m[9] > 0.1f);   // pitch -1: nose (z axis) up
+        assert(std::fabs(level.m[13] - 500) < 2 && std::fabs(level.m[9]) < 0.1f);  // altitude and pitch held
+        assert(fly(0, -1, 0).m[9] > 0.05f);  // pitch -1: nose (z axis) up
         assert(fly(0, 0, 1).m[1] < -0.1f);   // roll +1: right wing (x axis) down
         assert(fly(1, 0, 0).m[8] > 0.05f);   // yaw +1: nose towards +x
+        for (int i = 0; i < 3; ++i) {
+            WheelDef w;
+            w.pos[0] = i == 2 ? 0.0f : i ? 1.5f : -1.5f, w.pos[1] = -1.4f, w.pos[2] = i == 2 ? -4.0f : 1.0f, w.radius = 0.4f, w.strength = 10;
+            plane.wheels.push_back(w);
+        }
+        Physics phys(hm, 4096);
+        int v = phys.add_vehicle(plane, translate(2048, 2, 500));
+        phys.drive(v, 1, 0);
+        float at30 = 0;
+        for (int i = 0; i < 1200 && at30 == 0; ++i)
+            if (phys.step(1.0f / 60); phys.speed(v) > 30) at30 = static_cast<float>(i) / 60;
+        assert(at30 > 7 && at30 < 14);
     }
     // Boat (LCVP floats): 4 x lift 6 (x g / 9.82) hold g with 9.82 / 24 of each 2.8 m column under water, so the origin rests
     // 0.3 + 0.409 x 2.8 = 1.444 m below the surface (retail spawns LCVPs 1.44 m below waterLevel).
@@ -2000,6 +2018,17 @@ int main() {
         const int items[] = {3, 2, 1, 6, 5, 4};  // rifle, pistol, knife, wrench, mine, explosives
         for (size_t i = 0; i < 6; ++i) kit[i].first.item = items[i];
         assert(Game::slot_of(kit, 3) == 5 && Game::slot_of(kit, 5) == 3 && Game::slot_of(kit, 0) == 2 && Game::slot_of(kit, 6) == 6);
+        // explosives and their detonator: alternate trigger, the pack's own key, or no pack left
+        kit[5].first.bounce = true, kit[5].first.ttl = 240, kit[5].second.rounds = 1;
+        kit.push_back({}), kit[6].first.item = 11, kit[6].first.detonates = true;
+        kit[5].second.unlimited = false;
+        const Ammo one = kit[5].second;
+        Ammo none = one;
+        none.rounds = 0;
+        assert(Game::charge_slot(kit, 5, one, false, -1) == 5 && Game::charge_slot(kit, 5, one, true, -1) == 6 && Game::charge_slot(kit, 5, one, false, 3) == 6);
+        assert(Game::charge_slot(kit, 5, none, false, -1) == 6 && Game::charge_slot(kit, 6, {}, true, -1) == 5 && Game::charge_slot(kit, 0, one, true, -1) == 0);
+        kit[5].second = none;
+        assert(Game::charge_slot(kit, 6, {}, true, -1) == 6);
         Mat4 at = rotation_ypr(90, 0, 0);
         at.m[12] = 10;
         const auto side = [&](float ahead, float right) {

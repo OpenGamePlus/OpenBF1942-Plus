@@ -55,7 +55,7 @@ void Game::enter(Bot& b, size_t bi) {
 // One step of a person's soldier or seat: step()'s player part, for a place among the bots. What was pressed counts once.
 void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     GameInput in = b.in;
-    b.in.use = b.in.reload = b.in.prone = b.in.detonate = false;
+    b.in.use = b.in.reload = b.in.prone = false;
     b.in.select = b.in.seat = -1;
     if (in.use) {
         if (b.veh >= 0) {
@@ -76,10 +76,8 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
             phys.look(v.id, 0, 0, b.vseat);
             v.seats[static_cast<size_t>(b.vseat)].who = -2, v.seats[static_cast<size_t>(in.seat)].who = static_cast<int>(bi), b.vseat = in.seat;
         }
-        float throttle = in.throttle;
-        if (v.plane && b.vseat == 0) throttle = v.throttle = std::clamp(v.throttle + in.throttle * 0.5f * step, 0.0f, 1.0f);
         if (b.vseat == 0 && in.pitch > 0 && troop_boat(v)) ashore(v, t);
-        if (b.vseat == 0) phys.drive(v.id, throttle, in.yaw, in.pitch, in.roll);
+        if (b.vseat == 0) phys.drive(v.id, in.throttle, in.yaw, in.pitch, in.roll);
         phys.look(v.id, in.look_x, in.look_y, b.vseat);
         if (in.fire || in.alt_fire) refresh_muzzles(v);
         if (in.fire && fire_seat(v, static_cast<size_t>(b.vseat), b.team, t)) b.last_shot = t;
@@ -97,7 +95,8 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     b.jump_held = in.jump;
     if (in.prone) b.lying = !b.lying;
     if (int want = b.lying ? 2 : in.crouch ? 1 : 0; want != b.posture && phys.set_posture(b.ch, want)) b.posture = want;
-    if (in.select >= 0) arm(b, slot_of(b.loadout, in.select));
+    const size_t next = charge_slot(b.loadout, b.slot, b.ammo, in.alt_fire && !b.alt_held, in.select);
+    arm(b, next != b.slot || in.select < 0 ? next : slot_of(b.loadout, in.select));
     b.ammo.tick(t, b.weapon);
     if (in.reload) b.ammo.reload(t, b.weapon);
     b.move_f = in.forward, b.move_r = in.right, b.moving = in.forward != 0 || in.right != 0;
@@ -111,6 +110,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (b.weapon.heals) return heal(t, b.pos, b.team, b.tmpl, b.hp, b.weapon, b.ammo, b.next_fire, b.last_shot, static_cast<int>(bi));
     if (t < b.next_fire || !b.ammo.take(t)) return;
     b.next_fire = t + b.weapon.interval;
+    if (b.weapon.detonates) return b.last_shot = t, set_off(static_cast<int>(bi));
     shoot(b, bi);
 }
 
@@ -132,7 +132,7 @@ void Game::shoot(Bot& b, size_t bi) {
 void Game::serve(float t, float dt) {
     now = t;
     sounds.clear();
-    placed_charges(false);
+    placed_charges();
     think(t, dt);
     phys.step(dt);
     apply_hits();
@@ -176,11 +176,13 @@ void Game::human_input(int who, const GameInput& in, float turn, float up) {
     Bot& b = bots.at(static_cast<size_t>(who));
     const GameInput held = b.in;  // pressed since the last step and not yet used
     b.in = in;
-    b.in.use = in.use || held.use, b.in.reload = in.reload || held.reload, b.in.detonate = in.detonate || held.detonate;
+    b.in.use = in.use || held.use, b.in.reload = in.reload || held.reload;
     b.in.prone = in.prone != held.prone;
     if (b.in.select < 0) b.in.select = held.select;
     if (b.in.seat < 0) b.in.seat = held.seat;
     if (b.dead || b.veh >= 0) return;
+    // Zoomed, the view turns slower by the weapon's zoomFov (the original's BFSoldier::handlePlayerInput)
+    if (b.zoomed && now >= b.last_shot + b.weapon.unzoom) turn *= b.weapon.zoom_fov, up *= b.weapon.zoom_fov;
     b.yaw = std::remainder(b.yaw + turn, 360.0f), b.pitch = std::clamp(b.pitch + up, -85.0f, 85.0f);
 }
 
@@ -369,7 +371,7 @@ void Game::show(const Shown& s) {
 
 void Game::show_vehicle(Veh& v, const VehicleState& s, const VehicleState* before, bool fresh) {
     if (fresh) {
-        ++v.life, v.wrecked = false, v.throttle = 0, v.gear_down = true, v.gear_moving = 0;
+        ++v.life, v.wrecked = false, v.gear_down = true, v.gear_moving = 0;
         phys.reset_vehicle(v.id, s.at);
         for (Seat& st : v.seats) st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
     }

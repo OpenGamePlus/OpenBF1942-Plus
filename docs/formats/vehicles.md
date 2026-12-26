@@ -110,23 +110,32 @@ Under the terrain (our rule): the terrain collision is a one-sided height field,
 
 The world gravity is **14.73 m/s²** (about 1.5 g): the default of the server's `BasicPhysicsSystem` in the Linux decompilation; no retail script sets it. Soldiers, vehicles, projectiles and (inferred) particles fall at it; wing and float lift scale by g / 9.82, so lift values in the templates hold a 9.82 world. Until 2026-11-28 we used 9.81.
 
-## Aircraft (implemented, unverified)
+## Aircraft (implemented, partly verified)
 
 An aircraft is a `PlayerControlObject` whose `Engine` is `c_ETPlane`, plus `Wing` children: main wings with `setRegulateToLift`, ailerons (`setInputToPitch c_PIRoll`), elevators (`c_PIPitch`), a rudder and a fuselage side wing (both rolled −90°, so their normal is sideways). Example values (Mustang): main wings `setFlapLift 3`, `setRegulateToLift 4.91`, `setPositionOffset` = minus their position; ailerons `setWingLift 2.5`, `setFlapLift 2`, ±30° at 120 °/s.
 
-| Part | Reading |
+The laws are the Mac client's (`PhysicsEngine::updatePhysics`, `PhysicsWing::updatePhysics`, `calculateLift`, `Engine` / `Wing::handleUpdate`, `PhysicsNode`'s advanced drag, `getGeometryInertia`); ours are in `Physics::Impl::fly`. All are accelerations; a = air density = 1 − height / 1000 m.
+
+| Part | Law |
 |---|---|
-| `Wing` | force along the wing normal at position + `setPositionOffset` (vehicle axes; for main wings this is the model origin). Per wing, as acceleration × mass: −0.01 · `setWingLift` · v_n · \|v\| (angle-of-attack lift and damping, capped so it cannot overshoot in one step) − 0.001 · `setFlapLift` · deflection · v_f² (control), both × g / 9.82 (the Mac client's `PhysicsWing::updatePhysics` scales lift by the world gravity over 9.82). Constants are placeholders |
-| Normal | wing local y with its forward part removed: sweep + dihedral tilt it ~0.5° back, which as built-in incidence made a hands-off Mustang loop slowly |
-| Deflection | input × sign of `setAcceleration` (pitch component), moving at `setMaxSpeed` / range. A positive pitch rotation raises the trailing edge (Direct3D convention), so it pushes down. Result: `c_PIRoll` +1 rolls right, `c_PIYaw` +1 turns right (as cars), `c_PIPitch` +1 lowers the nose (stick forward) |
-| `setRegulateToLift` | every retail regulated wing (27) says 4.91 (= 9.82 / 2; the world gravity is 14.73, see below). Read per wing, the Il-2 (one such wing) would get 0.5 g and the SBD (three) 1.5 g, so the regulated wings are taken to hold 1 g together, scaled by (v_f / 30 m/s)² below 30 m/s: aircraft fly level hands-off and climb by pointing the nose |
-| `Engine` `c_ETPlane` | thrust along the body axis at the centre of mass: Σ `setTorque` / 4 m/s². Fighters have 15 × 5 (torque × differential), twins 2 × ~7.5 × ~2.1, the B-17 4 × 2.6 × 1.9: summed torque matches the fighters' (B-17 lower), the product does not. Wheels are not driven |
-| Centre of mass | at the model origin, where the main wings' lift acts |
-| `LandingGear` | its springs are wheels as on cars; no retraction |
+| `Engine` input | follows the throttle at roll `setMaxSpeed` / `setMaxRotation` per second (fighters 500 / 5000: 10 s to full), and back when the key is let go |
+| `Engine` state s | s += 0.05 × (input − load − s / 2) each 1/30 s, −1 … 1.2; load = 0.99 × push / (`setTorque` × the torque curve of the [gearbox](#gearbox-cars-tanks-partly-verified)) |
+| Push | x = s − a · v_f / `setNoPropellerEffectAtSpeed`; push = (x·\|x\| + 0.1·\|s\|) × `setDifferential` × 3.5 / 0.94, along the engine's axis at its place |
+| `Wing` lift | (`setWingLift` + `setFlapLift`) × g / 9.82 × 0.0025 × v² × (0.25 sin α + 0.75 α (45 − \|α\|) / 506.25), α in degrees, the second part 0 from 45°; × a, at most 200; against the normal, at position + `setPositionOffset`, with the flow there |
+| Wing angle | the normal is tipped by flap lift × deflection / (wing + flap lift) − `setPitchOffset` degrees. With `setAutomaticReset` the deflection goes to input × `setMaxRotation` at `setMaxSpeed`; without, the input sets its speed; kept within min and max |
+| `setRegulateToLift` | the input of such a wing: −g / 9.82 × (its lift as if flying where the nose points + `setWingToRegulatorRatio` × the same undeflected + 4.91), −1 … 1. It trims itself to carry its share |
+| Drag | `drag` × \|v\| × v × area / mass per axis, areas π/4 × the sides of the hull mesh's box; turning likewise |
+| Inertia | over the mass, a third of the sum of the squares of the box's other two sides, × `inertiaModifier` |
+| Direction | a positive pitch rotation raises the trailing edge, so it pushes down: `c_PIRoll` +1 rolls right, `c_PIYaw` +1 turns right, `c_PIPitch` +1 lowers the nose (stick forward) |
+| Wheels | hold back 1.5 m/s² (fitted, below), no brakes |
+| Centre of mass | at the model origin (ours) |
+| `LandingGear` | its springs are wheels as on cars; goes up and down by height and engine state |
+
+**Checked** on an original server with our client's Spitfire at El Alamein: these laws with 1.5 m/s² of wheel drag follow its 15 s take-off run within 0.4 m/s. The same inputs on ours: 26, 34, 40, 44 m/s where the original had 30, 36, 41, 44, two seconds apart. Not checked: other aircraft, turns, stalls. Not done: `rememberExcessInput`, the drag (up to × 25) and lift (× 10) under water.
 
 Check against retail data: parked fighters are placed with pitch −11° to −14° (nose up); ours rest on average 2.3° from the retail placement, cars 1.8°, tanks 0.9° (340 parked vehicles of the 21 bf1942 levels).
 
-Take-off sweep on flat ground (full throttle, pull up from 32 m/s): all single-engine aircraft, the Mosquito, Bf 110, B-17, Ho 229 and AW52 take off and climb. The C-47 has no regulated wing and does not lift off; the XPack2 jet and rocket aircraft (Goblin `setTorque` 100, Natter 500) are far too fast under this reading; the Wasserfall and the jetpack are not aircraft in this sense.
+Take-off sweep on flat ground (full throttle, pull up from 28 m/s): all 19 aircraft of the retail mods leave the ground, single-engine ones after 135–270 m and 13–17 s, the Bf 110, Mosquito and C-47 170–250 m, the B-17 445 m. The Natter and the Goblin fly at 80–90 m/s. The Wasserfall and the jetpack are not aircraft in this sense.
 
 ## Boats (implemented, unverified)
 
@@ -137,7 +146,7 @@ A boat has `FloatingBundle` children (4 on the LCVP, 6 on the Elco, 8 on destroy
 | `FloatingBundle` | a buoyant column from its position down `setHullHeight`; lifts `setFloatMaxLift` × g / 9.82 × mass × the fraction of the column under `waterLevel` (Mac client `PhysicsFloatingBundle::updatePhysics`: the LCVP still rests 1.44 m deep, as retail spawns it), straight up, and damps vertical motion. `setFloatMinLift`, `setSinkingSpeedMod`, `setDragModifier` unused |
 | Water drag | sideways slip of the hull damped at the centre of mass (a keel, 2 /s × wet fraction); damping at each float would also brake rotation and pin long hulls (a Fletcher turned 0.08 °/s). Forward drag is the template's `drag` |
 | `Engine` `c_ETShip` | propeller: Σ `setTorque` / 4 m/s² while any float is wet; half power astern. Torque × differential would make the Elco PT boat as slow as an LCVP; torque alone ranks them Elco 38, Type 38 27, LCVP 20 m/s, destroyers and carriers ~5 m/s |
-| Rudders | the aircraft wing model unchanged (flap lift × speed²) |
+| Rudders | flap lift × deflection × speed², our constant; the original uses the aircraft's wing law, × 10 in water |
 
 Check against retail data: with the float reading every boat rests where the levels place it (origin − `waterLevel`):
 
@@ -230,7 +239,6 @@ With `--play` or `--drive` every `ObjectSpawner` placement that can move (wheels
 |---|---|
 | Lift until no hull point or wheel bottom is under the terrain, but for stationary guns: the original leaves those as placed (recorded on Berlin) | some retail spawns (M3A1, T95, Sexton, Willys) sit slightly under our terrain and fell through it |
 | One convex hull per collision part, parts over 20 m as 8 m columns (triangles sampled every metre, 1 m overlap) | a carrier's deck, island and mast are one mesh; its single hull covered the deck and threw parked aircraft off |
-| Aircraft brake gently above 0.5 m/s | the hard idle brake nosed tail-draggers over |
 
 Settling sweep, all 78 levels, 1,546 parked vehicles, 5 s: none tipped; 103 only settled vertically (boats to their waterline, aircraft riding their carrier); 16 moved more than 2 m sideways (Aichi Vals ~5 m, Natters on their ramps, Elcos at a pier); 20 fell more than 10 m: LCVPs placed on transports' davits drop into the sea, and two Salerno Willys (unexplained).
 
@@ -238,5 +246,5 @@ Settling sweep, all 78 levels, 1,546 parked vehicles, 5 s: none tipped; 103 only
 
 - The rate of the client's engine update (our two fitted constants stand in for it), the jumps at each gear change (why 5 → 10 m/s is still slow), the per-side track drive; the advanced drag; the 55000 engine speed.
 - `c_PGFRollGrip` vs `c_PGFEngineGrip`, combined with `materialFriction`.
-- Wings: `setPitchOffset`, `setWingToRegulatorRatio`, `rememberExcessInput`, `setNoPropellerEffectAtSpeed`, `inertiaModifier`; jets and rockets; landing gear retraction.
+- Wings: `rememberExcessInput`; aircraft in water; landing gear retraction.
 - Boats: big ships turn very slowly (0.2–1.4 °/s; the original is unmeasured; inertia from the full hull?); submarine diving (`FloatingBundle` with `setInputToPitch`); the unused float settings.

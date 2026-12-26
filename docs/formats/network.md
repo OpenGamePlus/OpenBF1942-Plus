@@ -245,7 +245,8 @@ Our client on `BF1942_w32ded.exe` 1.61 (**verified** live on Berlin, 2026-12-26:
 - **Content checksum** (not implemented): the CRC of two numbers, high byte first: the checksum of the textures loaded, and that of every script read, each followed by a line feed, from the level's `Init.con` to `ScoreManagerSettings.con`, `/ai/` folders left out. By reading the Mac client and Linux server; which textures count, and in what order, is open, so the recorded value of Berlin is not reproduced yet.
 - A soldier's position there is 1 m above its feet, standing, crouched or prone (**checked**: standing still on two levels the difference is 1.00 m). Ours is at the feet; `engine/netgame.cpp` turns one into the other both ways.
 - Our own soldier's prediction against the original server, average of the corrections: 0.01–0.05 m running, sideways, back, crouched and prone; 0.15 m in a steady turn (the original's direction follows the view two actions late, ours at once); 0.12–0.19 m jumping; up to 1.5 m for a moment at obstacles, where each side slides its own way. The rules are in [vehicles.md](vehicles.md#soldiers-on-foot-implemented-unverified).
-- Tried live: Berlin and El Alamein, driving a T34 and an M10, a new round (it reloads, spawns and drives again). Not tried: aircraft, ships, other people there.
+- Tried live: Berlin and El Alamein, driving a T34 and an M10, a Spitfire's take-off, a new round (it reloads, spawns and drives again). Not tried: ships, other people there.
+- Open: someone standing still turns up to about 18° in the state's horizontal look (0x8) before the body yaw follows; our client reads the body yaw only.
 
 ### Our networked game
 

@@ -747,10 +747,12 @@ void Game::landing_gear(float dt) {
         Mat4 m = phys.transform(v.id);
         float alt = m.m[13] - std::max(ground(m.m[12], m.m[14]), info.water_level);
         // Mac client LandingGear::handleUpdate: down below the down height at low input, up above the up height at
-        // high input (checked last, so it wins); input is the engine's rpm, here the throttle.
+        // high input (checked last, so it wins); input is the engine's rpm, its state.
+        float steer;
+        const float rpm = phys.engine(v.id, steer).state;
         bool down = v.gear_down;
-        if (alt < gear.down_height && v.throttle <= gear.down_input) down = true;
-        if (alt > gear.up_height && v.throttle >= gear.up_input) down = false;
+        if (alt < gear.down_height && rpm <= gear.down_input) down = true;
+        if (alt > gear.up_height && rpm >= gear.up_input) down = false;
         if (down != v.gear_down) v.gear_down = down, v.gear_moving = gear.travel;
     }
 }
@@ -827,7 +829,7 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
         nested_spawns(name, Mat4::identity(), 0, found);
         for (auto& [at, group, para] : found) {
             SpawnPt sp;
-            sp.veh = static_cast<int>(vehicles.size()), sp.team = team_on;
+            sp.veh = static_cast<int>(vehicles.size()), sp.team = team_on, sp.group = group, sp.para = para;
             sp.local[0] = at.m[12], sp.local[1] = at.m[13], sp.local[2] = at.m[14];
             spawn_points.push_back(sp);
         }
@@ -930,12 +932,25 @@ void Game::parachute_of(const std::string& tmpl) {
 
 std::string Game::primary(int tm, int kt) const {  // the kit's first weapon with a projectile
     for (const std::string& w : kit_weapons(tm, kt))
-        if (!weapon_def(con, w).heals) return w;
+        if (const WeaponDef d = weapon_def(con, w); !d.heals && !d.detonates) return w;
     return "";
 }
 
 size_t Game::slot_of(const std::vector<std::pair<WeaponDef, Ammo>>& kit, int key) {
     return static_cast<size_t>(std::find_if(kit.begin(), kit.end(), [&](const auto& w) { return w.first.item == key + 1; }) - kit.begin());
+}
+
+size_t Game::charge_slot(const std::vector<std::pair<WeaponDef, Ammo>>& kit, size_t slot, const Ammo& ammo, bool alt, int key) {
+    if (slot >= kit.size()) return slot;
+    const auto pack = [](const WeaponDef& w) { return w.bounce && w.near <= 0 && w.ttl > 60; };
+    const auto left = [](const Ammo& a) { return a.unlimited || a.rounds > 0 || a.spare > 0; };
+    const WeaponDef& held = kit[slot].first;
+    size_t other = slot;
+    if (pack(held) && (alt || key + 1 == held.item || !left(ammo)))
+        while (other = (other + 1) % kit.size(), other != slot && !kit[other].first.detonates) {}
+    else if (held.detonates && alt)
+        while (other = (other + 1) % kit.size(), other != slot && !(pack(kit[other].first) && left(kit[other].second))) {}
+    return other;
 }
 
 void Game::select(size_t i) {
@@ -1150,7 +1165,7 @@ void Game::respawn_vehicles() {
         if (!v.wrecked || v.respawn_max < 0 || now - v.wrecked_at < v.respawn_min + (v.respawn_max - v.respawn_min) * share) continue;
         const VehicleDef* d = def_for(v.name);
         phys.reset_vehicle(v.id, v.start);
-        v.wrecked = false, ++v.life, v.team = 0, v.throttle = 0, v.no_pilot_until = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
+        v.wrecked = false, ++v.life, v.team = 0, v.no_pilot_until = 0, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
         for (Seat& st : v.seats) st.who = -2, st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
         ++respawned_vehicles;
     }
@@ -1201,19 +1216,20 @@ int Game::nearest_depot(const float pos[3], int tm, const WeaponDef& w) const {
     return best;
 }
 
-// Mines go off when a vehicle comes within explodeNearEnemyDistance (any vehicle: friendly ones too); packs on detonate.
-void Game::placed_charges(bool detonate) {
+// Mines go off when a vehicle comes within explodeNearEnemyDistance (any vehicle: friendly ones too); bots' packs once
+// they are clear of them, people's by the detonator (set_off).
+void Game::placed_charges() {
     for (size_t i = 0; i < placed.size();) {
         float p[3];
         if (!phys.shot_position(placed[i].shot, p)) {
             placed[i] = placed.back(), placed.pop_back();
             continue;
         }
-        bool go = detonate && placed[i].near <= 0 && placed[i].owner < 0;
+        bool go = false;
         if (placed[i].owner >= 0 && placed[i].near <= 0) {  // a bot's pack: once it is out of the blast, or after 20 s
             const Bot& o = bots[static_cast<size_t>(placed[i].owner)];
             float dx = o.pos[0] - p[0], dz = o.pos[2] - p[2], r = placed[i].radius + 1;
-            go = o.human ? o.in.detonate : !o.dead && (dx * dx + dz * dz > r * r || now - placed[i].at > 20);
+            go = !o.human && !o.dead && (dx * dx + dz * dz > r * r || now - placed[i].at > 20);
         }
         for (const Veh& v : vehicles) {
             if (go || placed[i].near <= 0 || v.wrecked) continue;
@@ -1226,6 +1242,11 @@ void Game::placed_charges(bool detonate) {
         if (go) phys.explode(placed[i].shot);
         ++i;
     }
+}
+
+void Game::set_off(int owner) {
+    for (const Placed& p : placed)
+        if (p.owner == owner && p.near <= 0) phys.explode(p.shot);
 }
 
 // The alternate trigger in a vehicle: the seat's bomb rack drops one, from its rack part (else under the hull).
@@ -1280,6 +1301,7 @@ void Game::fire(float t) {
         heal(t, p, team, soldier_tmpl, player_hp, hand, hand_ammo, hand_next, last_shot, -1);
     } else if (player >= 0 && !hand.name.empty() && t >= hand_next && hand_ammo.take(t)) {
         hand_next = t + hand.interval;
+        if (hand.detonates) return last_shot = t, set_off(-1);
         float p[3], d[3] = {std::sin(cam.yaw) * std::cos(cam.pitch), std::sin(cam.pitch), std::cos(cam.yaw) * std::cos(cam.pitch)}, pos[3], vel[3];
         phys.character_position(player, p);
         for (int i = 0; i < 3; ++i) pos[i] = p[i] + (i == 1 ? eye_height() : 0.0f) + d[i] * 0.6f, vel[i] = d[i] * hand.velocity;
@@ -2608,7 +2630,10 @@ void Game::step(float t, float dt, const GameInput& in) {
     if (player >= 0) {
         if (cur < 0 && !player_dead)
             hand_dev.update(hand, posture, in.forward != 0, in.right != 0, !phys.character_on_ground(player), dt * 30);
-        if (in.select >= 0 && cur < 0) select(slot_of(loadout, in.select));
+        if (cur < 0 && !player_dead) {
+            const size_t next = charge_slot(loadout, slot, hand_ammo, in.alt_fire && !alt_held_, in.select);
+            select(next != slot || in.select < 0 ? next : slot_of(loadout, in.select));
+        }
         if (in.prone) lying = !lying;
         if (in.view && cur >= 0) gunner_view = !gunner_view;
         else if (in.view && fp_parts) first_person = !first_person;
@@ -2624,7 +2649,7 @@ void Game::step(float t, float dt, const GameInput& in) {
             if (player_hp <= 0) kill_line(nullptr, opt.player_name), player_dies();
         }
         if (int want = lying ? 2 : in.crouch ? 1 : 0; cur < 0 && !player_dead && want != posture && phys.set_posture(player, want)) posture = want;
-        placed_charges(in.detonate);
+        placed_charges();
         hand_ammo.tick(t, hand);
         if (in.reload) hand_ammo.reload(t, hand);
         if (bool r = hand_ammo.reloading(t); r && !was_reloading && !player_dead) {
@@ -2647,11 +2672,9 @@ void Game::step(float t, float dt, const GameInput& in) {
     cam.fov = zoom_view() ? hand.zoom_fov : 1.0f;
     if (cur >= 0 && !vehicles[static_cast<size_t>(cur)].wrecked) {
         Veh& v = vehicles[static_cast<size_t>(cur)];
-        float th = in.throttle;
-        if (v.plane) v.throttle = std::clamp(v.throttle + th * 0.5f * dt, 0.0f, 1.0f), th = v.throttle;
         if (in.seat >= 0 && !opt.client) take_seat(in.seat);
         if (seat == 0 && in.pitch > 0 && troop_boat(v) && !opt.client) ashore(v, t);  // the ramp (c_PIPitch) goes down; before drive(): it zeroes the controls
-        if (seat == 0) phys.drive(v.id, th, in.yaw, in.pitch, in.roll);
+        if (seat == 0) phys.drive(v.id, in.throttle, in.yaw, in.pitch, in.roll);
         if (!opt.client) phys.look(v.id, in.look_x, in.look_y, seat);
         walk(0, 0, false, false, dt);
     } else {

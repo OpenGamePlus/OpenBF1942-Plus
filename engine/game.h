@@ -68,7 +68,6 @@ struct GameInput {
     bool jump = false, slow = false, fire = false, use = false, reload = false;
     bool alt_fire = false;  // in a vehicle: the alternate trigger (bombs), right mouse button as the original's air.con
     int select = -1;  // number key: kit weapon slot (0-based), -1 none
-    bool detonate = false;  // explosive packs placed by the player
     bool crouch = false;    // held
     bool prone = false;     // pressed this frame: lie down / get up
     bool view = false;      // pressed this frame: first / third person
@@ -212,6 +211,9 @@ public:
     std::vector<SoldierState> soldier_states() const;
     std::vector<VehicleState> vehicle_states() const;
     static size_t slot_of(const std::vector<std::pair<WeaponDef, Ammo>>& kit, int key);  // the weapon on number key `key` + 1; the size if none
+    // The slot to hold next: an explosive pack and its detonator change places with the alternate trigger, on the pack's
+    // own key, and when the last pack is gone (the original's BFSoldier::handleMessage).
+    static size_t charge_slot(const std::vector<std::pair<WeaponDef, Ammo>>& kit, size_t slot, const Ammo& ammo, bool alt, int key);
     struct Struck { int who, side; float share; };  // a person hit (index), from where (hit_side), the part of all hit points
     std::vector<Struck> take_struck() { return std::exchange(struck_, {}); }  // since the last call
     const Conquest& rules() const { return game; }
@@ -326,7 +328,7 @@ private:
         bool plane = false, ship = false;
         bool fixed = false;  // a stationary gun (VehicleDef::fixed)
         int team = 0;  // of its crew; 0 empty
-        float len = 0, throttle = 0, muzzles_at = -1;
+        float len = 0, muzzles_at = -1;
         float hp = 100;
         int life = 1;  // rises each time it comes back
         int material = 0;
@@ -609,14 +611,15 @@ private:
     bool lying = false;      // prone toggled on
     float eye_height() const { return posture == 2 ? 0.35f : posture == 1 ? 1.0f : 1.5f; }
     static float body_height(int p) { return p == 2 ? 0.7f : p == 1 ? 1.2f : 1.8f; }  // as the physics capsules
-    struct Placed {  // mines (go off near a vehicle) and explosive packs (go off on detonate)
+    struct Placed {  // mines (go off near a vehicle) and explosive packs (go off by the detonator)
         int shot = -1;
         float near = 0;
         int owner = -1;           // -1 the player, else the bot that placed it
         float radius = 0, at = 0;  // a bot's pack: its blast radius, when it was left
     };
     std::vector<Placed> placed;
-    void placed_charges(bool detonate);
+    void placed_charges();
+    void set_off(int owner);  // the packs of a person (bot index) or of the player (-1)
     float hand_next = 0, player_hp = 30, respawn_at = -1, now = 0;
     bool player_dead = false;
     float player_died_at = 0, player_died[3] = {};  // when and where, for the camera and the body

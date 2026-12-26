@@ -32,10 +32,21 @@ struct WheelDef {
 // Wing: a flat surface pushing along its normal (local y). Control input deflects it (flap lift).
 struct WingDef {
     float pos[3] = {}, normal[3] = {0, 1, 0};  // force point (position + setPositionOffset), vehicle space
+    float ahead[3] = {0, 0, 1};                // local z: a positive angle tips the normal towards it
+    float offset = 0, ratio = 1;               // setPitchOffset (degrees), setWingToRegulatorRatio
+    float lo = 0, hi = 0;                      // setMinRotation / setMaxRotation, degrees
+    bool reset = false;                        // setAutomaticReset: the angle follows the input; else the input sets its speed
     float lift = 0, flap = 0, regulate = 0;    // setWingLift, setFlapLift, setRegulateToLift (always 4.91 in retail)
     int input = 0;                             // setInputToPitch: 0 none, 1 c_PIPitch, 2 c_PIRoll, 3 c_PIYaw
     float sign = 1, rate = 4;                  // direction (sign of setAcceleration), full deflections per second
     float range = 0;                           // degrees at full deflection (drawing)
+};
+
+// An aircraft Engine (c_ETPlane): pushes at its place along its own axis.
+struct PropDef {
+    float pos[3] = {}, axis[3] = {0, 0, 1};
+    float torque = 1, differential = 1, rate = 1;  // rate: its input per second (roll setMaxSpeed / setMaxRotation)
+    float fade = 100;                              // setNoPropellerEffectAtSpeed, m/s
 };
 
 // FloatingBundle: a buoyant column from pos down setHullHeight; lifts setFloatMaxLift x mass x submerged fraction.
@@ -66,6 +77,7 @@ struct WeaponDef {
     int mag_size = 0, mags = 0;         // magSize, numOfMag (0: unlimited)
     float reload = 0;                   // reloadTime (s)
     bool fire_once = false;             // fireOnce: one round per trigger pull
+    bool detonates = false;             // the Detonator: its trigger sets off the soldier's explosive packs
     int ammo_type = 0;                  // ammoType: which supply depots refill it
     float radius = 0;                   // projectile radius: explosion (material2 damage falls off to 0 at it)
     std::string end_effect;             // projectile endEffectTemplate (an EffectBundle: explosion sound, later visuals)
@@ -110,7 +122,8 @@ struct VehicleDef {
     bool ship = false;          // has a c_ETShip engine: propeller thrust only in water
     bool fixed = false;         // no wheels, wings or floats but an armed seat: a stationary gun (MG nest, AA, artillery, a
                                 // static ship); its body stays where it was placed, its turret joints still turn
-    float thrust = 0;           // aircraft and ships: m/s^2 at full throttle, summed over engines
+    float thrust = 0;           // ships: m/s^2 at full throttle, summed over engines
+    std::vector<PropDef> props;  // aircraft
     std::vector<FloatDef> floats;
     std::map<std::pair<std::string, int>, JointDef> joints;  // (lower template name, occurrence) as JointFn
     float exit[3] = {-2, 0, 0};  // setSoldierExitLocation, vehicle space
@@ -127,6 +140,8 @@ struct VehicleDef {
     // End (in floats) of each part's points in hull: one convex hull per part, joined as a compound (a carrier's deck
     // and island, a tank's hull and turret). Empty: one convex hull of all points.
     std::vector<size_t> hull_split;
+    float box[3] = {};          // aircraft: the hull mesh's width, height, length, for drag and inertia
+    float inertia_mod[3] = {1, 1, 1};  // inertiaModifier
     float turn_inertia = 0;     // about the vertical, over the mass, as the original takes it: a third of width^2 + length^2
 };
 

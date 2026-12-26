@@ -164,7 +164,7 @@ class Follower {
 public:
     int kit = 1;                                   // to spawn with
     double off_sum = 0;                            // how far our own soldier was from where the server had it
-    float worst = 0;
+    float worst = 0, worst_turn = 0;               // m, degrees
     size_t compared = 0;
     void step(GameClient& net, Client& link, Game& game, const GameInput& in, float t, float dt);
 
@@ -173,6 +173,7 @@ private:
     std::deque<Sent> sent_;
     GameInput held_;
     float clock_ = 0, asked_ = -10, yaw_ = 0, pitch_ = 0;  // yaw_, pitch_: the view as the server has it
+    float zoom_ = 1;  // what the server slows the next action's turn by: our zoom as of the last one
     uint32_t tick_ = 0;
 };
 

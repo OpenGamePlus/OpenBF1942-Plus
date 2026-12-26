@@ -45,6 +45,13 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
     GameServer host;
     host.level = lower(level), host.mode = mode;
     host.start(con, game);
+    // An original client picks a group on its map: each side needs an active one among those the level lists
+    int no_group = 0;
+    const std::set<int> listed = spawn_group_numbers(con);
+    const auto groups = game.spawn_groups();
+    for (int t = 1; t <= 2; ++t)
+        if (std::none_of(groups.begin(), groups.end(), [&](const auto& g) { return g.second.active && g.second.team == t && listed.count(g.first); }))
+            std::printf("team %d has no spawn group to pick\n", t), ++no_group;
     std::vector<std::unique_ptr<Side>> sides;
     uint32_t now = 0;
     size_t bytes = 0, packets = 0, biggest = 0, seen = 0, rode = 0;
@@ -83,10 +90,11 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 if (!on_foot) ++rode;
                 in.forward = 1, in.throttle = 1, in.yaw = 0.3f, in.look_x = 0.2f, in.fire = beat % 60 < 20, in.jump = beat % 90 == 0;
                 in.use = beat % 30 == 0 && (on_foot || beat == 0), in.crouch = beat > 240, in.select = beat == 100 ? 1 : beat == 200 ? 2 : -1;
+                in.alt_fire = beat == 215;  // the sniper's scope: the view turns at a tenth
             }
             if (s == sides.front() && level_of != levels && s->view.playing() && me != all.end()) {
                 shown.reset(), shown = window(me->second.team);
-                follow = {}, level_of = levels;
+                follow = {}, follow.kit = 0, level_of = levels;
             }
             if (s == sides.front() && shown && level_of == levels) {
                 if (!dead && on_foot && tick < moving) shown->cam.yaw += 2 / 57.29578f;
@@ -123,7 +131,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 }
         }
     }
-    int wrong = 0;
+    int wrong = no_group;
     const auto check = [&](size_t side, const std::string& what, double got, double want, double by) {
         if (std::fabs(got - want) <= by) return;
         if (++wrong <= 20) std::printf("client %zu: %s is %.3f, the server has %.3f\n", side + 1, what.c_str(), got, want);
@@ -203,6 +211,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             const std::string who = "shown " + r.name + " ";
             if (static_cast<int>(i) == me) {
                 check(0, who + "dead", shown->dead(), r.dead, 0), check(0, who + "vehicle", shown->riding(), ridden(r.veh), 0);
+                check(0, who + "view off the server's, degrees", follow.worst_turn, 0, 5);  // Omaha: 4 for a moment
                 check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0, 1, 0);
                 const auto p = shown->player_position();
                 for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && r.vel[1] < -0.1f ? 0.5 : 0.1) + 0.32 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear and the 0.12 s' worth it takes to stop, all the way down if it was falling (0.5: off a kerb)
