@@ -216,7 +216,7 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < 2 && !won; ++i) t += step, round->game->serve(t, step);
                 host.send(srv);
                 const uint32_t now = clock();
-                next += now / 1000 != next / 1000 ? 34 : 33;  // 30 a second
+                next += next % 100 >= 66 ? 34 : 33;  // 30 a second: every three steps take 100 ms
                 if (now > next + 250) next = now, ++slow;  // it cannot keep up: time slows down rather than pile up
                 if (slow && now % 10000 < 40) std::printf("[%8.3f] the server fell behind %u times\n", now / 1000.0, slow), slow = 0;
                 if (round->game->rules().winner && !won) {
