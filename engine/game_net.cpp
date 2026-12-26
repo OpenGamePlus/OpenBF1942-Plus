@@ -69,7 +69,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     }
     b.move_f = b.move_r = 0;
     if (b.veh >= 0) {
-        b.zoomed = b.alt_held = false;
+        b.zoomed = b.alt_held = false, b.pace[0] = b.pace[1] = 0;
         Veh& v = vehicles[static_cast<size_t>(b.veh)];
         if (in.seat >= 0 && static_cast<size_t>(in.seat) < v.seats.size() && v.seats[static_cast<size_t>(in.seat)].who == -2) {
             if (b.vseat == 0) phys.drive(v.id, 0, 0);
@@ -101,7 +101,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     b.ammo.tick(t, b.weapon);
     if (in.reload) b.ammo.reload(t, b.weapon);
     b.move_f = in.forward, b.move_r = in.right, b.moving = in.forward != 0 || in.right != 0;
-    walk(b.ch, b.yaw / 57.29578f, b.posture, in.forward, in.right, in.jump, in.slow);
+    walk(b.ch, b.pace, b.yaw / 57.29578f, b.posture, in.forward, in.right, in.jump, in.slow, step);
     if (in.alt_fire && !b.alt_held && b.weapon.zoom_fov > 0) b.zoomed = !b.zoomed;
     b.alt_held = in.alt_fire;
     if (b.ammo.reloading(t) || in.select >= 0) b.zoomed = false;
@@ -227,7 +227,7 @@ std::vector<SoldierState> Game::soldier_states() const {
         if (!b.dead && b.veh < 0) {
             phys.character_position(b.ch, s.pos), phys.character_velocity(b.ch, s.vel);
             s.parachute = phys.parachute_open(b.ch), s.on_ground = phys.character_on_ground(b.ch);
-            s.forward = b.human ? b.move_f : b.moving ? 1.0f : 0.0f, s.right = b.move_r;
+            s.forward = b.human ? b.pace[0] / 127 : b.moving ? 1.0f : 0.0f, s.right = b.human ? b.pace[1] / 127 : 0;
             s.zoomed = b.zoomed && now >= b.last_shot + b.weapon.unzoom, s.alt_held = b.alt_held;
         }
         SoldierView v;

@@ -170,7 +170,13 @@ Not moved: `Engine` rotation (a car's wheels hang under it), `AnimatedBundle` (t
 
 ## Soldiers on foot (implemented, unverified)
 
-`--play 1|2` plays a team (soldier and kit from the level, see [weapons.md](weapons.md#teams-kits-and-soldiers)). `BFSoldier` templates (e.g. `USSoldier`: `mass 100`, `speedmod 0.5`, `setAnimationState 0 Lb_Stand`) carry no walking speeds. The engine uses a 1.8 × 0.3 m capsule (Jolt `CharacterVirtual`): runs at 6.13 m/s (players and bots; measured, [above](#measured-on-the-original)), sideways, back, walking, crouched and jumping as measured there; crawls at 1.02 m/s (from a third-party spec, unverified), climbs 0.4 m steps and 50° slopes and swims with the feet 1.4 m under the surface (guessed). The lower-body state follows the movement (`Lb_Stand`, `Lb_RunForward/Backward`, `Lb_StrafeLeft/Right`).
+`--play 1|2` plays a team (soldier and kit from the level, see [weapons.md](weapons.md#teams-kits-and-soldiers)). `BFSoldier` templates (e.g. `USSoldier`: `mass 100`, `speedmod 0.5`, `setAnimationState 0 Lb_Stand`) carry no walking speeds. The engine uses a 1.8 × 0.3 m capsule (Jolt `CharacterVirtual`): runs at 6.13 m/s (players and bots; measured, [above](#measured-on-the-original)), sideways, back, walking, crouched and jumping as measured there; crawls at 1.02 m/s (the same on the original server), climbs 0.4 m steps and 50° slopes and swims with the feet 1.4 m under the surface (guessed). The lower-body state follows the movement (`Lb_Stand`, `Lb_RunForward/Backward`, `Lb_StrafeLeft/Right`).
+
+How a person's soldier gets to those speeds (`Game::walk`, `Physics::steer`; read in the Mac client's `BFSoldier::handlePlayerInput` and **checked** action by action against the soldier of an original server, Berlin and El Alamein):
+- Two bytes, ahead and right (±127, the state's 0x1000 field): a held key adds 20 per action of 1/30 s, a released one takes 12 off, the opposite key starts again from 0. Speed = top speed × (byte / 127)², so a run takes 7 actions to build up and 11 to stop.
+- On the ground the velocity changes by at most 50 m/s² (measured), which shows when turning back and when landing.
+- A jump keeps three quarters of the speed; in the air the keys add 0.75 m/s² for each m/s they ask for, so a jump can hardly be steered.
+- Bots go straight to their speed. In water, on ladders and under a parachute the keys keep full control (the original's rules there are unread).
 
 Postures (left ctrl held crouches, Z toggles prone):
 - The capsule shrinks to 1.2 m crouching and 0.7 m prone. It stays upright when prone, not lying along the body.

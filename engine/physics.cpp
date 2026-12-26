@@ -1400,8 +1400,29 @@ void Physics::walk(int character, float vx, float vz, bool jump) {
     s.jump = s.jump || jump;
 }
 
+// Measured on the original server's soldier: at most 50 m/s2 on the ground, a jump keeps three quarters of the speed,
+// and in the air the keys only pull, 0.75 m/s2 for each m/s wanted. shortcut: full control in water, on ladders and
+// under a parachute, whose rules are unread.
+void Physics::steer(int character, float vx, float vz, bool jump, float dt) {
+    auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    const Vec3 to(std::isfinite(vx) ? vx : 0.0f, 0, std::isfinite(vz) ? vz : 0.0f);
+    if (s.swimming || s.ladder || s.chute > 0) {
+        s.want = to;
+    } else if (s.ch->IsSupported()) {
+        const Vec3 change = to - s.want;
+        s.want += change * std::min(1.0f, 50 * dt / std::max(change.Length(), 1e-4f));
+        if (jump && s.ch->GetGroundState() == CharacterBase::EGroundState::OnGround) s.want *= 0.75f;
+    } else {
+        const float top = std::max(s.want.Length(), to.Length());
+        s.want += to * (0.75f * dt);
+        if (const float now = s.want.Length(); now > top) s.want *= top / now;
+    }
+    s.jump = s.jump || jump;
+}
+
 void Physics::place_character(int character, float x, float y, float z) {
     auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    s.want = Vec3::sZero();
     s.ch->SetPosition(RVec3(x, y, z));
     s.ch->SetLinearVelocity(Vec3::sZero());
 }

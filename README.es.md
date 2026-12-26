@@ -92,7 +92,7 @@ El orden, con los motivos y los criterios de salida, está en [docs/roadmap/road
 4. **Soldados y armas completos** (casi hecho), **tripulaciones de vehículos** (tierra, mar y pilotos hechos), **efectos** (partículas y restos en llamas hechos).
 5. **Fidelidad**: medir el original y calibrar (velocidades de tanques y soldados hechas).
 6. **Modos de juego** (hecho: los cinco modos, límite de tiempo, rotación), **menús** (el menú principal llega a una escaramuza).
-7. **Red**: servidor y cliente propios (el juego original entra en nuestro servidor y juega en Berlin), y luego nuestro cliente en servidores originales (entra y juega a pie en Berlin; por ahora solo en servidores en modo LAN y sin control de contenido).
+7. **Red**: servidor y cliente propios (el juego original entra en nuestro servidor y juega en Berlin), y luego nuestro cliente en servidores originales (entra y juega a pie y en tanques en Berlin y El Alamein; por ahora solo en servidores en modo LAN y sin control de contenido).
 8. **Render**, **distribución** (un zip para Windows en cada versión; builds para Linux, pantalla panorámica, mods).
 
 ## Para colaboradores

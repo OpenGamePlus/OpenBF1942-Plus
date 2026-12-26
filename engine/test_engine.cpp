@@ -796,6 +796,19 @@ int main() {
         for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
         phys.character_steps(ch, jumps, landings);
         assert(phys.character_on_ground(ch) && jumps == 1 && landings == 2);
+        // A person's: 6 m/s within 0.12 s, three quarters of it in a jump, which the keys hardly turn in the air
+        phys.walk(ch, 0, 0, false), phys.step(1.0f / 60);
+        float v[3];
+        for (int i = 0; i < 4; ++i) phys.steer(ch, 0, 6, false, 1.0f / 60), phys.step(1.0f / 60);
+        phys.character_velocity(ch, v);
+        assert(v[2] > 3 && v[2] < 4);
+        for (int i = 0; i < 10; ++i) phys.steer(ch, 0, 6, false, 1.0f / 60), phys.step(1.0f / 60);
+        phys.steer(ch, 0, 6, true, 1.0f / 60), phys.step(1.0f / 60);
+        phys.character_velocity(ch, v);
+        assert(std::fabs(v[2] - 4.5f) < 0.1f && v[1] > 4);
+        for (int i = 0; i < 15; ++i) phys.steer(ch, 0, -6, false, 1.0f / 60), phys.step(1.0f / 60);
+        phys.character_velocity(ch, v);
+        assert(v[2] > 3 && v[2] < 3.6f && !phys.character_on_ground(ch));
         {  // Ladder: a 5 m box 1 m ahead; walking into it climbs (2.5 m/s), stopping holds on, backing off climbs down
             Physics lad(hm, 128, -1);
             float lo[3] = {63.5f, 0, 66}, hi[3] = {64.5f, 5, 66.1f};

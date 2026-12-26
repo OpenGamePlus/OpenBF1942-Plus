@@ -13,6 +13,7 @@ namespace {
 constexpr float kDeg = 57.29578f;
 constexpr uint16_t kSpawnsId = 513, kScoreId = 514, kFirstObject = 515;  // as in the recording
 constexpr size_t kPacketBits = 1000 * 8;  // the original client reads a payload into a fixed buffer of 1,024 bytes
+constexpr float kAboveFeet = 1;             // a soldier's place on the network over its feet, whatever its posture; the game's is at the feet
 constexpr uint32_t kAnyGroup = 127;       // a SpawnRequest of our client: wherever its side can (the original names a group)
 constexpr size_t kEventBits = 250 * 8;    // of them for events, as the original
 // Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
@@ -654,14 +655,14 @@ void GameServer::update() {
             s.dead = true, s.veh = s.seat = -1, s.item = 0;
         }
         if (!b.dead && (s.dead || b.life != s.life)) {
-            const float rot[3] = {b.yaw, 0, 0};
+            const float rot[3] = {b.yaw, 0, 0}, at[3] = {b.pos[0], b.pos[1] + kAboveFeet, b.pos[2]};
             if (s.soldier) destroy(s.soldier);  // the body lies until its player is back
             if (s.kit) destroy(s.kit);
-            s.soldier = create(b.tmpl, b.pos, rot), s.life = b.life, s.dead = false, s.aboard = 0;
+            s.soldier = create(b.tmpl, at, rot), s.life = b.life, s.dead = false, s.aboard = 0;
             if (s.soldier) broadcast(make(kSetDefaultVehicle, {n, s.soldier}));
             broadcast(make(kScoreMsg, {7, n}));
             const std::string kit = game_->kit_template(b.team, b.kit);
-            s.kit = kit.empty() ? uint16_t{0} : create(kit, b.pos, rot);
+            s.kit = kit.empty() ? uint16_t{0} : create(kit, at, rot);
             if (s.kit) broadcast(make(kHandlePickup, {n, s.kit}));
         }
         if (!b.dead && (b.veh != s.veh || b.seat != s.seat)) {
@@ -681,7 +682,7 @@ void GameServer::update() {
             for (auto [bit, name] : {std::pair<size_t, const std::string&>{5, b.lower}, {6, b.upper}})
                 if (auto a = states_.find(name); a != states_.end()) t.n[bit] = a->second;
             if (b.dead) return;
-            std::copy(b.pos, b.pos + 3, t.position.begin()), std::copy(b.vel, b.vel + 3, t.velocity.begin());
+            t.position = {b.pos[0], b.pos[1] + kAboveFeet, b.pos[2]}, std::copy(b.vel, b.vel + 3, t.velocity.begin());
             t.rotation = to_quat(rotation_ypr(b.yaw, 0, 0)), t.f[4] = b.pitch / kUpRange;
             t.n[8] = item_index(*con_, b.weapon), t.n[11] = soldier_bits(b);
             t.n[12] = static_cast<int32_t>((std::lround(b.right * 127) & 0xff) | (std::lround(b.forward * 127) & 0xff) << 8);
@@ -764,7 +765,7 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
         if (p.last >= 0 && (control == player_camera(p.who) || (here != p.seen.end() && here->second.ready))) {
             Control& c = g.control;
             g.has_control = true;
-            c.input = p.last, c.id = control, c.position = {s.pos[0], s.pos[1], s.pos[2]};
+            c.input = p.last, c.id = control, c.position = {s.pos[0], s.pos[1] + kAboveFeet, s.pos[2]};
             c.states = things_.at(control).o.states;
             if (control == player_camera(p.who)) c.position = c.states[0].position;
             for (size_t i = 0; i < c.states.size(); ++i) {
@@ -1065,7 +1066,7 @@ std::map<int, SoldierState> GameClient::soldiers() const {
         if (const State* s = state(p.net, Component::Player)) b.deaths = s->n[3], b.kills = s->n[11], b.spawn_in = static_cast<float>(s->n[13]), b.kit = s->n[23];
         if (const State* s = state(p.soldier, Component::Soldier)) {
             b.life = p.soldier, b.tmpl = things_.at(p.soldier).tmpl, b.dead = p.controls == p.camera || s->n[7] <= 0;
-            std::copy(s->position.begin(), s->position.end(), b.pos), std::copy(s->velocity.begin(), s->velocity.end(), b.vel);
+            std::copy(s->position.begin(), s->position.end(), b.pos), b.pos[1] -= kAboveFeet, std::copy(s->velocity.begin(), s->velocity.end(), b.vel);
             float rot[3];
             euler(from_quat(s->rotation), rot);
             b.yaw = rot[0], b.pitch = s->f[4] * kUpRange, b.hp = static_cast<float>(s->n[7]), b.parachute = (s->n[11] & 0x10) != 0;

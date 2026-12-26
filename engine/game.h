@@ -436,6 +436,7 @@ private:
         bool human = false, wants_spawn = false, fire_held = false, jump_held = false, lying = false;
         GameInput in;
         float pitch = 0, move_f = 0, move_r = 0;
+        float pace[2] = {};  // a human's, see Game::walk
         std::vector<std::pair<WeaponDef, Ammo>> loadout;
         size_t slot = 0;
         bool zoomed = false, alt_held = false;  // as the player's own zoom
@@ -488,8 +489,8 @@ private:
     std::vector<FlagItem> flag_items_;  // conquest flags' team variants (DrawItem::team): shown while that team owns it
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();
-    void walk(float forward, float right, bool jump, bool slow);
-    void walk(int ch, float yaw, int pose, float forward, float right, bool jump, bool slow);
+    void walk(float forward, float right, bool jump, bool slow, float dt = 1 / 60.0f);
+    void walk(int ch, float (&pace)[2], float yaw, int pose, float forward, float right, bool jump, bool slow, float dt);
     void fire(float t);
     float game_time() const { return now; }
     // Respawn waves (the dedicated server's gameStatusPlaying, game.serverSpawnTime 20 / serverSpawnDelay 3, the retail
@@ -525,6 +526,7 @@ private:
     std::map<std::pair<int, int>, std::string> kits;
     std::string soldier_tmpl, weapon_name = "M1Garand", lower_state = "lb_stand";
     float move_f = 0, move_r = 0;
+    float pace_[2] = {};
 
     Conquest game;
     Sai sai;          // the level's strategic AI (ai/ scripts), when it has areas

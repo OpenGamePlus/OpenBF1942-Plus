@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — Our soldier moves as the original's (E2)
+
+- Measured against an original server: a soldier's position is 1 m above its feet there, which we took and sent as the feet, and ours started, stopped, jumped and landed too sharply. People now build up speed, slow down and jump by the original's rules, in the window and on `obf_server`; an original client on our server predicts by those same rules, so part of the delay felt there may have been this (not tried yet).
+- The prediction there went from about 1 m off (the height) to 0.01-0.05 m running in the open and from 0.47 to 0.12-0.19 m jumping; at obstacles it still reaches 1.5 m for a moment. `obf_sim --net` lets the own soldier stop 0.12 s later than the frozen server. Both sweeps clean, 78 of 78.
+- Played live: Berlin and El Alamein, T34 and M10 driven, a new round. Next: aircraft and ships there, the content checksum; with the maintainer, whether the delay is gone.
+
 ## 2026-12-26 — Our client plays on an original server (E2)
 
 - `obf_server --connect` and the window join `BF1942_w32ded.exe` on Berlin, spawn, walk and shoot. Missing were the answer to the challenge (CRC of the 1.61 executable), the Ack, a real spawn group and control states told against an earlier one, now resolved: the 2026-11-13 recording plays into our client without an error.

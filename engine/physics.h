@@ -234,6 +234,8 @@ public:
     // static meshes and vehicles, steps up 0.4 m, falls, jumps, and swims at the surface.
     int add_character(float x, float y, float z);
     void walk(int character, float vx, float vz, bool jump);  // wanted horizontal velocity, m/s
+    // The same for a person's soldier, once per step: its feet and the air limit how fast it gets there.
+    void steer(int character, float vx, float vz, bool jump, float dt);
     void place_character(int character, float x, float y, float z);
     void move_character(int character, const float pos[3], const float velocity[3]);  // and it walks on at that velocity (world, as character_velocity)
     void set_character_active(int character, bool active);    // inactive: not simulated (in a vehicle)

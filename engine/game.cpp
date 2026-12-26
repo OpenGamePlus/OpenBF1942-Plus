@@ -1037,19 +1037,28 @@ void Game::take_seat(int s) {
 
 // On foot, relative to the camera; speeds measured on the Berlin recording: ahead kRunSpeed, sideways and back
 // kSideSpeed, a third of it walking, kCrouchSpeed crouched whatever the way. Crawling at 1/6 of a run is unverified.
-void Game::walk(float forward, float right, bool jump, bool slow) {
+// pace: how far along ahead and right, up to +-127; a held key adds 20 per action of 1/30 s, a released one takes 12
+// off, and the speed goes with its square (as the original, checked against its server's soldier).
+void Game::walk(float forward, float right, bool jump, bool slow, float dt) {
     move_f = forward, move_r = right;
-    if (player >= 0) walk(player, cam.yaw, posture, forward, right, jump, slow);
+    if (player_dead) pace_[0] = pace_[1] = 0;
+    if (player >= 0) walk(player, pace_, cam.yaw, posture, forward, right, jump, slow, dt);
 }
 
-void Game::walk(int ch, float yaw, int pose, float forward, float right, bool jump, bool slow) {
+void Game::walk(int ch, float (&pace)[2], float yaw, int pose, float forward, float right, bool jump, bool slow, float dt) {
+    const auto towards = [dt](float& p, float key) {
+        if (key == 0) p = p > 0 ? std::max(p - 360 * dt, 0.0f) : std::min(p + 360 * dt, 0.0f);
+        else p = key > 0 ? std::min(std::max(p, 0.0f) + 600 * dt, 127.0f) : std::max(std::min(p, 0.0f) - 600 * dt, -127.0f);
+        return p * std::fabs(p) / (127 * 127);
+    };
+    forward = towards(pace[0], forward), right = towards(pace[1], right);
     const float low = pose == 2 ? kRunSpeed / 6 : kCrouchSpeed, side = pose ? low : kSideSpeed;
     const float ahead = pose ? low : forward > 0 ? kRunSpeed : kSideSpeed;  // also the most both together reach
     forward *= ahead, right *= side;
     const float sp = std::min(1.0f, ahead / std::max(std::sqrt(forward * forward + right * right), 0.01f)) * (slow && !pose ? 1 / 3.0f : 1.0f);
     jump = jump && pose == 0;
     float fx = std::sin(yaw), fz = std::cos(yaw);
-    phys.walk(ch, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump);
+    phys.steer(ch, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump, dt);
 }
 
 // Fire the controlled vehicle's weapon from its posed barrel, or the soldier's along the camera. t: game time.
@@ -2107,7 +2116,7 @@ void Game::think(float t, float step) {
         if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
         b.dead = false, b.hp = hitpoints(b.tmpl), b.yaw = sp->yaw, b.target = -2, b.seen_at = -1;
         b.ammo = Ammo::full(b.weapon), b.grenades = Ammo::full(b.grenade), b.side_ammo = Ammo::full(b.sidearm);
-        b.dev = {};
+        b.dev = {}, b.pace[0] = b.pace[1] = 0;
         b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack);
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
         b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.path_goal = -1;
@@ -2644,9 +2653,9 @@ void Game::step(float t, float dt, const GameInput& in) {
         if (seat == 0 && in.pitch > 0 && troop_boat(v) && !opt.client) ashore(v, t);  // the ramp (c_PIPitch) goes down; before drive(): it zeroes the controls
         if (seat == 0) phys.drive(v.id, th, in.yaw, in.pitch, in.roll);
         if (!opt.client) phys.look(v.id, in.look_x, in.look_y, seat);
-        walk(0, 0, false, false);
+        walk(0, 0, false, false, dt);
     } else {
-        walk(in.forward, in.right, in.jump, in.slow);
+        walk(in.forward, in.right, in.jump, in.slow, dt);
     }
     if (!opt.client) think(t, dt);
     phys.step(dt);
