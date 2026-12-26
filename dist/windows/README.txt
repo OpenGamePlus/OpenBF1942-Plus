@@ -29,8 +29,23 @@ Playing
    (without the _000 / _003 patch suffix).
    obf_mapview.exe with no arguments lists every option.
 
-Playing together (two windows or two PCs on the same network)
-   obf_server.exe "<game folder>" bf1942 Berlin
+Joining our server with the original game (new, please test)
+   1. Close any original Battlefield 1942 server on this PC.
+   2. Run server.bat (Berlin with bots) or, from a command prompt here,
+      server.bat El_Alamein. Allow it through Windows Firewall when asked.
+   3. In a command prompt in your Battlefield 1942 folder:
+
+        BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
+
+      From another PC, put the server PC's address instead of 127.0.0.1.
+   It does not show in the game's server list. Played by a person on Berlin
+   only: on foot, tanks, machine guns, several rounds. Aircraft, ships, other
+   levels and several people at once are what we most need tried.
+   It is a test server: use it at home or with people you trust, not as a
+   public server on the internet.
+
+Playing together with our own window
+   server.bat Berlin
    obf_mapview.exe "<game folder>" bf1942 --connect <server's IP>:14567
    Both need the game installed. --team 1 or 2 picks a side, --name yours;
    while dead, 1-5 choose the kit.
@@ -46,16 +61,17 @@ Controls (your game profile's keys are used when it has them)
 
 What to expect
   An early prototype. The menu reaches a skirmish; campaign, multiplayer and
-  the options screens do nothing yet. Online play is new
-  and only between our own programs. Tanks and soldiers move at the original's speeds; cars are
+  the options screens do nothing yet. Online play is new: expect
+  crashes and odd things. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 
 Reporting a problem
 -------------------
 Open an issue at https://github.com/OpenGamePlus/OpenBF1942-Plus/issues
 with the level, what you did, what happened and what you expected, and
-attach play.log (written next to play.bat; it shows your player name). A
-screenshot helps.
+attach play.log or server.log (written next to play.bat; they show player
+names, and server.log IP addresses: edit them out if you prefer). A screenshot
+helps. If the original game crashed, say what you were doing just before.
 Do not attach files from your Battlefield 1942 folder or anything that shows
 your CD key.
 

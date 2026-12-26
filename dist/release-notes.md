@@ -1,15 +1,31 @@
 **Test build of OpenBF1942-Plus for Windows (64-bit).** An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
-**Playing:** download the zip, unzip it, run `play.bat` and give it your Battlefield 1942 folder (the one with `Mods`). It opens the original main menu: SINGLEPLAY → INSTANT BATTLE → a level → START plays conquest against bots. `README.txt` lists how to start a level directly, the options and the controls.
+**The news: the original game can play on our server.** An unmodified `BF1942.exe` joins `obf_server`, spawns, fights bots, drives tanks and goes on to the next round.
 
-**New since v0.1.0:**
-- The original main menu, drawn from the game's own menu files: fades, animations, sounds, the profile panel (it saves to your game's settings, as the original does) and the instant battle screen.
-- Tanks and soldiers calibrated on a network recording of the original: top speeds, a gearbox, tank turning; the soldier runs at the original's 6.1 m/s.
-- Bots: they leave ship decks for the shore, plan routes on the fine infantry map, and get a generated navigation grid on the 13 levels that have none. Vehicles no longer fall through bridges.
-- Fixes: tinted skies on some levels, a plane started inside a bunker.
+**Try it:** unzip, run `server.bat` (Berlin with bots), then in a command prompt in your Battlefield 1942 folder:
 
-**What to expect:** an early prototype. Campaign, multiplayer and the options screens do nothing yet; Esc in the game quits instead of returning to the menu; cars are not calibrated; bots still get stuck in places.
+```
+BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
+```
 
-**Please report what goes wrong** as an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose): the level, what you did, what happened, and the `play.log` written next to `play.bat`. Comparisons with the original game (a screenshot of each at the same spot) are especially useful.
+From another PC, use the server PC's address. `README.txt` has the details.
+
+**We need your reports.** One person has played this, on Berlin only. What we most want to know:
+- Aircraft, ships and landing craft: do they fly, steer and shoot as they should?
+- Other levels: `server.bat El_Alamein`, `server.bat Wake`, …
+- Two or more people on the same server.
+- Any crash of the original game: what you were doing just before.
+
+Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `server.log` or `play.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
+
+**Also new since v0.2.0:**
+- Our own window joins the server too (`--connect`).
+- The menu's skirmish follows the original's rules, and Esc returns to the menu.
+- Soldiers and tanks move at speeds recorded from the original; number keys pick the weapons the original's do.
+- Stationary machine guns turn.
+
+**Known gaps:** the server does not show in the game's server list; the scout's binoculars do nothing on it; no hit notice for falls and crashes; the menu's campaign, multiplayer and options screens do nothing yet; cars are not calibrated; bots get stuck in places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+
+**Playing alone:** run `play.bat`: SINGLEPLAY → INSTANT BATTLE → a level → START.
 
 Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the zip.

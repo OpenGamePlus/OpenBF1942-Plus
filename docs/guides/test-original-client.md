@@ -60,7 +60,7 @@ and join from a Windows command prompt in `<BF1942_DIR>`, with the mod named too
 BF1942.exe +restart 1 +game bf1942 +joinServer <WSL_IP>:14567 +isInternet 0
 ```
 
-**Known to work (2026-12-24, Berlin):** it joins, loads, shows the spawn screen with its points, spawns with every kit, walks, shoots, dies and spawns again; tickets, flags, minimap, names, health and ammunition are right. **Not tried:** driving (its state is now sent whole, as recorded), other levels, a second round (now sent as the original does; the first session broke off there).
+**Known to work (2026-12-24, Berlin):** it joins, loads, shows the spawn screen with its points, spawns with every kit, walks, shoots, dies and spawns again; tickets, flags, minimap, names, health and ammunition are right. So do tanks, stationary machine guns and the next rounds (2026-12-26). **Not tried:** aircraft, ships, other levels, two people at once.
 
 - Start `BF1942.exe` itself. A launcher that makes the window borderless may start a second copy without the arguments, which joins nothing.
 - The game may open in a window. Leave the window alone while it loads: a client whose window was changed then crashed once (cause not confirmed).

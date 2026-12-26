@@ -17,7 +17,7 @@ body:
     id: level
     attributes:
       label: Level and options
-      description: The level and how you started it (the menu's instant battle, or play.bat options such as `Market_Garden --play 2 --drive Sherman`); the mod if not bf1942
+      description: The level and how you started it (the menu's instant battle, server.bat with the original game, or play.bat options such as `Market_Garden --play 2 --drive Sherman`); the mod if not bf1942
     validations:
       required: true
   - type: textarea
@@ -30,8 +30,8 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: play.log
-      description: Drag the play.log written next to play.bat here, or paste its end. It shows your in-game player name; edit it out if you prefer
+      label: play.log or server.log
+      description: Drag the play.log or server.log written next to play.bat here, or paste its end. They show player names, and server.log IP addresses; edit them out if you prefer
   - type: textarea
     id: media
     attributes:

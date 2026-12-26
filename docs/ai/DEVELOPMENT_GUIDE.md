@@ -21,9 +21,9 @@
 ## Releases
 
 - Version tags `vMAJOR.MINOR.PATCH`; `0.x` while the engine is a prototype.
-- Pushing a `v*` tag runs `.github/workflows/release.yml` on Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `dist/windows/play.bat` and `README.txt`, the AGPL text and the third-party licences) attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Running the workflow by hand builds the zip as an artifact only.
+- Pushing a `v*` tag runs `.github/workflows/release.yml` on Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences) attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Running the workflow by hand builds the zip as an artifact only.
 - Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and the zip has been tried once on Windows with a real install.
-- The zip never holds game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` (it carries the player's name; the template says so).
+- The zip never holds game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` or `server.log` (they carry player names, the second also IP addresses; the template says so).
 
 ## Doc-sync
 
