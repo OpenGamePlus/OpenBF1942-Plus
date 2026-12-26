@@ -120,10 +120,8 @@ int main(int argc, char** argv) {
     }
     std::signal(SIGINT, [](int) { stop = 1; });
     try {
-        const auto t0 = std::chrono::steady_clock::now();
-        auto clock = [&] {
-            return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
-        };
+        const uint32_t t0 = clock_ms();
+        auto clock = [&] { return clock_ms() - t0; };
         auto flush = [&](std::vector<Event>& ev, bool data) {
             for (const Event& e : ev)
                 if (data || (e.kind != Event::Data && e.kind != Event::Ping && e.kind != Event::Pong)) log_event(clock(), e);

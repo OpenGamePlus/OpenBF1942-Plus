@@ -1,5 +1,7 @@
 #include "udp.h"
 
+#include <chrono>
+#include <ctime>
 #include <stdexcept>
 #include <system_error>
 
@@ -170,6 +172,14 @@ bool Socket::receive(std::vector<uint8_t>& d, Address& from) {
 #endif
         fail("recvfrom");
     }
+}
+
+uint32_t clock_ms() {
+#ifdef CLOCK_MONOTONIC_RAW
+    timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC_RAW, &t) == 0) return static_cast<uint32_t>(static_cast<uint64_t>(t.tv_sec) * 1000 + static_cast<uint64_t>(t.tv_nsec) / 1000000);
+#endif
+    return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
 }  // namespace obf::net

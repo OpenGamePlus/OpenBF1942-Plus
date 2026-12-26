@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -304,9 +303,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, bool again) {
 
 // A game on a server (--connect): the connection outlives the levels and the window.
 struct Online {
-    static uint32_t clock() {  // SDL's starts again with each window
-        return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
-    }
+    static uint32_t clock() { return net::clock_ms(); }  // SDL's starts again with each window
     net::Socket socket;
     net::Client link;
     std::unique_ptr<Vfs> vfs;  // the scripts the network layer goes by, apart from the window's

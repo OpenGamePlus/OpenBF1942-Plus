@@ -827,13 +827,19 @@ def tickets(rows):
     return out
 
 
+def now():
+    """Seconds at the hardware's pace: WSL sets its other clocks back and runs them up to 10 % fast."""
+    raw = getattr(time, "CLOCK_MONOTONIC_RAW", None)  # Linux only
+    return time.monotonic() if raw is None else time.clock_gettime(raw)
+
+
 def record(listen_port, server_ip, server_port, path, seconds):
     front = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     front.bind(("", listen_port))  # all interfaces
     ups = {}  # client address -> socket to the server
-    t0 = time.time()
+    t0 = now()
     with open(path, "w") as out:
-        while time.time() < t0 + seconds:
+        while now() < t0 + seconds:
             ready, _, _ = select.select([front] + list(ups.values()), [], [], 0.5)
             for s in ready:
                 if s is front:
@@ -848,7 +854,7 @@ def record(listen_port, server_ip, server_port, path, seconds):
                     addr = next(a for a, v in ups.items() if v is s)
                     front.sendto(data, addr)
                     d = "s2c"
-                out.write(json.dumps({"t": round(time.time() - t0, 4), "dir": d, "client": f"{addr[0]}:{addr[1]}",
+                out.write(json.dumps({"t": round(now() - t0, 4), "dir": d, "client": f"{addr[0]}:{addr[1]}",
                                       "hex": data.hex()}) + "\n")
             out.flush()
 

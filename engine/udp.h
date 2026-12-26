@@ -34,4 +34,8 @@ private:
     uintptr_t s_;  // SOCKET on Windows, int elsewhere
 };
 
+// Milliseconds at the hardware's pace, from any start. The two ends of a connection count time apart, and Linux's steady
+// clock can be sped up: WSL ran it 10 % fast to catch up with Windows (2026-12-26), and the server with it.
+uint32_t clock_ms();
+
 }  // namespace obf::net

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — The server's clock ran 10 % fast under WSL (E2)
+
+- The player felt a delay. A recording showed the original client making 30 steps a second and `obf_server` 33: WSL had sped up Linux's steady clock (`adjtimex` tick 11000) to catch up with Windows. Server and window now count time on the raw clock (`net::clock_ms`), 1.000 of Windows' here.
+- The recorder used the wall clock, which WSL set back 4 s every 27 s; it uses the raw one as well. The times in recordings made before may be off by as much; server ticks are not.
+- Confirmed with the original client: tank guns, engineer's keys, the hit notice, two new rounds, no crash. Next: whether the delay is gone; aircraft, ships and other levels.
+
 ## 2026-12-26 — Weapon keys and the hit notice (E2)
 
 - Played on with the original client: an engineer's wrench and explosives were swapped. Number keys took the kit's *n*th weapon; the original takes the one with `itemIndex` *n*, so knife and rifle were swapped too. Now by `itemIndex`, in the window's game as well.
