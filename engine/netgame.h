@@ -75,7 +75,7 @@ private:
         int team = 0;
     };
     struct Root { std::string tmpl; int count = 0; float pos[3] = {}, rot[3] = {}; };
-    struct Place { int life = 0, team = 0, veh = -1, seat = -1; bool dead = true, human = false; uint16_t soldier = 0, kit = 0, item = 0; std::string name; };
+    struct Place { int life = 0, team = 0, veh = -1, seat = -1; bool dead = true, human = false; uint16_t soldier = 0, kit = 0, item = 0, aboard = 0; std::string name; };  // aboard: the vehicle it rides or died in
 
     const Con* con_ = nullptr;
     Game* game_ = nullptr;
@@ -131,11 +131,11 @@ public:
     int32_t applied = 0;                           // the last of our actions the server had applied
     size_t waiting() const { return unread_.size(); }  // actions sent and not yet applied
     uint32_t tick = 0;
-    size_t unknown = 0;                            // object updates about ids we were not told of
+    size_t unknown = 0;                            // object updates about ids we were not told of, and orders to destroy what is gone
     std::string server_name;
 
 private:
-    struct Player { std::string name; int team = 0; uint16_t net = 0, camera = 0, controls = 0, soldier = 0, kit = 0; bool human = false; };
+    struct Player { std::string name; int team = 0; uint16_t net = 0, camera = 0, controls = 0, soldier = 0, kit = 0, aboard = 0; bool human = false; };
     std::string name_;
     int team_, me_ = -1;
     OnLevel on_level_;

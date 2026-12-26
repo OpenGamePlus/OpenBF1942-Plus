@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 namespace obf::net {
 
@@ -306,6 +307,10 @@ uint16_t GameServer::create(const std::string& tmpl, const float pos[3], const f
 void GameServer::destroy(uint16_t root) {
     auto r = roots_.find(root);
     if (r == roots_.end()) return;
+    // Who died aboard still hangs on the vehicle in the original client, which removes it with it and crashes when told to
+    // destroy it afterwards: the body goes first
+    for (Place& s : places_)
+        if (s.dead && s.aboard == root) s.aboard = 0, destroy(std::exchange(s.soldier, uint16_t{0}));
     broadcast(make(kDestroyObject, {root}));
     for (int i = 0; i < r->second.count; ++i) {
         const uint16_t id = static_cast<uint16_t>(root + i);
@@ -363,10 +368,11 @@ void GameServer::clear_round() {
         const uint32_t n = static_cast<uint32_t>(i);
         const uint16_t camera = player_camera(static_cast<int>(i));
         if (!s.dead) broadcast(make(kScoreMsg, {4, n})), broadcast(make(kExitVehicle, {1, n})), broadcast(make(kSetDefaultVehicle, {n, camera}));
-        s.dead = true, s.veh = s.seat = -1, s.item = s.soldier = s.kit = 0;
+        s.dead = true, s.veh = s.seat = -1, s.item = 0;
         things_.at(camera).o.states[0].position = waiting_place(*con_, s.team);
     }
     while (!roots_.empty() && roots_.rbegin()->first >= kept_) destroy(roots_.rbegin()->first);
+    for (Place& s : places_) s.soldier = s.kit = s.aboard = 0;
     vehicles_.clear();
 }
 
@@ -648,7 +654,7 @@ void GameServer::update() {
             const float rot[3] = {b.yaw, 0, 0};
             if (s.soldier) destroy(s.soldier);  // the body lies until its player is back
             if (s.kit) destroy(s.kit);
-            s.soldier = create(b.tmpl, b.pos, rot), s.life = b.life, s.dead = false;
+            s.soldier = create(b.tmpl, b.pos, rot), s.life = b.life, s.dead = false, s.aboard = 0;
             if (s.soldier) broadcast(make(kSetDefaultVehicle, {n, s.soldier}));
             broadcast(make(kScoreMsg, {7, n}));
             const std::string kit = game_->kit_template(b.team, b.kit);
@@ -658,7 +664,7 @@ void GameServer::update() {
         if (!b.dead && (b.veh != s.veh || b.seat != s.seat)) {
             if (s.item) broadcast(make(kExitVehicle, {0, n}));
             s.veh = b.veh, s.seat = b.seat;
-            s.item = b.veh < 0 ? uint16_t{0} : vehicles_[static_cast<size_t>(b.veh)].first;
+            s.item = s.aboard = b.veh < 0 ? uint16_t{0} : vehicles_[static_cast<size_t>(b.veh)].first;
             if (s.item) s.item = static_cast<uint16_t>(s.item + std::max(0, same_seat(vehicles[static_cast<size_t>(b.veh)].seats, b.seat, seats(s.item))));
             if (s.item) broadcast(make(kSetVehicle, {n, s.item}));
         }
@@ -867,7 +873,7 @@ void GameClient::handle(const GameEvent& e) {
         case kResetMap:  // a new round; players, flags and the count of our actions go on
             if (!con_) break;
             things_.erase(things_.upper_bound(static_cast<uint16_t>(std::max<uint32_t>(e.n[0], kScoreId))), things_.end());
-            for (auto& [n, p] : players_) p.soldier = p.kit = 0, p.controls = p.camera;
+            for (auto& [n, p] : players_) p.soldier = p.kit = p.aboard = 0, p.controls = p.camera;
             tick = 0;
             con_ = on_level_(level_, mode_);  // shortcut: the level loads anew, as the window's game has no way back to the start
             if (!con_) throw std::runtime_error("network: the level " + level_ + " cannot be loaded");
@@ -887,7 +893,10 @@ void GameClient::handle(const GameEvent& e) {
         }
         case kDestroyObject: {
             auto t = things_.find(id(0));
+            if (t == things_.end()) ++unknown;  // the original client crashes here
             const uint16_t root = t == things_.end() ? id(0) : t->second.root;
+            for (auto& [n, p] : players_)  // who died aboard goes with the vehicle, as in the original client
+                if (p.aboard == root) p.aboard = 0, things_.erase(p.soldier);
             for (auto i = things_.lower_bound(root); i != things_.end() && i->second.root == root;) i = things_.erase(i);
             flags_.erase(std::remove(flags_.begin(), flags_.end(), root), flags_.end());
             break;
@@ -907,7 +916,7 @@ void GameClient::handle(const GameEvent& e) {
             auto p = players_.find(static_cast<int>(e.n[0]));
             if (p == players_.end()) break;
             p->second.controls = id(1);
-            if (state(id(1), Component::Soldier)) p->second.soldier = id(1);
+            if (state(id(1), Component::Soldier)) p->second.soldier = id(1), p->second.aboard = 0;
             break;
         }
         case kSetTeam:
@@ -917,7 +926,11 @@ void GameClient::handle(const GameEvent& e) {
             if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.controls = id(1);
             break;
         case kExitVehicle:
-            if (auto p = players_.find(static_cast<int>(e.n[1])); p != players_.end()) p->second.controls = p->second.soldier;
+            if (auto p = players_.find(static_cast<int>(e.n[1])); p != players_.end()) {
+                auto in = things_.find(p->second.controls);
+                p->second.aboard = e.n[0] && in != things_.end() && p->second.controls != p->second.soldier ? in->second.root : uint16_t{0};
+                p->second.controls = p->second.soldier;
+            }
             break;
         case kHandlePickup:
             if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.kit = id(1);

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-26 — The round's end crashed the original client (E2)
+
+- Its crash dump, at the same address as one of 2026-12-24, and the recorded packets show an order to destroy a soldier already gone: who dies aboard goes with the vehicle in the client, and we destroyed the vehicle first. The bodies now go first.
+- Our own client now does the same and counts such orders, so `obf_sim --net` finds it: 5 of 16 runs of 150 to 230 s before, none after. The 45 s runs are too short, since a vehicle must have come back at its spawner.
+- Next: driving and a new round with the original client.
+
 ## 2026-12-26 — Firing a tank crashed the original client (E2)
 
 - Driving on `obf_server`, the original client closed with an access violation. Its crash dump puts it in the shot: the weapon had no magazine left to make a projectile from. We sent spare magazines, the original counts the loaded one too, so every tank gun was at 0.
