@@ -13,21 +13,24 @@
 
 **Battlefield 1942 on a new engine.** OpenBF1942-Plus is an independent reimplementation of Refractor 1, the engine of Battlefield 1942, written from scratch: it reads the game's own files from your installation and runs them on modern systems. The goal is to play with and against the original game: original clients on our server, our client on original servers.
 
+<p align="center"><img src="docs/images/original_client.jpg" alt="The original Battlefield 1942 client playing on our server: a street in Berlin with bots and a T-34" width="100%"></p>
+<p align="center"><sub>The original game, unmodified, playing on our server: the soldiers and tanks around are moved by OpenBF1942-Plus.</sub></p>
+
 <table>
   <tr>
     <td><img src="docs/images/first_person.jpg" alt="El Alamein in first person, a teammate ahead"></td>
-    <td><img src="docs/images/landing.jpg" alt="A landing craft full of soldiers leaving a destroyer at Omaha Beach"></td>
+    <td><img src="docs/images/landing.jpg" alt="Soldiers wading ashore at Omaha Beach, a Sherman on the sand"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/aircraft.jpg" alt="A bot flying an SBD over Midway"></td>
-    <td><img src="docs/images/tanks.jpg" alt="Two Panzer IV crewed by bots at El Alamein"></td>
+    <td><img src="docs/images/aircraft.jpg" alt="A bot flying a Bf 109 over the Battle of Britain"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Shermans and a jeep at El Alamein, aircraft overhead"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/stalingrad.jpg" alt="A soldier lying by the railway at Stalingrad"></td>
-    <td><img src="docs/images/guadalcanal.jpg" alt="A Japanese landing craft off Guadalcanal"></td>
+    <td><img src="docs/images/stalingrad.jpg" alt="A T-34 crewed by bots at Stalingrad"></td>
+    <td><img src="docs/images/menu.jpg" alt="The original instant battle menu, drawn by our engine"></td>
   </tr>
 </table>
-<p align="center"><sub>El Alamein, Omaha Beach, Midway, Stalingrad and Guadalcanal, drawn by OpenBF1942-Plus from the retail game files. Vehicles and teammates are driven by its bots.</sub></p>
+<p align="center"><sub>El Alamein, Omaha Beach, the Battle of Britain, Stalingrad and the original's menu, drawn by OpenBF1942-Plus from the retail game files. Vehicles and teammates are driven by its bots.</sub></p>
 
 ## What works today
 
@@ -52,6 +55,8 @@
 ## How to play
 
 **Windows:** download the zip from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), unzip it and run `play.bat`; the first time it asks for your Battlefield 1942 folder, the one with `Mods/`. It opens the original main menu: SINGLEPLAY → INSTANT BATTLE → a level → START. The zip's `README.txt` shows how to start a level directly. Problems: [open an issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the `play.log` it writes.
+
+**The original game on our server** (new in v0.3.0, testers wanted): run `server.bat` from the zip, then, in a command prompt in your Battlefield 1942 folder, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (from another PC, the server PC's address). Use it at home or with people you trust, not as a public server. Aircraft, ships, levels other than Berlin and several players at once have not been tried: [tell us how it goes](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), with the `server.log` it writes.
 
 **From source** (Linux, Windows): build the engine (see [Building](#building)) and point it at that folder:
 
@@ -87,7 +92,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
 6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu reaches a skirmish).
-7. **Network**: our own server and client (connections working), then play together with the original.
+7. **Network**: our own server and client (the original game joins our server and plays on Berlin), then our client on original servers.
 8. **Rendering**, **distribution** (a Windows zip on every release; Linux builds, widescreen, mods).
 
 ## For contributors

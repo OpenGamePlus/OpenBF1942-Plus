@@ -13,21 +13,24 @@
 
 **Battlefield 1942 em um motor novo.** OpenBF1942-Plus é uma reimplementação independente do Refractor 1, o motor do Battlefield 1942, escrita do zero: ela lê os arquivos do próprio jogo a partir da sua instalação e os executa em sistemas modernos. O objetivo é jogar com e contra o jogo original: clientes originais no nosso servidor, nosso cliente em servidores originais.
 
+<p align="center"><img src="docs/images/original_client.jpg" alt="O cliente original do Battlefield 1942 jogando no nosso servidor: uma rua de Berlim com bots e um T-34" width="100%"></p>
+<p align="center"><sub>O jogo original, sem modificações, jogando no nosso servidor: os soldados e tanques em volta são movidos pelo OpenBF1942-Plus.</sub></p>
+
 <table>
   <tr>
     <td><img src="docs/images/first_person.jpg" alt="El Alamein em primeira pessoa, com um companheiro à frente"></td>
-    <td><img src="docs/images/landing.jpg" alt="Uma lancha de desembarque cheia de soldados junto a um contratorpedeiro em Omaha Beach"></td>
+    <td><img src="docs/images/landing.jpg" alt="Soldados saindo da água em Omaha Beach, com um Sherman na areia"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/aircraft.jpg" alt="Um bot pilotando um SBD sobre Midway"></td>
-    <td><img src="docs/images/tanks.jpg" alt="Dois Panzer IV tripulados por bots em El Alamein"></td>
+    <td><img src="docs/images/aircraft.jpg" alt="Um bot pilotando um Bf 109 na Batalha da Grã-Bretanha"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Tanques Sherman e um jipe em El Alamein, com aviões no céu"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/stalingrad.jpg" alt="Um soldado deitado junto aos trilhos em Stalingrado"></td>
-    <td><img src="docs/images/guadalcanal.jpg" alt="Uma lancha de desembarque japonesa ao largo de Guadalcanal"></td>
+    <td><img src="docs/images/stalingrad.jpg" alt="Um T-34 tripulado por bots em Stalingrado"></td>
+    <td><img src="docs/images/menu.jpg" alt="O menu original de batalha instantânea, desenhado pelo nosso motor"></td>
   </tr>
 </table>
-<p align="center"><sub>El Alamein, Omaha Beach, Midway, Stalingrado e Guadalcanal, desenhados pelo OpenBF1942-Plus a partir dos arquivos do jogo original. Os veículos e os companheiros são conduzidos pelos bots.</sub></p>
+<p align="center"><sub>El Alamein, Omaha Beach, a Batalha da Grã-Bretanha, Stalingrado e o menu original, desenhados pelo OpenBF1942-Plus a partir dos arquivos do jogo original. Os veículos e os companheiros são conduzidos pelos bots.</sub></p>
 
 ## O que funciona hoje
 
@@ -52,6 +55,8 @@
 ## Como jogar
 
 **Windows:** baixe o zip em [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), descompacte-o e execute `play.bat`; na primeira vez ele pede a sua pasta do Battlefield 1942, a que contém `Mods/`. Ele abre o menu principal original: SINGLEPLAY → INSTANT BATTLE → um mapa → START. O `README.txt` do zip mostra como começar direto em um mapa. Problemas: [abra uma issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) com o `play.log` que ele grava.
+
+**O jogo original no nosso servidor** (novo na v0.3.0, procuram-se testadores): execute o `server.bat` do zip e depois, em um prompt de comando na sua pasta do Battlefield 1942, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (de outro PC, o endereço do PC servidor). Use-o em casa ou com pessoas de confiança, não como servidor público. Aviões, navios, outros mapas além de Berlin e vários jogadores ao mesmo tempo ainda não foram testados: [conte como foi](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), com o `server.log` que ele grava.
 
 **A partir do código** (Linux, Windows): compile o motor (veja [Compilação](#compilação)) e aponte-o para essa pasta:
 
@@ -87,7 +92,7 @@ A ordem, com os motivos e os critérios de saída, está em [docs/roadmap/roadma
 4. **Soldados e armas completos** (quase feito), **tripulações de veículos** (terra, mar e pilotos feitos), **efeitos** (partículas e destroços em chamas feitos).
 5. **Fidelidade**: medir o original e calibrar (velocidades de tanques e soldados feitas).
 6. **Modos de jogo** (feito: os cinco modos, limite de tempo, rotação), **menus** (o menu principal chega a uma escaramuça).
-7. **Rede**: servidor e cliente próprios (as conexões funcionam), depois jogar junto com o original.
+7. **Rede**: servidor e cliente próprios (o jogo original entra no nosso servidor e joga em Berlin), depois o nosso cliente em servidores originais.
 8. **Renderização**, **distribuição** (um zip para Windows a cada versão; builds para Linux, widescreen, mods).
 
 ## Para colaboradores
