@@ -109,6 +109,10 @@ struct VehicleState {
     std::map<Part, std::array<int, 2>> ammo;              // by weapon: rounds, magazines; -1: no limit
     std::map<Part, std::array<float, 3>> angles;          // of its moving parts: yaw, pitch, roll, degrees
     std::vector<std::string> seats;                       // templates, lower case; [0] the driver's
+    std::map<Part, std::array<float, 3>> rates;           // of the moving parts: speeds, as Physics::part_rates
+    EngineState engine;
+    float steer = 0;                                      // Physics::engine
+    std::map<std::pair<std::string, int>, std::array<float, 4>> springs;  // Physics::springs
 };
 
 // The lower / upper body animation states a soldier's skinned parts should play; empty: as loaded.

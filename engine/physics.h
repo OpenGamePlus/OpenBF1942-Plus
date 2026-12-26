@@ -21,7 +21,8 @@ namespace obf {
 constexpr float kGravity = 14.73f;
 
 struct WheelDef {
-    float pos[3] = {};          // wheel centre at rest, vehicle space
+    float pos[3] = {};          // wheel centre hanging free, vehicle space
+    float local[3] = {};        // the same in the part it hangs on
     float radius = 0.4f;
     float strength = 25, damping = 5;  // setStrength / setDamping
     float steer_deg = 0, steer_rate = 0;  // RotationalBundle on c_PIYaw above the spring: max angle, deg/s
@@ -132,6 +133,7 @@ struct EngineState {
     float state = 0;  // engine state, -1 .. 1.2: the driven wheels chase state x ratio
     float input = 0;  // throttle as the engine sees it (ramped)
     int gear = 1;
+    float load = 0;   // the wheels' pull on the engine: state settles at 2 (input - load)
 };
 // Speed per unit of engine state in `gear`, m/s: differential x 3.5 / the gear table at gear / gears.
 float engine_ratio(const VehicleDef& d, int gear);
@@ -171,6 +173,11 @@ public:
     void spin(int vehicle, float out[3]) const;
     void set_motion(int vehicle, const Mat4& world, const float velocity[3], const float spin[3]);
     std::map<std::pair<int, std::string>, std::array<float, 3>> part_angles(int vehicle) const;  // by seat and template
+    // The same parts' turning speeds, of 16 x setMaxSpeed: how the original sends them.
+    std::map<std::pair<int, std::string>, std::array<float, 3>> part_rates(int vehicle) const;
+    EngineState engine(int vehicle, float& steer) const;  // steer: what the engine turns the hull by (tanks), else 0
+    // By Spring template and occurrence (as joint()): its place in its part, and how far it is pushed up.
+    std::map<std::pair<std::string, int>, std::array<float, 4>> springs(int vehicle) const;
     void set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle);
     void look(int vehicle, float x, float y, int seat = 0);  // c_PIMouseLookX / Y in [-1, 1]: that seat's turrets and guns
     // Local transform of a moving part for build_object (identity for parts that do not move).

@@ -763,6 +763,7 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
     if (!def) return;
     // Some retail spawns sit a little under our terrain (M3A1, T95, Sexton fell through it): lift the vehicle until no
     // hull point or wheel bottom is below the ground under it. Vehicles on bridges and decks are above it already.
+    // Stationary guns stay as placed, sunk in, as the Berlin recording has them.
     float lift = 0;
     auto check = [&](float x, float y, float z) {
         float wx = world.m[0] * x + world.m[4] * y + world.m[8] * z + world.m[12], wy = world.m[1] * x + world.m[5] * y + world.m[9] * z + world.m[13],
@@ -772,7 +773,7 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
     for (size_t i = 0; i + 2 < def->hull.size(); i += 3) check(def->hull[i], def->hull[i + 1], def->hull[i + 2]);
     for (auto& w : def->wheels)
         if (w.strength > 0) check(w.pos[0], w.pos[1] - w.radius, w.pos[2]);
-    if (lift > 0) world = translate(0, lift + 0.05f, 0) * world;
+    if (lift > 0 && !def->fixed) world = translate(0, lift + 0.05f, 0) * world;
     Veh v;
     v.id = phys.add_vehicle(*def, world), v.name = name, v.plane = def->plane, v.ship = def->ship, v.fixed = def->fixed, v.first = scene.size(), v.start = world;
     for (size_t i = 2; i < def->hull.size(); i += 3) v.len = std::max(v.len, std::fabs(def->hull[i]));

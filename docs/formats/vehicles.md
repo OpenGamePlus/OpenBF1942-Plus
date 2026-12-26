@@ -52,8 +52,8 @@ All physical parts carry `hasMobilePhysics`, `hasCollisionPhysics`, `hasResponse
 | Part | Reading |
 |---|---|
 | Root `PlayerControlObject` | `mass` in kg; `drag`: force = drag · mass · v² / 150 for boats and amphibians (placeholder). Cars and tanks: quadratic drag scaled so the gearbox's full-throttle pull balances it at the gear-table top speed (below); their template `drag` is unused. The original's simple drag (`PhysicsNode::updatePositionalDragSimple`) is linear and divided by the mass, so it hardly slows a vehicle; the box-shaped advanced drag is unread |
-| Hull | convex hull of the collision vertices of every mesh except running gear (bounding boxes only if no part has a collision block). Running gear = an `AnimatedBundle` / `RotationalBundle` / `Engine` with `Spring` children, and everything below it: tank track meshes reach the wheel bottoms and would scrape. Centre of mass lowered to wheel-centre height (arcade stability) |
-| `Spring` | a ray-cast wheel at the spring's position; radius = half the wheel mesh height; `setStrength` / `setDamping` per unit of the mass each wheel carries (s⁻², s⁻¹), pushing along the ground normal. A Willys (25, 5) then rests with its wheels at the model position, at 0.8 Hz and damping ratio 0.5, which is why this reading was chosen. Springs with strength 0 (tank "dummy" rollers, grip `c_PGFEngineDummyGrip`) carry nothing |
+| Hull | convex hull of the vertices of each mesh's first collision block (the last one, used for shots, reaches under the wheels on the M3A1, Hanomag and Sexton; parts over 20 m use all blocks), except running gear (bounding boxes only if no part has a collision block). Running gear = an `AnimatedBundle` / `RotationalBundle` / `Engine` with `Spring` children, and everything below it: tank track meshes reach the wheel bottoms and would scrape. Centre of mass lowered to wheel-centre height (arcade stability) |
+| `Spring` | a ray-cast wheel at the spring's position; radius = how far its collision mesh reaches down, else half the mesh height. The wheel hangs free at the model position. As in the Mac client, each spring accelerates the whole vehicle by 1.5 × `setStrength` × compression − `setDamping` × speed, pushing along the ground normal, so n springs rest compressed by 14.73 / (1.5 × strength × n): 0.136 m on a T34 (4 × 18), 0.135 m in the recording. Resting tanks are within 0.005 m of the recorded height on flat ground (0.13 m too high before). Springs with strength 0 (tank "dummy" rollers, grip `c_PGFEngineDummyGrip`) carry nothing |
 | Under `Engine` | driven wheel; the gearbox below gives one pull per vehicle (m/s² along the hull), split over the driven wheels and capped by their grip. **Top speed (cars and tanks) = 3.5 × `setDifferential` / 0.94 m/s**, see [Measured](#measured-on-the-original) |
 | `RotationalBundle` with `setInputToYaw c_PIYaw` | steering: ± `setMaxRotation` yaw at `setMaxSpeed` °/s |
 | `Engine` `c_ETTank` with `setInputToYaw c_PIYaw` | tracked: turns the hull at yaw `setMaxSpeed` × 16 °/s (64 for tanks, 16 for Priest and Sexton; the factor is ours), at speed at most 5 m/s² sideways (yaw rate ≤ 5 / speed), both from the Berlin recording ([Measured](#measured-on-the-original)); side grip ignores the commanded turn |
@@ -68,6 +68,8 @@ From the Mac client (facts only: `PhysicsEngine::getCurrentRatio` / `getCurrentT
 - Load: each driven wheel's velocity correction for the tick, along the forward axis, × ratio / (`setTorque` × curve(|s|)); the curve is 0.7, 0.8, 0.9, 1.0, 0.85, 0.7 at |s| = 0, 0.1, 0.3, 0.6, 0.85, 1. Tanks keep the largest sample of a tick while going forward (never below 0), cars an average. The correction is capped by friction: 1.5 (2.25 while gripping) × 9.82 × the materials' friction per second, × the normal's height.
 - Input: the Engine is a `RotationalBundle` whose roll speed, over its `setMaxSpeed`, is the throttle the engine sees. It turns at `setAcceleration`; every bf1942 land engine says 10 / 10 or 55000 / 55000, so the throttle takes 1 s to reach full (unverified: the bundle's speed rule is read, not tested).
 - Tanks steer by side: the wheels on each side chase s × (1 ± 1.5 × steer), clamped to ±1 (not modelled; see the tracked turn above).
+
+In the recording the throttle goes from 0 to 1 in 3 ticks and the steer in 7–8 (`setAcceleration` per second), and the engine state then rises over some 15 ticks; ours has one slow ramp of 1 s for the throttle instead.
 
 Ours (`engine_pull`, `engine_ratio`, `engine_drag` in `engine/physics.cpp`): the same ratio, gear table, shift thresholds (at most one shift a step), torque curve and 1 s throttle ramp; no shift timer. The state is not integrated but settled each step (integrated, it oscillated through our wheels and stuck some vehicles in a low gear): s = 2 (input − load), clamped to −1 … 1.2, load = 0.065 × pull × ratio / (torque × curve(s)), pull = (s × ratio − forward speed) / 0.2 s, capped at ±14.73 m/s² (the client's 1.5 × 9.82); a negative load counts as none. The two constants 0.065 and 0.2 are ours, fitted to the starts below and to the Omaha climb (the client's correction is per tick, at a rate not read). The hull drag (quadratic) balances the full-throttle pull at the top-gear ratio, so top speeds stay at 3.5 × differential / 0.94. Amphibians use the gearbox on land with their template drag; boats and aircraft do not use it.
 
@@ -118,7 +120,7 @@ An aircraft is a `PlayerControlObject` whose `Engine` is `c_ETPlane`, plus `Wing
 | Centre of mass | at the model origin, where the main wings' lift acts |
 | `LandingGear` | its springs are wheels as on cars; no retraction |
 
-Check against retail data: parked fighters are placed with pitch −11° to −14° (nose up); the Mustang rests at 14.4° on its springs alone.
+Check against retail data: parked fighters are placed with pitch −11° to −14° (nose up); ours rest on average 2.3° from the retail placement, cars 1.8°, tanks 0.9° (340 parked vehicles of the 21 bf1942 levels).
 
 Take-off sweep on flat ground (full throttle, pull up from 32 m/s): all single-engine aircraft, the Mosquito, Bf 110, B-17, Ho 229 and AW52 take off and climb. The C-47 has no regulated wing and does not lift off; the XPack2 jet and rocket aircraft (Goblin `setTorque` 100, Natter 500) are far too fast under this reading; the Wasserfall and the jetpack are not aircraft in this sense.
 
@@ -156,7 +158,7 @@ Sweep in 30 m of water: every `VCSea` vehicle with floats and both amphibians fl
 | Part | Motion |
 |---|---|
 | `RotationalBundle` | per axis (yaw / pitch / roll = `setInputToYaw/Pitch/Roll`): absolute inputs (`c_PIYaw`, `c_PIPitch`, `c_PIRoll`, `c_PIThrottle`) drive towards `setMinRotation` / `setMaxRotation` at `setMaxSpeed` °/s, back to 0 with `setAutomaticReset`; `c_PIMouseLookX/Y` turn at `setMaxSpeed` and stop at the limits if any (turret yaw has none). Direction: sign of `setAcceleration`. Steering hubs, steering wheels, turrets, guns, the LCVP ramp |
-| `Spring` | rolls with the ground speed (dummy rollers with the hull's) and sits where its spring is compressed |
+| `Spring` | rolls with the ground speed (dummy rollers with the hull's) and is pushed up from its model position by its spring's compression; rollers by the mean of the others |
 | `Wing` | pitched by its deflection × range |
 | Meshes directly under a `c_ETPlane` engine | propeller spin, 300 + 1,500 × throttle °/s (guessed) |
 
@@ -216,7 +218,7 @@ With `--play` or `--drive` every `ObjectSpawner` placement that can move (wheels
 
 | Fix | Why |
 |---|---|
-| Lift until no hull point or wheel bottom is under the terrain | some retail spawns (M3A1, T95, Sexton, Willys) sit slightly under our terrain and fell through it |
+| Lift until no hull point or wheel bottom is under the terrain, but for stationary guns: the original leaves those as placed (recorded on Berlin) | some retail spawns (M3A1, T95, Sexton, Willys) sit slightly under our terrain and fell through it |
 | One convex hull per collision part, parts over 20 m as 8 m columns (triangles sampled every metre, 1 m overlap) | a carrier's deck, island and mast are one mesh; its single hull covered the deck and threw parked aircraft off |
 | Aircraft brake gently above 0.5 m/s | the hard idle brake nosed tail-draggers over |
 

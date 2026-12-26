@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-25 — A driven vehicle as the original sends it (E2)
+
+- The recording's control states of driven vehicles hold every field; ours lacked engine, springs, forces and turret speeds. Now sent, and compared with the recording on a driven T34.
+- Comparing heights showed the suspension wrong: tanks stood 0.13 m high. Springs now follow the Mac client's law, hulls use the first collision block, and stationary guns stay where placed.
+- `obf_sim --net` at another length found updates of unknown objects after a new round (creations still queued counted for the new objects); fixed, and the check now changes round at that moment. Equal on 78 levels. Next: an original client through a new round, and driving.
+
 ## 2026-12-24 — A new round as the original sends it (E2)
 
 - The second session with the original client confirmed kill messages and lying bodies, and broke off at the new round: `obf_server` repeated the joining sequence. Now, as in the 2026-11-13 recording, players, cameras and flags stay, ResetMap names the last id kept, and updates wait until it has arrived. The next round loads in the background: the server had been silent for 5 s.

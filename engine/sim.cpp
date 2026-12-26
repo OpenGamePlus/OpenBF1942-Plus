@@ -53,12 +53,14 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
     int levels = 0, level_of = 0;  // levels the clients were told to load; how many when `shown` was made
     Follower follow;
     const int moving = static_cast<int>(seconds * kTickRate), still = 90;
+    // Half-way, and as people spawn (every 20 s) if there is time: with objects made whose creation is still to be told
+    const int round = moving / 2 < 600 ? moving / 2 : moving / 2 / 600 * 600;
     for (int tick = 0; tick < moving + still; ++tick) {
         now = static_cast<uint32_t>(tick * 1000 / 30) + 1;
         if (tick == 0 || tick == moving / 3)
             sides.push_back(std::make_unique<Side>(Side{Client({1, 1}, "", now), GameClient("Tester " + std::to_string(sides.size() + 1), 0, [&](const std::string&, const std::string&) { return ++levels, &con; }),
                                                         {2, static_cast<uint16_t>(sides.size() + 1)}, {}, {}, 0}));
-        if (tick == moving / 2) {  // a new round on the same ground: everyone starts over
+        if (tick == round) {  // a new round on the same ground: everyone starts over
             const auto all = game.soldier_states();
             for (size_t i = 0; i < all.size(); ++i)
                 if (all[i].human) game.remove_human(static_cast<int>(i));
@@ -228,7 +230,9 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             const VehicleState& car = cars[static_cast<size_t>(twin[i])];
             const std::string what = "shown " + vehicles[i].name + " ";
             check(0, what + "wrecked", car.wrecked, vehicles[i].wrecked, 0);
-            for (int k = 12; k < 15; ++k) check(0, what + "position", car.at.m[k], vehicles[i].at.m[k], 0.3 + 0.12 * std::hypot(vehicles[i].vel[0], vehicles[i].vel[1], vehicles[i].vel[2]));
+            // A ship aground slides along the bottom at up to 4 m/s, which its velocity does not tell
+            const double slack = vehicles[i].springs.empty() ? 0.7 : 0.3;
+            for (int k = 12; k < 15; ++k) check(0, what + "position", car.at.m[k], vehicles[i].at.m[k], slack + 0.12 * std::hypot(vehicles[i].vel[0], vehicles[i].vel[1], vehicles[i].vel[2]));
         }
         std::printf("own soldier ahead of the server: %.3f m off on average, %.2f at worst (%zu)\n", follow.compared ? follow.off_sum / static_cast<double>(follow.compared) : 0.0,
                     static_cast<double>(follow.worst), follow.compared);

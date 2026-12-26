@@ -31,6 +31,7 @@ uint32_t used(const Component& c) {
         case Component::Body: return 0x3u | (c.a ? 0xcu : 0u) | (c.b ? 0x10u : 0u);
         case Component::Soldier: return 0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x40 | 0x80 | 0x100 | 0x800;
         case Component::Bundle: return 0x7;
+        case Component::Engine: return 0x3ff;
         case Component::Firearm: return 0x3;
         case Component::Kit: return 0xe;
         case Component::ControlPoint: return 0x3;
@@ -39,6 +40,18 @@ uint32_t used(const Component& c) {
         case Component::Spawns: return c.a >= 32 ? 0xffffffffu : (1u << std::max(c.a, 0)) - 1;
         case Component::Camera: return 0x3;
         default: return 0;
+    }
+}
+
+// Those of what the player controls: whole, as recorded, for its program goes on from them. What is left out it takes
+// from its own past: a turret stops with every packet, a body misses a step of its forces.
+uint32_t whole(const Component& c, const State& s) {
+    switch (c.kind) {
+        case Component::Body: return s.flag ? 0x7ff : used(c);
+        case Component::Soldier: return 0x3fff;
+        case Component::Bundle: return 0x3f;
+        case Component::Spring: return s.flag ? 1 : 0;
+        default: return used(c);
     }
 }
 
@@ -537,6 +550,10 @@ void GameServer::update() {
             if (t.o.parts[i].kind == k) fill(t.o.parts[i], t.o.states[i]);
     };
     const std::vector<VehicleState> vehicles = game_->vehicle_states();
+    std::vector<SoldierState> soldiers = game_->soldier_states();
+    std::set<int> driven;
+    for (const SoldierState& b : soldiers)
+        if (!b.dead && b.seat == 0) driven.insert(b.veh);
     for (size_t i = 0; i < vehicles.size() && i < vehicles_.size(); ++i) {
         const VehicleState& v = vehicles[i];
         auto& [root, life] = vehicles_[i];
@@ -548,6 +565,7 @@ void GameServer::update() {
         }
         if (!root) continue;
         const std::vector<std::string> own = seats(root);
+        std::map<std::string, int> spring;  // met so far, by template
         for (int k = 0; k < roots_.at(root).count; ++k) {
             Thing& t = things_.at(static_cast<uint16_t>(root + k));
             const int seat = same_seat(own, k, v.seats);
@@ -555,6 +573,15 @@ void GameServer::update() {
                 set(t, Component::Body, [&](const Component& c, State& s) {
                     if (&s != &t.o.states[0]) return;  // other bodies of the vehicle stay where they were made
                     s.position = {v.at.m[12], v.at.m[13], v.at.m[14]}, s.rotation = to_quat(v.at);
+                    // The original's body holds, for its next step, gravity and drag (0.08 of the velocity on the recorded
+                    // tanks) as acceleration and what the wheels do as friction; the springs' push comes in the step itself.
+                    // shortcut: friction is what the last step did to the velocity, and none about the axes.
+                    for (size_t x = 0; x < 3; ++x) {
+                        const float drag = 0.08f * v.vel[x];
+                        s.friction[x] = x == 1 ? 0 : std::clamp((v.vel[x] - s.velocity[x]) * 30 + drag, -30.0f, 30.0f);
+                        s.acceleration[x] = -drag - (x == 1 ? kGravity : 0);
+                    }
+                    s.flag = true;
                     std::copy(v.vel, v.vel + 3, s.velocity.begin()), std::copy(v.spin, v.spin + 3, s.spin.begin());
                     s.n[4] = v.wrecked ? 0 : std::clamp(static_cast<int>(std::ceil(v.hp)), 0, std::max(c.b, 0));
                 });
@@ -562,8 +589,22 @@ void GameServer::update() {
                 for (const std::string& part : c.parts)
                     if (auto a = v.angles.find({seat, part}); a != v.angles.end()) {
                         for (size_t x = 0; x < 3; ++x) s.f[x] = std::remainder(a->second[x], 360.0f) / 180;
+                        if (auto r = v.rates.find({seat, part}); r != v.rates.end())
+                            for (size_t x = 0; x < 3; ++x) s.f[3 + x] = std::clamp(r->second[x], -1.0f, 1.0f);
                         break;
                     }
+            });
+            set(t, Component::Engine, [&](const Component& c, State& s) {
+                s.n[0] = driven.count(static_cast<int>(i)) != 0, s.n[3] = std::min(v.engine.gear, c.a), s.n[24] = static_cast<int32_t>(tick_);
+                const auto part = [](float x) { return std::clamp(x, -1.25f, 1.25f) * 0.8f; };
+                s.f[4] = part(v.engine.input), s.f[5] = s.f[8] = part(v.steer), s.f[7] = part(v.engine.state), s.f[9] = part(v.engine.load);
+            });
+            set(t, Component::Spring, [&](const Component& c, State& s) {
+                auto w = v.springs.find({c.parts.at(0), spring[c.parts.at(0)]++});
+                s.flag = w != v.springs.end();
+                if (!s.flag) return;
+                const auto& [x, y, z, up] = w->second;
+                s.position = {x, y + up, z}, s.target = {-up * v.at.m[4], -up * v.at.m[5], -up * v.at.m[6]};
             });
             set(t, Component::Firearm, [&](const Component& c, State& s) {
                 for (const std::string& part : c.parts)
@@ -571,7 +612,6 @@ void GameServer::update() {
             });
         }
     }
-    std::vector<SoldierState> soldiers = game_->soldier_states();
     if (winner_)
         for (SoldierState& b : soldiers) b.dead = true;  // until the next round: clear_round()
     for (size_t i = 0; i < soldiers.size() && i < places_.size(); ++i) {
@@ -677,9 +717,12 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
     if (events) {
         write(body, ev);
         std::vector<uint16_t> ids;
+        // What was still waiting to be sent when the round changed creates the old round's objects, under numbers now others'
+        int ahead = p.resets;  // ResetMaps not sent yet
+        for (const auto& [block, sent] : p.creating) ahead -= static_cast<int>(std::count(sent.begin(), sent.end(), 0));
         for (const GameEvent& e : ev.list)
-            if (e.id == kCreateObject) ids.push_back(static_cast<uint16_t>(e.n[1]));
-            else if (e.id == kResetMap) ids.push_back(0);
+            if (e.id == kResetMap) ids.push_back(0), --ahead;
+            else if (e.id == kCreateObject && (ahead <= 0 || e.n[1] < kept_)) ids.push_back(static_cast<uint16_t>(e.n[1]));
         if (!ev.resent) p.creating.push_back({ev.block, ids});
     }
     std::vector<std::pair<uint16_t, std::vector<uint32_t>>> carried;
@@ -709,12 +752,11 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
             for (size_t i = 0; i < c.states.size(); ++i) {
                 const Component& part = things_.at(control).o.parts[i];
                 State& own = c.states[i];
-                own.mask = used(part);
+                own.mask = whole(part, own);
                 if (part.kind != Component::Soldier) continue;
                 // Whole, for the client to predict from: without the acceleration it takes the arms' animation from us
                 // too, starting it over with every packet. On foot the original's friction is 0.663 of the velocity,
                 // and gravity's last step stays in the velocity.
-                own.mask = 0x3fff;
                 if (!s.on_ground) continue;
                 own.velocity[1] -= 0.98f;
                 for (size_t k = 0; k < 3; k += 2) own.friction[k] = -0.663f * own.velocity[k];

@@ -124,7 +124,9 @@ struct Walker {
         def.wings.push_back(w);
     }
 
-    void walk(const std::string& name, const Mat4& world, int depth, WheelDef ctx, bool in_gear = false, bool prop = false, int seat = 0) {
+    static constexpr float kOrigin[3] = {};
+    void walk(const std::string& name, const Mat4& world, int depth, WheelDef ctx, bool in_gear = false, bool prop = false, int seat = 0,
+              const float* local = kOrigin) {
         const ConObject* t = find(con, name);
         if (!t || depth > 16 || ++visits > 10000) return;
         std::string type = lower(t->type);
@@ -250,6 +252,7 @@ struct Walker {
         if (type == "spring") {
             WheelDef w = ctx;
             xform(world, 0, 0, 0, w.pos);
+            std::copy(local, local + 3, w.local);
             owner.push_back(lower(name));
             def.wheels.push_back(w);
         }
@@ -277,7 +280,7 @@ struct Walker {
             // Propellers: the meshes hanging straight off an aircraft engine (gear legs are LandingGear, not these).
             bool child_prop = etype == "c_etplane" && (ctype == "lodobject" || ctype == "simpleobject");
             walk(c.name, world * translate(c.pos[0], c.pos[1], c.pos[2]) * rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, ctx,
-                 in_gear, child_prop, seat);
+                 in_gear, child_prop, seat, c.pos);
         }
     }
 };
@@ -421,6 +424,11 @@ VehicleDef vehicle_def(const Con& con, const Vfs& vfs, const std::string& name) 
         }
         if (std::find(w.owner.begin(), w.owner.end(), item.owner) != w.owner.end()) {  // wheel radius from mesh height
             float r = (m.bbox[4] - m.bbox[1]) / 2;
+            if (!m.collision.empty()) {  // what touches the ground: a T34's 0.426 m, its drawn wheel 0.419
+                float low = 0;
+                for (size_t v = 1; v < m.collision.front().vertices.size(); v += 3) low = std::min(low, m.collision.front().vertices[v]);
+                if (low < -0.05f) r = -low;
+            }
             if (std::isfinite(r) && r > 0.05f && r < 5)
                 for (size_t i = 0; i < def.wheels.size(); ++i)
                     if (w.owner[i] == item.owner) def.wheels[i].radius = r;
@@ -431,11 +439,14 @@ VehicleDef vehicle_def(const Con& con, const Vfs& vfs, const std::string& name) 
         if (w.gear.count(item.owner)) continue;
         float p[3];
         size_t before = def.hull.size();
-        for (auto& c : m.collision)
-            for (size_t v = 0; v + 2 < c.vertices.size(); v += 3) {
-                xform(item.world, c.vertices[v], c.vertices[v + 1], c.vertices[v + 2], p);
+        // The first block is what meets the ground; the last, for shots, may reach under the wheels (M3A1, Hanomag).
+        if (!m.collision.empty()) {
+            const std::vector<float>& c = m.collision.front().vertices;
+            for (size_t v = 0; v + 2 < c.size(); v += 3) {
+                xform(item.world, c[v], c[v + 1], c[v + 2], p);
                 if (std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2])) def.hull.insert(def.hull.end(), p, p + 3);
             }
+        }
         if (def.hull.size() > before) {
             float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
             for (size_t i = before; i < def.hull.size(); i += 3)
@@ -477,8 +488,9 @@ struct Physics::Impl {
         float throttle = 0, steer = 0, pitch = 0, roll = 0, prop_angle = 0;
         std::vector<std::array<float, 2>> looks;  // per seat: c_PIMouseLookX / Y
         std::vector<float> wheel_steer, deflection;
-        std::vector<float> wheel_spin, wheel_offset;  // degrees; metres along the spring from the model position
+        std::vector<float> wheel_spin, wheel_offset;  // degrees; metres up the spring from the model position
         std::map<std::pair<std::string, int>, std::array<float, 3>> angle;  // generic joints, degrees
+        std::map<std::pair<std::string, int>, std::array<float, 3>> rate;   // their speeds, of 16 x setMaxSpeed
         bool wet = false;  // centre of mass under the water level (water impacts on entering)
         bool on_wheels = false;  // some wheel touched the ground in the last step
         EngineState engine;
@@ -748,7 +760,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     v.throttle = v.steer = v.pitch = v.roll = 0, v.engine = {};
     for (auto& l : v.looks) l = {0, 0};
     std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
-    std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.wet = false;
+    std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.rate.clear(), v.wet = false;
 }
 
 void Physics::drive(int vehicle, float throttle, float yaw, float pitch, float roll) {
@@ -781,6 +793,33 @@ std::map<std::pair<int, std::string>, std::array<float, 3>> Physics::part_angles
     const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
     for (const auto& [key, a] : v.angle)
         if (auto j = v.def.joints.find(key); j != v.def.joints.end()) out.insert({{j->second.seat, key.first}, a});
+    return out;
+}
+
+std::map<std::pair<int, std::string>, std::array<float, 3>> Physics::part_rates(int vehicle) const {
+    std::map<std::pair<int, std::string>, std::array<float, 3>> out;
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    for (const auto& [key, a] : v.rate)
+        if (auto j = v.def.joints.find(key); j != v.def.joints.end()) out.insert({{j->second.seat, key.first}, a});
+    return out;
+}
+
+EngineState Physics::engine(int vehicle, float& steer) const {
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    steer = v.def.tracked ? v.steer : 0;
+    EngineState e = v.engine;
+    if (v.def.plane || v.def.torque <= 0) e.input = e.state = v.throttle;  // propellers: no gearbox
+    return e;
+}
+
+std::map<std::pair<std::string, int>, std::array<float, 4>> Physics::springs(int vehicle) const {
+    std::map<std::pair<std::string, int>, std::array<float, 4>> out;
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    for (const auto& [key, j] : v.def.joints)
+        if (j.wheel >= 0) {
+            const WheelDef& w = v.def.wheels[static_cast<size_t>(j.wheel)];
+            out[key] = {w.local[0], w.local[1], w.local[2], v.wheel_offset[static_cast<size_t>(j.wheel)]};
+        }
     return out;
 }
 
@@ -826,6 +865,7 @@ float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, 
         if ((s * ratio - v) < 0) s = 2 * e.input;  // no load
         s = std::clamp(s, -1.0f, 1.2f);
         pull = std::clamp((s * ratio - v) / kTrack, -14.73f, 14.73f);  // the original's grip cap: 1.5 x 9.82
+        e.load = e.input - s / 2;
         return s;
     };
     float pull = 0;
@@ -843,9 +883,10 @@ float engine_drag(const VehicleDef& d) {
     return pull / (ratio * ratio);
 }
 
-// Our Refractor parts. Units of the template values are unverified (docs/formats/vehicles.md):
-// strength and damping are read per unit of the mass each wheel carries (s^-2, s^-1), which puts a Willys
-// (25, 5) at 0.8 Hz, damping ratio 0.5, resting where the model places its wheels.
+// Our Refractor parts (docs/formats/vehicles.md). A spring as the Mac client's PhysicsSpring: a wheel hangs free where
+// the model places it; pushed up by x it accelerates the whole vehicle by 1.5 x strength x x - damping x speed there. A T34
+// (4 x 18) rests 0.136 m into its springs, as the Berlin recording has it.
+constexpr float kSpring = 1.5f;  // the client's 0.101833 x gravity
 void Physics::Impl::forces(Vehicle& v) {
     BodyInterface& bi = sys.GetBodyInterface();
     const VehicleDef& d = v.def;
@@ -859,6 +900,7 @@ void Physics::Impl::forces(Vehicle& v) {
     float mw = d.mass / static_cast<float>(std::max(carrying, 1));
     float yaw_rate = ang.Dot(up);
     int contacts = 0;
+    float sunk = 0;
     // Wheels driven by the gearbox above (cars, tanks, amphibians on land). Cars and tanks: hull drag balances its pull
     // at top speed (the template drag is unused); amphibians keep the template drag (drag x v^2 / 150, placeholder).
     float k_drag = d.drag / 150.0f, pull = 0;
@@ -875,16 +917,15 @@ void Physics::Impl::forces(Vehicle& v) {
         if (w.strength <= 0) continue;
         float target = v.steer * w.steer_deg, step = w.steer_rate > 0 ? w.steer_rate * kStep : 1e9f;
         v.wheel_steer[i] += std::clamp(target - v.wheel_steer[i], -step, step);
-        float rest = std::clamp(w.strength > 0 ? kGravity / w.strength : 0.3f, 0.05f, 1.0f);
-        // Ray from rest above the wheel centre; compression is rest (load = weight) with the wheel at its model position.
-        float len = 2 * rest + w.radius;
-        RRayCast ray{T * Vec3(w.pos[0], w.pos[1] + rest, w.pos[2]), -up * len};
+        const float above = std::clamp(2 * kGravity / (kSpring * w.strength * static_cast<float>(carrying)), 0.5f, 1.0f);
+        float len = above + w.radius;  // from above the wheel centre, or a wheel pushed into the ground would miss it
+        RRayCast ray{T * Vec3(w.pos[0], w.pos[1] + above, w.pos[2]), -up * len};
         ClosestHitCollisionCollector<CastRayCollector> hit;
         sys.GetNarrowPhaseQuery().CastRay(ray, rs, hit, {}, {}, self);
-        v.wheel_offset[i] = -std::min(rest, 0.2f);  // hanging free; shortcut: drawn droop capped, real travel unknown
+        v.wheel_offset[i] = 0;  // hanging free
         if (!hit.HadHit()) continue;
         float x = len - hit.mHit.mFraction * len;
-        v.wheel_offset[i] = x - rest;
+        v.wheel_offset[i] = x, sunk += x;
         if (x <= 0) continue;
         RVec3 p = ray.GetPointOnRay(hit.mHit.mFraction);
         Vec3 n = up;
@@ -895,7 +936,7 @@ void Physics::Impl::forces(Vehicle& v) {
         ++contacts;
         // Tracked: grip resists sliding, not the commanded turn, so the yaw part of the spin is left out of the slip.
         Vec3 vp = lin + (d.tracked ? ang - up * yaw_rate : ang).Cross(Vec3(p - com));
-        float N = std::max(0.0f, mw * (w.strength * x - w.damping * vp.Dot(up)));
+        float N = std::max(0.0f, d.mass * (kSpring * w.strength * x - w.damping * vp.Dot(up)));
         float ang_rad = v.wheel_steer[i] * 3.14159265f / 180.0f;
         Vec3 f = T.Multiply3x3(Vec3(std::sin(ang_rad), 0, std::cos(ang_rad)));
         f = f - n * f.Dot(n);
@@ -918,6 +959,8 @@ void Physics::Impl::forces(Vehicle& v) {
         bi.AddForce(v.id, side * Fs + f * Ff, p + up * (0.8f * Vec3(com - p).Dot(up)));
     }
     v.on_wheels = contacts > 0;
+    for (size_t i = 0; i < d.wheels.size() && contacts > 0; ++i)  // drawing: the rollers that carry nothing go along
+        if (d.wheels[i].strength <= 0) v.wheel_offset[i] = sunk / static_cast<float>(contacts);
     if (d.tracked && contacts > 0) {  // turn on the spot: blend the yaw rate towards the command
         // At speed at most 5 m/s^2 sideways: the Berlin recording's driven T34 (p99 of 4-10 m/s turns; 38 deg/s at 9 m/s).
         float v_f = std::fabs(lin.Dot(T.GetAxisZ())), cap = 5.0f / std::max(v_f, 0.1f);
@@ -1006,6 +1049,7 @@ void Physics::Impl::animate(Vehicle& v) {
     for (auto& [key, j] : v.def.joints) {
         if (!j.input[0] && !j.input[1] && !j.input[2]) continue;
         auto& a = v.angle[key];
+        const auto was = a;
         for (int i = 0; i < 3; ++i) {
             float in = 0;
             switch (j.input[i]) {
@@ -1029,6 +1073,7 @@ void Physics::Impl::animate(Vehicle& v) {
             float target = in > 0 ? in * hi : -in * lo;
             a[i] += std::clamp(target - a[i], -step, step);
         }
+        for (size_t i = 0; i < 3; ++i) v.rate[key][i] = j.speed[i] != 0 ? std::remainder(a[i] - was[i], 360.0f) / (kStep * 16 * std::fabs(j.speed[i])) : 0.0f;
     }
 }
 

@@ -499,7 +499,7 @@ int main() {
         int v = phys.add_vehicle(car, translate(64, 2, 30));
         for (int i = 0; i < 180; ++i) phys.step(1.0f / 60);
         Mat4 t = phys.transform(v);
-        assert(std::fabs(t.m[13] - 0.8f) < 0.05f && phys.speed(v) < 0.1f);  // wheel centres where the model puts them
+        assert(std::fabs(t.m[13] - (0.8f - 14.73f / (1.5f * 25 * 4))) < 0.02f && phys.speed(v) < 0.1f);  // 0.098 m into its springs
         phys.drive(v, 1, 0);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         t = phys.transform(v);
@@ -560,6 +560,8 @@ int main() {
         assert(phys.joint(r, "wheel", 0).m[5] < 0.999f);                           // rolled
         assert(phys.joint(r, "other", 0).m[0] == 1 && phys.joint(r, "hub", 1).m[0] == 1);  // not a joint: identity
         assert(phys.joint(r, "mg", 0).m[0] == 1);                                   // the driver's look leaves seat 1 alone
+        assert(std::fabs(phys.part_rates(r).at({0, "turret"})[0] - 1 / 16.0f) < 1e-3f);  // full speed of the 16 there is room for
+        assert(phys.springs(r).size() == 1 && phys.springs(r).at({"wheel", 0})[3] > 0.02f);
         phys.look(r, 0, 0), phys.look(r, -1, 0, 1);
         for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
         assert(std::fabs(phys.joint(r, "mg", 0).m[8] + 0.5736f) < 0.02f && std::fabs(phys.joint(r, "turret", 0).m[8] - 0.5736f) < 0.02f);
@@ -575,7 +577,7 @@ int main() {
         tank.wheels.push_back(dummy);
         int k = phys.add_vehicle(tank, translate(30, 2, 90));
         for (int i = 0; i < 180; ++i) phys.step(1.0f / 60);
-        assert(std::fabs(phys.transform(k).m[13] - 0.8f) < 0.05f);
+        assert(std::fabs(phys.transform(k).m[13] - 0.702f) < 0.02f);
         phys.drive(k, 0, 1);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         t = phys.transform(k);
