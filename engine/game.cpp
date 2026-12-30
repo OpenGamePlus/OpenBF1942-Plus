@@ -1857,12 +1857,17 @@ void Game::apply_hits() {
     auto ff = [&](int tag, int target_team) { return tag == target_team ? opt.friendly_fire : 1.0f; };
     auto hurt_player = [&](float d, int tag, const Killer* k = nullptr) {
         if (opt.client) return;
+        if (cur >= 0 && d >= player_hp) get_in_out();  // shot in his seat, he falls beside it
         player_hp -= d;
         std::printf("you are hit: %.1f hp left\n", std::max(0.0f, player_hp));
         float p[3];
         phys.character_position(player, p);
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
         if (player_hp <= 0) kill_line(k, opt.player_name, team), player_dies(tag, k);
+    };
+    auto hurt_bot = [&](Bot& b, float d, int tag, const Killer* k, const float* from) {
+        if (!opt.client && b.veh >= 0 && d >= b.hp) leave(b);  // as the player
+        hurt(b, d, tag, k, from);
     };
     auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k, const float* from) {
         Veh& v = vehicles[i];
@@ -1924,7 +1929,7 @@ void Game::apply_hits() {
         // shortcut: heights stand in for the bones; arms count as chest.
         int part = h.height > 1.45f ? 40 : h.height > 0.85f ? 41 : 42;
         if (h.character >= 0 && h.character == player) {
-            float hh = h.height * 1.8f / (posture == 2 ? 0.7f : posture == 1 ? 1.2f : 1.8f);  // as if standing
+            float hh = cur >= 0 ? h.height : h.height * 1.8f / (posture == 2 ? 0.7f : posture == 1 ? 1.2f : 1.8f);  // as if standing
             part = hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42;
             if (!player_dead) hurt_player(direct(part) * ff(h.tag, team), h.tag, k);
         } else if (h.character >= 0) {
@@ -1933,7 +1938,7 @@ void Game::apply_hits() {
                     float hh = h.height * 1.8f / body_height(b.posture);  // as if standing
                     const float d = direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42);
                     mark(d);
-                    hurt(b, d * ff(h.tag, b.team), h.tag, k, shooter);
+                    hurt_bot(b, d * ff(h.tag, b.team), h.tag, k, shooter);
                 }
         } else if (h.vehicle >= 0) {
             for (size_t i = 0; i < vehicles.size(); ++i)
@@ -1957,14 +1962,14 @@ void Game::apply_hits() {
             const float d[3] = {q[0] - blast[0], q[1] + lift - blast[1], q[2] - blast[2]};
             return blast_share(d, h.radius, k ? k->y_mod : 1);
         };
-        auto soldier = [&](int ch, const float feet[3], int pose) {
+        auto soldier = [&](int ch, const float feet[3], int pose, int aboard = -1) {
             float f = ch == h.character ? 0 : falloff(feet, 1);
             if (f <= 0) return 0.0f;
             const Exposure e = exposure(pose);
             int seen = 0;
             for (int i = 0; i < e.count; ++i) {
                 const float to[3] = {feet[0] + e.points[i][0], feet[1] + 1 + e.points[i][1], feet[2]};
-                seen += phys.line_of_sight(blast, to, -1, ch, -1);
+                seen += phys.line_of_sight(blast, to, -1, ch, aboard) && (aboard < 0 || !phys.shielded(aboard, blast, to));
             }
             return f * static_cast<float>(seen) * e.each;
         };
@@ -1995,6 +2000,18 @@ void Game::apply_hits() {
                     throw_man(b.ch, b.pos, b.yaw, f);
                     hurt(b, d * f, h.tag, k, h.pos);
                 }
+        for (size_t i = 0; i < vehicles.size(); ++i)  // crews in seats that show them; those inside are safe
+            for (size_t n = 0; n < vehicles[i].seats.size(); ++n) {
+                const Seat* st = shown_seat(static_cast<int>(i), static_cast<int>(n));
+                if (!st || st->who == -2) continue;
+                const Mat4 at = seated(static_cast<int>(i), *st);
+                const int who = st->who;
+                const float f = soldier(who == -1 ? player : bots[static_cast<size_t>(who)].ch, at.m + 12, 0, vehicles[i].id);
+                if (f <= 0) continue;
+                const float d = damage.damage(h.material2, 40) * f;
+                if (who == -1) hurt_player(d * ff(h.tag, team), h.tag, k);
+                else hurt_bot(bots[static_cast<size_t>(who)], d * ff(h.tag, bots[static_cast<size_t>(who)].team), h.tag, k, h.pos);
+            }
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked || vehicles[i].id == h.vehicle) continue;
             Mat4 m = phys.transform(vehicles[i].id);
@@ -2145,8 +2162,17 @@ const Game::Seat* Game::shown_seat(int veh, int s) const {
 
 // The SeatObject marks the pelvis: the model's origin goes the pose's pelvis height below it (sitting 0.83 m, standing
 // 1.0 m, measured on 3PWillySitLower / 3PStandLower); checked on a Willys: both seated, facing forward.
-Mat4 Game::seated(int veh, const Seat& st) const {
-    return phys.transform(vehicles[static_cast<size_t>(veh)].id) * st.at * translate(0, st.show >= 2 ? -1.0f : -0.83f, 0);
+Mat4 Game::seat_place(const Seat& st) { return st.at * translate(0, st.show >= 2 ? -1.0f : -0.83f, 0); }
+
+Mat4 Game::seated(int veh, const Seat& st) const { return phys.transform(vehicles[static_cast<size_t>(veh)].id) * seat_place(st); }
+
+void Game::seat_crews() {
+    std::vector<Physics::Seated> crew;
+    for (size_t i = 0; i < vehicles.size(); ++i)
+        for (size_t n = 0; n < vehicles[i].seats.size(); ++n)
+            if (const Seat* st = shown_seat(static_cast<int>(i), static_cast<int>(n)); st && st->who != -2)
+                crew.push_back({st->who == -1 ? player : bots[static_cast<size_t>(st->who)].ch, vehicles[i].id, seat_place(*st), st->show < 2});
+    phys.set_seated(std::move(crew));
 }
 
 void Game::refresh_muzzles(Veh& v) {  // as pose() does, for runs that do not draw
@@ -2589,7 +2615,19 @@ void Game::think(float t, float step) {
             drive_human(b, bi, t, step);
             continue;
         }
+        // Whether its weapon barely hurts that vehicle. shortcut: more than 10 hits to destroy it, guessed; the original AI's rule is unread
+        auto barely = [&](int vi) { return damage.damage(b.weapon.material, vehicles[static_cast<size_t>(vi)].material) * 10 < vehicles[static_cast<size_t>(vi)].hp; };
+        // On foot, against such a vehicle: at the one of its crew who shows (the original's setHasExposedSoldier)
+        auto exposed = [&](int who, float out[3]) {
+            const int vi = who == -1 ? cur : bots[static_cast<size_t>(who)].veh, si = who == -1 ? seat : bots[static_cast<size_t>(who)].vseat;
+            const Seat* st = shown_seat(vi, si);
+            if (b.veh >= 0 || !st || vehicles[static_cast<size_t>(vi)].plane || !barely(vi)) return false;
+            const Mat4 at = seated(vi, *st);
+            for (int i = 0; i < 3; ++i) out[i] = at.m[12 + i] + 1.3f * at.m[4 + i];  // his chest
+            return !phys.shielded(vehicles[static_cast<size_t>(vi)].id, eye, out);
+        };
         auto aim_point = [&](int who, float out[3], int& ch, int& veh) {
+            if (exposed(who, out)) return ch = -1, veh = vehicles[static_cast<size_t>(who == -1 ? cur : bots[static_cast<size_t>(who)].veh)].id, void();
             if (who == -1) return std::copy(ppos, ppos + 3, out), ch = cur >= 0 ? -1 : player, veh = pveh, void();
             const Bot& o = bots[static_cast<size_t>(who)];
             if (o.veh >= 0) {  // crew: aim at the vehicle
@@ -2611,15 +2649,13 @@ void Game::think(float t, float step) {
             std::sort(cand.begin(), cand.end());
             // A soldier on foot leaves alone a vehicle its weapon barely hurts (rifles against tanks and half-tracks),
             // else it stands and fires at it for good instead of running for its flag.
-            // shortcut: "barely" = more than 10 hits to destroy it, guessed; the original AI's rule is unread.
-            auto harmless = [&](int who) {
+            auto harmless = [&](int who, float d) {
                 int vi = who == -1 ? cur : bots[static_cast<size_t>(who)].veh;
                 if (b.veh >= 0 || vi < 0 || b.weapon.name.empty()) return false;
-                const Veh& v = vehicles[static_cast<size_t>(vi)];
-                float hit = damage.damage(b.weapon.material, v.material);
-                return hit * 10 < v.hp;
+                float q[3];
+                return barely(vi) && (d > 120 * 120 || !exposed(who, q));
             };
-            cand.erase(std::remove_if(cand.begin(), cand.end(), [&](const auto& c) { return harmless(c.second); }), cand.end());
+            cand.erase(std::remove_if(cand.begin(), cand.end(), [&](const auto& c) { return harmless(c.second, c.first); }), cand.end());
             // shortcut: pilots see 400 m (800 m with bombs left, room to line up a run), the rest 120 m (guessed)
             bool pilot = b.veh >= 0 && b.vseat == 0 && vehicles[static_cast<size_t>(b.veh)].plane;
             const Seat* ps = pilot ? &vehicles[static_cast<size_t>(b.veh)].seats[0] : nullptr;
@@ -3164,6 +3200,7 @@ void Game::step(float t, float dt, const GameInput& in) {
         walk(in.forward, in.right, in.jump, in.slow, dt);
     }
     if (!opt.client) think(t, dt);
+    seat_crews();
     phys.step(dt);
     apply_hits();
     footsteps(t, dt);
@@ -3245,6 +3282,7 @@ void Game::demo_play(float sim_seconds) {
     auto tick = [&] {
         hand_ammo.tick(now, hand, 1.0f / 60);
         think(now, 1.0f / 60);
+        seat_crews();
         phys.step(1.0f / 60);
         apply_hits();
         armor_effects();
@@ -3317,6 +3355,7 @@ void Game::demo_vehicle() {
         else phys.drive(v.id, i < 120 ? 0.0f : 1.0f, i < 240 || opt.fire_ahead ? 0.0f : 1.0f);
         if (!opt.fire_ahead) phys.look(v.id, i >= 120 ? 1.0f : 0.0f, i >= 120 ? -1.0f : 0.0f);  // turrets swing round, guns up
         if (i >= 120 && i % 20 == 0) refresh_muzzles(vehicles[static_cast<size_t>(cur)]), fire(static_cast<float>(i) / 60.0f);
+        seat_crews();
         phys.step(1.0f / 60);
         apply_hits();
         armor_effects();

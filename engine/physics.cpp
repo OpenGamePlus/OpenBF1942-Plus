@@ -1,6 +1,7 @@
 #include "physics.h"
 
 #include <Jolt/Jolt.h>
+#include <Jolt/Geometry/RayCapsule.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Core/TempAllocator.h>
@@ -605,7 +606,9 @@ struct Physics::Impl {
     std::vector<Shot> shots;
     std::vector<Physics::Hit> hits;
     void projectiles();
-    int armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos) const;
+    int armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos, float* far = nullptr) const;
+    std::vector<Seated> crew;
+    const Seated* crewman(const Shot& s, const Vec3& step, int struck, float end, float& at, float& height) const;
     float acc = 0, water = -1e9f;
     std::vector<Physics::Crash> crashes;
     std::map<int, RefConst<PhysicsMaterial>> ref_materials;     // one Jolt material per MaterialManager id
@@ -624,13 +627,15 @@ struct Physics::Impl {
         void ram(const Body& a, const Body& b, Vec3 n) {
             const auto of = [&](const Body& x) -> const Vehicle* { const size_t i = static_cast<size_t>(x.GetUserData() - 1); return i < vehicles->size() ? &(*vehicles)[i] : nullptr; };
             const Vehicle *va = of(a), *vb = of(b);
-            // shortcut: not between one with wheels and one without, a deck: our hulls scrape it where the original's ride clear
-            if (!va || !vb || va->def.wheels.empty() != vb->def.wheels.empty()) return;
+            if (!va || !vb) return;
             const Vec3 v = a.GetLinearVelocity() - b.GetLinearVelocity();
             Physics::Crash c;
             c.vehicle = static_cast<int>(a.GetUserData() - 1), c.other = static_cast<int>(b.GetUserData() - 1), c.speed = v.Length();
             if (c.speed < 1) return;
             c.cos = std::fabs(v.Dot(n)) / c.speed;
+            // shortcut: one with wheels against one without, a deck, only above 15 m/s straight into it: our hulls scrape
+            // and bump on it where the original's ride clear
+            if (va->def.wheels.empty() != vb->def.wheels.empty() && c.cos * c.speed < 15) return;
             for (const Physics::Crash& o : *out)  // hulls of several pieces touch more than once
                 if (o.other >= 0 && std::minmax(o.vehicle, o.other) == std::minmax(c.vehicle, c.other)) return;
             out->push_back(c);
@@ -1286,7 +1291,7 @@ float Physics::track_run(int vehicle, float x) const {
 }
 
 // Nearest armour triangle along a ray (vehicle space, Moller-Trumbore); its material, or -1. cos: how squarely it is met.
-int Physics::Impl::armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos) const {
+int Physics::Impl::armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos, float* far) const {
     RMat44 inv = sys.GetBodyInterface().GetWorldTransform(v.id).InversedRotationTranslation();
     Vec3 o = Vec3(inv * from), d = inv.Multiply3x3(dir);
     const std::vector<float>& a = v.def.armor;
@@ -1305,7 +1310,42 @@ int Physics::Impl::armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos) con
         if (w < 0 || u + w > 1 || dist < 0 || dist >= best) continue;
         best = dist, mat = v.def.armor_material[t / 9], cos = std::fabs(d.Dot(e1.Cross(e2).NormalizedOr(d)));
     }
+    if (far) *far = best;
     return mat;
+}
+
+void Physics::set_seated(std::vector<Seated> crew) { p_->crew = std::move(crew); }
+
+bool Physics::shielded(int vehicle, const float a[3], const float b[3]) const {
+    const Vec3 d(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    float cos = 0, far = 0;
+    p_->armor(p_->vehicles.at(static_cast<size_t>(vehicle)), RVec3(a[0], a[1], a[2]), d.NormalizedOr(Vec3::sAxisY()), cos, &far);
+    return far < d.Length();
+}
+
+// The first of the crews a shot meets on its way (`end` metres of this step before something else stops it), not behind
+// its vehicle's armour. A hull is rounder than what is drawn: inside the one it struck, the shot is followed on.
+const Physics::Seated* Physics::Impl::crewman(const Shot& s, const Vec3& step, int struck, float end, float& at, float& height) const {
+    const Seated* who = nullptr;
+    const Vec3 dir = step.NormalizedOr(Vec3::sAxisY());
+    at = 1e30f;
+    for (const Seated& c : crew) {
+        if (c.vehicle == s.ignore || c.vehicle < 0 || static_cast<size_t>(c.vehicle) >= vehicles.size()) continue;
+        const float reach = c.vehicle == struck ? end + 8 : end;
+        const float* m = c.at.m;
+        const Mat44 seat(Vec4(m[0], m[1], m[2], 0), Vec4(m[4], m[5], m[6], 0), Vec4(m[8], m[9], m[10], 0), Vec4(m[12], m[13], m[14], 1));
+        const RMat44 to = (sys.GetBodyInterface().GetWorldTransform(vehicles[static_cast<size_t>(c.vehicle)].id) * seat).InversedRotationTranslation();
+        // shortcut: a capsule, from the seat up if he sits, for the posed body
+        const float low = c.sitting ? 0.6f : 0.0f, middle = (1.8f + low) / 2, half = (1.8f - low) / 2 - 0.25f;
+        const Vec3 from = Vec3(to * RVec3(s.p)), along = to.Multiply3x3(dir) * reach;
+        const float f = RayCapsule(from - Vec3(0, middle, 0), along, half, 0.25f) * reach;
+        if (!(f < std::min(reach, at))) continue;
+        float cos = 0, plate = 0;
+        armor(vehicles[static_cast<size_t>(c.vehicle)], RVec3(s.p), dir, cos, &plate);
+        if (plate < f) continue;
+        at = f, height = from.GetY() + along.GetY() * f / reach, who = &c;
+    }
+    return who;
 }
 
 // shortcut: no drag (retail: bombs, torpedoes and Katyusha rockets have some; needed once their flight is compared)
@@ -1333,6 +1373,7 @@ void Physics::Impl::projectiles() {
             RRayCast ray{RVec3(s.p), step};
             RayCastResult hit;
             Physics::Hit h;
+            float met = 0;
             h.material = s.material, h.material2 = s.material2, h.tag = s.tag, h.radius = s.radius, h.shot = s.id;
             if (s.bounce && sys.GetNarrowPhaseQuery().CastRay(ray, hit, {}, {}, filter)) {
                 // shortcut: restitution 0.3, tangential speed kept at 60 %; rests below 1 m/s (on moving vehicles too)
@@ -1351,20 +1392,29 @@ void Physics::Impl::projectiles() {
                 s.resting = true, s.v = Vec3::sZero(), s.p.SetY(water);  // shortcut: floats on the surface
                 ++i;
                 continue;
-            } else if (!s.bounce && sys.GetNarrowPhaseQuery().CastRay(ray, hit, {}, {}, filter)) {
+            }
+            const bool stopped = !s.bounce && sys.GetNarrowPhaseQuery().CastRay(ray, hit, {}, {}, filter);
+            int struck = -1;
+            for (size_t k = 0; k < vehicles.size() && stopped; ++k)
+                if (vehicles[k].id == hit.mBodyID) struck = static_cast<int>(k);
+            if (const Seated* c = s.bounce || crew.empty() ? nullptr : crewman(s, step, struck, step.Length() * (stopped ? hit.mFraction : 1.0f), met, h.height)) {
+                const Vec3 dir = step.Normalized(), at = s.p + dir * met;
+                h.character = c->character;
+                for (uint k = 0; k < 3; ++k) h.pos[k] = at[k], h.normal[k] = -dir[k];
+                hits.push_back(h), done = true;
+            } else if (stopped) {
                 RVec3 at = ray.GetPointOnRay(hit.mFraction);
                 for (size_t k = 0; k < soldiers.size(); ++k)
                     if (soldiers[k].ch->GetInnerBodyID() == hit.mBodyID) {
                         h.character = static_cast<int>(k);
                         h.height = static_cast<float>(at.GetY() - soldiers[k].ch->GetPosition().GetY());
                     }
-                for (size_t k = 0; k < vehicles.size(); ++k)
-                    if (vehicles[k].id == hit.mBodyID) {
-                        h.vehicle = static_cast<int>(k);
-                        // From just outside the hull through it: the armour face the shell meets.
-                        Vec3 dir = step.Normalized();
-                        h.armor = armor(vehicles[k], at - dir * 1.0f, dir, h.cos);
-                    }
+                if (struck >= 0) {
+                    h.vehicle = struck;
+                    // From just outside the hull through it: the armour face the shell meets.
+                    Vec3 dir = step.Normalized();
+                    h.armor = armor(vehicles[static_cast<size_t>(struck)], at - dir * 1.0f, dir, h.cos);
+                }
                 Vec3 n = -step.Normalized();
                 {
                     BodyLockRead lock(sys.GetBodyLockInterface(), hit.mBodyID);

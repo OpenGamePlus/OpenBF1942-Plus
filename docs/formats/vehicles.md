@@ -243,7 +243,7 @@ Read from the Mac client decompilation (`GameServer::handleCollisionLandOrWater`
 - `damage` is the projectile table (`materialDamage` × `damageMod`, [weapons.md](weapons.md)), the ground the attacker. `speed` is the impact speed and `cos` the cosine between the velocity and the contact normal.
 - `k` = 2 for water (material 1), 3 otherwise, where under 1 hit point does nothing.
 - `speedMod` is `ObjectTemplate.speedMod` (the `Armor` default 0.05, from the constructor; e.g. M10 0.75, Elco 0.7, Gato 0.05).
-- Soldiers take it only above 8 m/s, with their own terms (kit damping, height); not implemented. Object against object (`handleCollisionObjectVsObject`) adds the masses; not implemented.
+- Soldiers take it only above 8 m/s, with their own terms (kit damping, height); not implemented. Object against object: [weapons.md](weapons.md#collisions).
 - `MaterialManager.speedDamageMod` defaults to 0.1 and never appears in the formula above.
 
 Ours (shortcuts): Jolt reports the hull's contacts as they begin; wheels are rays and never count, and none count while a wheel touches the ground (our hulls scrape the terrain where the original's ride clear). Static meshes carry their face materials; the terrain uses its material map. The `Armor` flag that allows water impacts is unidentified, so only aircraft take water impacts, including terrain painted with material 1 (the table's water against light armour, about 800, would wreck a Willys in the shallows). A crashing Bf109 at 73 m/s and cos 0.68 takes ~1,000; a Sherman dropping 3 m takes ~18.

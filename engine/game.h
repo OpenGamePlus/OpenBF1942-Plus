@@ -698,6 +698,8 @@ private:
     void volley(Veh& v, size_t s, bool alt, int tm, int number, const float* off = nullptr);  // one shot of all guns on a trigger; off: added to its direction
     void seat_point(const Veh& v, size_t s, float out[3]) const;
     const Seat* shown_seat(int veh, int s) const;  // the seat if its soldier is drawn (seatFlags), else null
+    static Mat4 seat_place(const Seat& st);         // the same, vehicle space
+    void seat_crews();                              // tells the physics who can be shot aboard
     Mat4 seated(int veh, const Seat& st) const;     // where a seated soldier's model goes
     std::array<int, 3> deaths{0, 0, 0};
     int detours = 0;  // sidesteps taken by stuck bots

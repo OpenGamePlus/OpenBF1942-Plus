@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Crews in sight can be shot
+
+- Until now nobody in a vehicle could be hit: a jeep's driver or the gunner on a tank was safe until the vehicle broke. Shots and explosions reach whoever has a visible seat, behind no armour, as in the original's code ([weapons.md](../formats/weapons.md#damage)); bots use it.
+- Aircraft that crash into ships now break; taxiing on the deck does nothing. Checked by tests and simulated battles, not by play.
+
 ## 2026-12-30 — Explosions throw what they hurt
 
 - By the original's rule ([weapons.md](../formats/weapons.md#damage)): artillery, bombs and mines shove tanks and cars, soldiers hop. Checked by tests and simulated battles on 8 levels, not by play.

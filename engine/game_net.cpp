@@ -154,6 +154,7 @@ void Game::serve(float t, float dt) {
     placed_charges();
     for (auto c = scout_cameras_.begin(); c != scout_cameras_.end();) c = c->second.until <= t ? scout_cameras_.erase(c) : std::next(c);
     think(t, dt);
+    seat_crews();
     phys.step(dt);
     apply_hits();
     footsteps(t, dt);  // also what motion_states() goes by: falling, swimming, jumping

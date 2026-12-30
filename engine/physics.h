@@ -252,6 +252,11 @@ public:
              int ignore_character = -1, int tag = 0, float radius = 0, bool bounce = false, float gravity = 1);
     bool shot_position(int id, float out[3]) const;  // false once it is gone
     void explode(int id, bool blast = true);         // ends it at the next step (a hit there if it has a radius); no blast: gone
+    // Crews in seats that show them can be shot, where their vehicle's armour does not cover them: who sits where, told
+    // before each step. `at`: the soldier's feet, vehicle space.
+    struct Seated { int character = -1, vehicle = -1; Mat4 at; bool sitting = false; };
+    void set_seated(std::vector<Seated> crew);
+    bool shielded(int vehicle, const float a[3], const float b[3]) const;  // its armour lies between the two
     std::vector<Hit> take_hits();                       // since the last call
     // Nothing between a and b except the given soldiers and vehicle (the looker and its target).
     bool line_of_sight(const float a[3], const float b[3], int ignore_character, int target_character, int target_vehicle,

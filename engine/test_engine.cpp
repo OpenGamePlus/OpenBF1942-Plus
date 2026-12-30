@@ -1077,6 +1077,22 @@ int main() {
         crashes.erase(std::remove_if(crashes.begin(), crashes.end(), [](const auto& c) { return c.other < 0; }), crashes.end());
         assert(crashes.size() >= 2 && crashes[0].vehicle == crashes[1].other && crashes[0].other == crashes[1].vehicle);
         assert(crashes[0].speed == crashes[1].speed && std::fabs(crashes[0].speed - 29) < 1.5f && crashes[0].cos > 0.98f);
+        {  // one with wheels falls on one without: 24 m/s counts (an aircraft into a ship), 10 (a landing on its deck) does not
+            VehicleDef wheeled = box;
+            WheelDef w;
+            w.radius = 0.3f, wheeled.wheels.push_back(w);
+            for (const float high : {21.0f, 6.0f}) {
+                const float x = high > 10 ? 30.0f : 40.0f;
+                phys.add_vehicle(box, translate(x, 0.1f, 30));
+                const int plane = phys.add_vehicle(wheeled, translate(x, high, 30));
+                bool told = false;
+                for (int i = 0; i < 150; ++i) {
+                    phys.step(1.0f / 60);
+                    for (const Physics::Crash& c : phys.take_crashes()) told |= c.vehicle == plane && c.other >= 0;
+                }
+                assert(told == (high > 10));
+            }
+        }
         phys.reset_vehicle(v, translate(90, 60, 90));  // pushed: a change of speed, whatever its mass, and it turns
         const float from[3] = {80, 60, 91}, by[3] = {6, 0, 0};
         phys.push_vehicle(v, from, by);
@@ -1131,6 +1147,27 @@ int main() {
         std::vector<float> live;
         phys.projectiles(live);
         assert(live.size() == 6);  // the shot from inside is still flying
+        {  // someone seated in it: hit through the open side and over the hull, safe behind its front plate, and from its own guns
+            phys.take_hits();
+            phys.set_seated({{7, v, translate(0, 0.5f, 0), true}});  // head 2.3 m up, the hull 2
+            float side[3] = {74, 1.7f, 64}, west[3] = {-1000, 0, 0}, over[3] = {64, 2.2f, 74};
+            const float ahead[3] = {64, 1.7f, 84}, chest[3] = {64, 1.7f, 64};
+            assert(phys.shielded(v, ahead, chest) && !phys.shielded(v, side, chest));
+            const auto shot = [&](const float* from, const float* go, int by) {
+                phys.fire(from, go, 220, -1, 0.5f, by);
+                for (int i = 0; i < 20; ++i) phys.step(1.0f / 60);
+                return phys.take_hits();
+            };
+            auto one = shot(side, west, -1);
+            assert(one.size() == 1 && one[0].character == 7 && one[0].vehicle == -1 && std::fabs(one[0].height - 1.2f) < 0.15f && one[0].pos[0] > 64.1f);
+            one = shot(over, south, -1);
+            assert(one.size() == 1 && one[0].character == 7 && one[0].height > 1.45f);
+            one = shot(front, south, -1);
+            assert(one.size() == 1 && one[0].vehicle == v && one[0].armor == 52);
+            one = shot(side, west, v);
+            assert(one.empty() || one[0].character == -1);
+            phys.set_seated({});
+        }
         {  // a tank's shell and a rocket against the original's own steps (PointPhysicsNode::updatePhysics, 30 a second)
             WeaponDef shell, rocket;
             rocket.gravity = 0.2f, rocket.root_speed = false;

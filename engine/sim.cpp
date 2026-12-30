@@ -279,7 +279,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             bool off = false;
             for (int k = 0; k < 3; ++k) off |= std::fabs(v.pos[k] - r.pos[k]) > by;
             if (off && std::hypot(v.pos[0] - r.pos[0], v.pos[1] - r.pos[1], v.pos[2] - r.pos[2]) < 2.7 && ++wedged == 1) continue;
-            for (int k = 0; k < 3; ++k) check(0, who + "position", v.pos[k], r.pos[k], by);
+            for (int k = 0; k < 3; ++k) check(0, who + "position", v.pos[k], r.pos[k], k == 1 && r.vel[1] < -0.1f ? std::max(by, 0.5) : by);  // spawned as the server stopped: ours lands, as above
             check(0, who + "weapon", lower(v.weapon) == lower(r.weapon), 1, 0), check(0, who + "rounds", v.rounds, r.rounds, 0);
         }
         for (size_t i = 0; i < vehicles.size(); ++i) {
