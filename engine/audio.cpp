@@ -288,7 +288,7 @@ void Mixer::mix(float* out, int frames, const Listener& l) {
         }
         if (v.layer.loop && v.release_time >= 0 && (!has_release || v.time - v.release_time > 10)) v.release_time = -2;  // done
         float lg = 1, rg = 1;
-        gain *= rolloff(v.layer, dist);
+        gain *= rolloff(v.layer, dist) * volume;
         if (!v.layer.stereo) {  // equal-power pan
             float pan = dist > 1e-3f ? std::clamp((d[0] * l.right[0] + d[1] * l.right[1] + d[2] * l.right[2]) / dist, -1.0f, 1.0f) : 0.0f;
             lg = std::sqrt((1 - pan) / 2) * 1.41421356f, rg = std::sqrt((1 + pan) / 2) * 1.41421356f;

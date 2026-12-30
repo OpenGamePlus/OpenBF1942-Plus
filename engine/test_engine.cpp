@@ -1891,6 +1891,9 @@ int main() {
         using namespace obf::net;
         assert((query_packets({{"hostname", "a\\b"}, {"final", ""}}, 3) == std::vector<std::string>{"\\hostname\\a/b\\final\\\\queryid\\3.1"}));
         const auto two = query_packets({{"a", std::string(1000, 'x')}, {"b", std::string(1000, 'y')}}, 1);
+        auto read = query_values(query_packets({{"HostName", "a\tb"}, {"password", ""}, {"mapname", "el alamein"}}, 7)[0]);
+        assert(read["hostname"] == "a b" && read["password"].empty() && read["mapname"] == "el alamein" && read["queryid"] == "7.1");
+        assert(query_values("junk").empty() && query_values("\\a").empty() && query_values("\\a\\").size() == 1);
         assert(two.size() == 2 && two[1].rfind("\\b\\y", 0) == 0 && two[1].substr(two[1].size() - 4) == "\\1.2");
     }
 
@@ -2870,6 +2873,23 @@ int main() {
         ei.mouse_x = 500;
         menu_layout(field, ei, 800, 600);
         assert(!ei.focus);
+
+        // a number box takes digits only and keeps its number within its limits, whatever is on screen meanwhile
+        MemeObject* port = obj("IntData", "E/Port", {{"value", 14567}});
+        MemeObject* digits = obj("BfEditNodeInt", "", {{"min_value", 0}, {"max_value", 65535}});
+        digits->fields["int"].obj = port;
+        field->fields["transformed_node"].obj = digits;
+        ei = {}, ei.mouse_x = 20, ei.mouse_y = 15, ei.click = true;
+        menu_layout(field, ei, 800, 600);
+        ei.click = false, ei.keys = {15}, ei.typed.clear();
+        menu_layout(field, ei, 800, 600);
+        assert(port->num("value") == 1456 && ei.number == "1456");
+        ei.keys.clear(), ei.typed = "x89";
+        menu_layout(field, ei, 800, 600);
+        assert(ei.number == "14568" && port->num("value") == 14568);
+        ei.typed.clear(), ei.keys = {15, 15, 15, 15, 15};
+        menu_layout(field, ei, 800, 600);
+        assert(ei.number.empty() && port->num("value") == 0);
 
         // sliders (TransformNode(100, 10, 46, 7) [BfSliderNode 1-4 on 'S/Skill', half a unit wide]): the cursor, a press
         // beside it, the drag with rounding, the release; the fixed one rounds up to its interval

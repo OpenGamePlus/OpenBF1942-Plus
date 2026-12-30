@@ -29,6 +29,8 @@
 
 **Servers:** `server.bat Kursk --maplist maplist.con` (or `./server.sh`) plays through a map list, `--rounds` times each level, and whoever is playing goes along. The original's own `maplist.con` works. On your local network the server should show in the original game's LAN list.
 
+**In the menu:** sound volume and mouse sensitivity can be set (they are the original's own settings, kept in your profile). MULTIPLAY → LOCAL lists the servers on your network, and INTERNET → ADD SERVER joins one by its address, with its password if it has one.
+
 **In sound:** steps, ricochets and explosions vary instead of repeating or piling up, and engines and shells passing by change pitch.
 
 **On the server:** a sniper's scope works, and deaths and captured flags are told in the original's words.

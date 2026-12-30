@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Sound, mouse and joining from the menu
+
+- The original's sound and mouse screens load and save the profile's files, MULTIPLAY → LOCAL lists servers on the network, ADD SERVER joins an address, and the password and error dialogs show ([meme.md](../formats/meme.md#drawing-the-menus-c-engine), [profiles.md](../formats/profiles.md#sound-and-mouse-options)).
+- Checked with scripted clicks against our own server; an original server has not been joined this way. The volume curve is a guess (linear).
+
 ## 2026-12-30 — The server answers the game's LAN list
 
 - `obf_server` answers the GameSpy queries of the original's LAN page (UDP 22000 to 22010) and of query programs (23000): name, level, mode, people, tickets, players ([network.md](../formats/network.md#third-attempt-2026-11-10-maintainer-present)). Checked with a script that asks as the client's code does; not yet with the original's menu.

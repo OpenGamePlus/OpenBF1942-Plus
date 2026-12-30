@@ -434,18 +434,6 @@ void GameServer::leave(const std::string& reconnect, const std::string& next_mod
     broadcast(make(kGameStatus, {5}, {}, {reconnect + '\0', next_mod}));
 }
 
-std::vector<std::string> query_packets(const std::vector<std::pair<std::string, std::string>>& pairs, uint32_t number) {
-    std::vector<std::string> out{""};
-    for (auto [key, value] : pairs) {
-        std::replace(value.begin(), value.end(), '\\', '/');  // it parts keys from values
-        const std::string pair = "\\" + key + "\\" + value;
-        if (!out.back().empty() && out.back().size() + pair.size() > 1300) out.emplace_back();  // a datagram that is not split on its way
-        out.back() += pair;
-    }
-    for (size_t i = 0; i < out.size(); ++i) out[i] += "\\queryid\\" + std::to_string(number) + "." + std::to_string(i + 1);
-    return out;
-}
-
 std::vector<std::string> GameServer::answer(const std::string& query, const Server& link, uint16_t port) {
     if (!game_) return {};
     const auto asked = [&](const char* key) { return query.find(std::string("\\") + key + "\\") != std::string::npos; };
@@ -468,7 +456,11 @@ std::vector<std::string> GameServer::answer(const std::string& query, const Serv
         add("numplayers", std::to_string(here)), add("maxplayers", std::to_string(link.max_clients));
         add("gamemode", q.winner ? "end" : here >= link.max_clients ? "closedplaying" : "openplaying");
         add("password", link.password.empty() ? "0" : "1");
+#ifdef __linux__
+        add("dedicated", "2");  // a penguin beside its name
+#else
         add("dedicated", "1");
+#endif
         add("status", "4"), add("version", kGameVersion);  // status: how fast it runs, 1 to 4
         add("gameId", mod), add("mapId", mod);
         whole("tickets1", higher ? static_cast<float>(q.score[1]) : q.tickets[1]), whole("tickets2", higher ? static_cast<float>(q.score[2]) : q.tickets[2]);

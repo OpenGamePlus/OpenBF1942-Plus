@@ -320,21 +320,25 @@ struct Painter {
     // An edit box shows its string. A click in the enclosing rectangle focuses a BfEditNode, one outside ends it; while
     // focused it takes the typed text (up to max_characters, 0: no limit) and the edit keys at its caret, Enter runs
     // select_action and ends, Esc ends, and a caret blinks (0.4 s on, 0.4 off). Mac client BfEditNode::onButtonPress,
-    // onUnicodePress, onUpdate. shortcut: the caret goes to the end on a click, not under the pointer; BfEditNodeInt
-    // (numbers) is not typed in.
+    // onUnicodePress, onUpdate. A BfEditNodeInt takes digits, its number held within min_value and max_value.
+    // shortcut: the caret goes to the end on a click, not under the pointer.
     void edit_box(const MemeObject* n, const State& s) {
-        MemeObject* data = n->obj("string");
-        if (n->cls == "BfEditNode" && is_string(data)) {
-            std::string& v = data->fields["value"].str;
+        const bool whole = n->cls == "BfEditNodeInt";
+        MemeObject* data = n->obj(whole ? "int" : "string");
+        if (whole ? data && data->fields.count("value") : is_string(data)) {
+            std::string& v = whole ? in.number : data->fields["value"].str;
             if (in.click && hover(s, s.w, s.h)) {
-                if (in.focus != n) in.focus = n, in.caret = v.size();
+                if (in.focus != n) {
+                    if (whole) v = std::to_string(static_cast<long>(data->num("value")));
+                    in.focus = n, in.caret = v.size();
+                }
             } else if (in.click && in.focus == n) in.focus = nullptr;
             if (in.focus == n) {
                 focus_seen = true;
                 in.caret = std::min(in.caret, v.size());
-                const double max = n->num("max_characters");
+                const double max = whole ? static_cast<double>(std::to_string(static_cast<long>(n->num("max_value"))).size()) : n->num("max_characters");
                 for (unsigned char ch : in.typed)
-                    if (ch >= ' ' && ch != 127 && (max <= 0 || static_cast<double>(v.size()) < max)) v.insert(in.caret++, 1, static_cast<char>(ch));
+                    if ((whole ? ch >= '0' && ch <= '9' : ch >= ' ' && ch != 127) && (max <= 0 || static_cast<double>(v.size()) < max)) v.insert(in.caret++, 1, static_cast<char>(ch));
                 for (int k : in.keys) {
                     if (k == 15 && in.caret > 0) v.erase(--in.caret, 1);
                     else if (k == 14 && in.caret < v.size()) v.erase(in.caret, 1);
@@ -348,13 +352,14 @@ struct Painter {
                         break;
                     }
                 }
+                if (whole) data->fields["value"].num = std::clamp(std::atof(v.c_str()), std::min(n->num("min_value"), n->num("max_value")), n->num("max_value"));
             }
         }
-        label(text(n->cls == "BfEditNodeInt" ? n->obj("int") : data, in), n->str("font"), "", s);
+        label(whole && in.focus == n ? in.number : text(data, in), n->str("font"), "", s);
         const DifFont* f = font(n->str("font"));
         if (in.focus == n && f && std::fmod(in.now, 0.8f) < 0.4f) {
             State c = s;
-            c.x += width(data->str("value").substr(0, in.caret), *f), c.w = 1, c.h = static_cast<float>(f->line > 0 ? f->line : f->ascent);
+            c.x += width((whole ? in.number : data->str("value")).substr(0, in.caret), *f), c.w = 1, c.h = static_cast<float>(f->line > 0 ? f->line : f->ascent);
             picture("", c);
         }
     }

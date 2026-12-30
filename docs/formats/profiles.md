@@ -51,6 +51,12 @@ The original opens on the profile panel whether a profile exists or not: the `Pr
 
 `Profiles/<p>/SinglePlayerSettings.con` holds `Game.setSkirmishAiSkill`, `…BotRatio`, `…NrOfLives` (1–4), `…Team` (1 axis, 2 allies), `…Difficulty` (1 custom, 2 easy, …) and `Game.setSavedSkirmishMap <level>`; `GeneralOptions.con` holds `game.setSkirmishPercentageOfBots` and `…PercentageOfCpu`. The game reads them when the skirmish screen opens and writes them when a skirmish starts. The engine does the same, in the current profile only when it is listed; it replaces those lines and keeps the rest of the file. A newly chosen level is saved in lower case.
 
+## Sound and mouse options
+
+`Profiles/<p>/Sound.con` holds `game.setDisableSound`, `game.setMasterVolume` and `game.setMenuMusicVolume` (0–100), `game.setMusicOnOff`, `game.setQuality` and `game.setSoundDetail`: the menu's `Options/Sound/…` variables, loaded and saved by `Options/Sound/LoadSoundOptions` and `SaveSoundOptions`. `Controls/Infantry.con`, `Land.con` and `Air.con` hold `game.set<Inf|LandSea|Air>MouseSensitivity` (0–1) and `…MouseInvert`, saved with the key bindings by `Options/Controls/SaveAllControls`.
+
+The engine (`options_call`) loads and saves these; of them only the master volume, the sound switch and the mouse take effect. That the volume is linear is **unverified**. The key boxes stay empty: keys are changed in the original game or in the files.
+
 ## In the engine
 
 `engine/profile.*`: `Profiles::load`, `use`, `remove` and `profile_call` (the functions above). `obf_mapview <BF1942_DIR> <mod> --menu` reads the profiles at the start and writes to the install as the original does; `--profiles <Settings dir>` points it at another folder (a copy, for tests). How the writes are kept safe:

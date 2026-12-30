@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
         // The game's server lists ask here: the local network's on 22000 to 22010 (the client asks them all), others on 23000
         std::vector<std::unique_ptr<Socket>> lists;
         if (!what.empty())
-            for (const auto& [first, last] : {std::pair(22000, 22010), std::pair(23000, 23099)})
+            for (const auto& [first, last] : {std::pair<int, int>(kLanFirst, kLanLast), std::pair<int, int>(kQueryFirst, kQueryLast)})
                 for (int at = first; at <= last; ++at) try {
                         lists.push_back(std::make_unique<Socket>(Address{0, static_cast<uint16_t>(at)}));
                         break;

@@ -11,6 +11,7 @@
 
 #include "game.h"
 #include "netconn.h"
+#include "query.h"
 #include "replica.h"
 
 namespace obf::net {
@@ -39,9 +40,6 @@ struct Thing {  // one networked object on either side
 
 // The level's spawn groups in the spawn manager's order, which is by number and not as the scripts make them
 std::set<int> spawn_group_numbers(const Con& con);
-
-// Keys and values as the datagrams of a GameSpy answer, numbered: \\key\\value..., each ending in \\queryid\\<number>.<part>
-std::vector<std::string> query_packets(const std::vector<std::pair<std::string, std::string>>& pairs, uint32_t number);
 
 class GameServer {
 public:

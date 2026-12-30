@@ -65,6 +65,7 @@ struct MenuInput {
     // Kept by menu_layout: the edit box (BfEditNode) a click focused, while it is drawn, and its caret (bytes in).
     const MemeObject* focus = nullptr;
     size_t caret = 0;
+    std::string number;  // a number box's text while it is typed in
     // Kept by menu_layout: the slider dragged, and where in its cursor the mouse holds it.
     const MemeObject* drag = nullptr;
     float grab = 0;

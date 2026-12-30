@@ -126,6 +126,8 @@ Socket::Socket(const Address& bind) {
     s_ = static_cast<uintptr_t>(s);
     bool ok = fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK) == 0;
 #endif
+    const int broadcast = 1;  // may ask the whole local network (query.h)
+    setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&broadcast), static_cast<socklen_t>(sizeof broadcast));
     sockaddr_in sa = to_sockaddr(bind);
     if (!ok || ::bind(s, reinterpret_cast<const sockaddr*>(&sa), static_cast<socklen_t>(sizeof sa)) != 0) {
         int e = last_error();

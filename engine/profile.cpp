@@ -2,6 +2,7 @@
 
 #include "controls.h"
 
+#include <map>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -189,6 +190,58 @@ bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map) {
     const std::string saved = con_arg(p.options("SinglePlayerSettings.con"), "Game.setSavedSkirmishMap");
     single.push_back({"Game.setSavedSkirmishMap", low(saved) == low(map) ? saved : map});  // the original's spelling kept
     return p.set_options("SinglePlayerSettings.con", single) && p.set_options("GeneralOptions.con", values(kGeneral));
+}
+
+namespace {
+
+struct Option {
+    const char *file, *command, *variable;
+    bool real = false;
+};
+const std::vector<Option> kSound = {{"Sound.con", "game.setDisableSound", "Options/Sound/DisableSound"},
+                                    {"Sound.con", "game.setMasterVolume", "Options/Sound/MasterVolume"},
+                                    {"Sound.con", "game.setMenuMusicVolume", "Options/Sound/MusicVolume"},
+                                    {"Sound.con", "game.setMusicOnOff", "Options/Sound/MusicOnOff"},
+                                    {"Sound.con", "game.setQuality", "Options/Sound/Quality"},
+                                    {"Sound.con", "game.setSoundDetail", "Options/Sound/SoundDetail"}};
+const std::vector<Option> kControls = {{"Controls/Infantry.con", "game.setInfMouseSensitivity", "Options/Controls/Infantry/InfMouseSensitivity", true},
+                                       {"Controls/Infantry.con", "game.setInfMouseInvert", "Options/Controls/Infantry/InfMouseInvert"},
+                                       {"Controls/Land.con", "game.setLandSeaMouseSensitivity", "Options/Controls/LandSea/LandSeaMouseSensitivity", true},
+                                       {"Controls/Land.con", "game.setLandSeaMouseInvert", "Options/Controls/LandSea/LandSeaMouseInvert"},
+                                       {"Controls/Air.con", "game.setAirMouseSensitivity", "Options/Controls/Air/AirMouseSensitivity", true},
+                                       {"Controls/Air.con", "game.setAirMouseInvert", "Options/Controls/Air/AirMouseInvert"}};
+
+}  // namespace
+
+bool options_call(const std::string& call, Profiles& p, const Meme& meme) {
+    const bool sound = call == "Options/Sound/LoadSoundOptions" || call == "Options/Sound/SaveSoundOptions";
+    if (!sound && call != "Options/Controls/LoadAllControls" && call != "Options/Controls/SaveAllControls") return false;
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>> files;
+    for (const Option& o : sound ? kSound : kControls) {
+        MemeObject* v = meme.named(o.variable);
+        if (!v) continue;
+        if (call.find("/Load") != std::string::npos) {
+            if (const std::string s = con_arg(p.options(o.file), o.command); !s.empty()) v->fields["value"].num = std::atof(s.c_str());
+        } else {
+            char text[32];
+            std::snprintf(text, sizeof text, o.real ? "%f" : "%.0f", v->num("value"));
+            files[o.file].push_back({o.command, text});
+        }
+    }
+    for (const auto& [file, values] : files)
+        if (!p.set_options(file, values)) std::printf("menu: %s was not saved (no current profile, or not writable)\n", file.c_str());
+    return true;
+}
+
+float master_volume(const Profiles& p) {
+    const std::string file = p.options("Sound.con"), v = con_arg(file, "game.setMasterVolume");
+    if (std::atoi(con_arg(file, "game.setDisableSound").c_str()) != 0) return 0;
+    return v.empty() ? 1.0f : std::clamp(static_cast<float>(std::atof(v.c_str())) / 100, 0.0f, 1.0f);  // unverified: its curve
+}
+
+fs::path settings_folder(const std::string& dir, const std::string& mod) {
+    const fs::path own = fs::path(dir) / "Mods" / mod / "Settings";
+    return fs::exists(own / "Profile.con") ? own : fs::path(dir) / "Mods" / "bf1942" / "Settings";
 }
 
 bool Profiles::remove(const std::string& folder) {

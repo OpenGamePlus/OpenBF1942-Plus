@@ -66,8 +66,10 @@ Controls (your game profile's keys are used when it has them)
   the arrows pitch and roll, A / D rudder.
 
 What to expect
-  An early prototype. The menu reaches a skirmish; campaign, multiplayer and
-  the options screens do nothing yet. Online play is new: expect
+  An early prototype. In the menu work skirmish, sound and mouse options,
+  MULTIPLAY - LOCAL (servers on your network) and MULTIPLAY - INTERNET -
+  ADD SERVER (join by address). Campaign, video, keys, the internet list and
+  CREATE GAME do nothing yet. Online play is new: expect
   crashes and odd things. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 

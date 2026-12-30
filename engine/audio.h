@@ -1,6 +1,7 @@
 // Audio: RIFF PCM .wav, .ssc sound scripts, and a software mixer (no SDL; the executable feeds a device).
 // Spec: docs/formats/sound.md
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -70,6 +71,7 @@ public:
     void mix(float* out, int frames, const Listener& l);  // adds into out (2 * frames)
     void listen(const Listener& l);                       // the listener mix(out, frames) uses
     void mix(float* out, int frames);
+    std::atomic<float> volume{1};  // over everything: the options' master volume
     size_t voices() const {
         std::lock_guard<std::mutex> g(m_);
         return voices_.size();

@@ -44,4 +44,13 @@ bool profile_call(const std::string& call, Profiles& p, const Meme& meme, MenuIn
 void skirmish_load(const Profiles& p, const Meme& meme, std::string& map);
 bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map);
 
+// The options' sound and control screens: Options/Sound/LoadSoundOptions, SaveSoundOptions, Options/Controls/LoadAllControls
+// and SaveAllControls, between the current profile's files and the menu's variables. False for other calls.
+// shortcut: of the controls only the mouse's sensitivity and inversion; the keys once the menu can change them.
+bool options_call(const std::string& call, Profiles& p, const Meme& meme);
+// The master volume of the current profile, 0 to 1; 0 with the sound off; 1 without a profile
+float master_volume(const Profiles& p);
+// The Settings folder of a mod's profiles: its own with a Profile.con in it, else bf1942's
+std::filesystem::path settings_folder(const std::string& dir, const std::string& mod);
+
 }  // namespace obf

@@ -31,6 +31,7 @@
 #include "netconn.h"
 #include "netgame.h"
 #include "profile.h"
+#include "query.h"
 #include "render.h"
 #include "scene.h"
 #include "sound.h"
@@ -125,6 +126,7 @@ struct Window {
 
 constexpr int kWindowW = 1280, kWindowH = 720;
 constexpr int kNext = 3, kClosed = 4;  // run(): the round is over (--maplist, --rounds), the window was closed; Esc is 0
+constexpr int kWantsPassword = -1;  // JoinFailed::why
 constexpr int kResume = 5, kLeave = 6;  // run_menu() over a game: back to it, or it was given up; 0 quits
 enum class MenuAt { Start, Back, Paused };  // the program's start, after a game, over a paused game
 
@@ -137,6 +139,9 @@ struct Skirmish {
     std::array<std::string, 5> settings;  // the sliders then: AI skill, bot ratio, lives (1-4), percentages of bots and CPU
     std::string profile;              // whose settings the screen shows
     bool loaded = false;
+    std::string join, join_mod, password;  // or the server to join, its mod (empty: the menu's) and the password typed
+    std::string wants, wants_mod;     // the server that asked for a password
+    int failed = 0;                   // why the last one could not be joined: JoinFailed::why
 };
 
 void skirmish_levels(const Vfs& vfs, Skirmish& sk, MenuInput::List& list) {
@@ -184,6 +189,9 @@ bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list,
 // --menu: the original front end from menu/Battlefield (C4: drawn, buttons switch screens; the skirmish screen's
 // calls are run, the other game calls printed). A started skirmish leaves its level, team and settings in sk.
 int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
+    const int failed = sk.failed;
+    const bool typed = !sk.password.empty();  // it was not the right one
+    const std::string wants = sk.wants, wants_mod = sk.wants_mod;
     sk = {};
     int result = 0;
     std::string shot;
@@ -234,13 +242,21 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     skirmish_levels(vfs, sk, levels);
     // the profiles, read at the start as the original's MenuManager::initProfile does; unverified: which mod's
     // Settings a mod without Profile.con uses (bf1942's here)
-    if (profiles.settings.empty()) {
-        profiles.settings = std::filesystem::path(argv[1]) / "Mods" / argv[2] / "Settings";
-        if (!std::filesystem::exists(profiles.settings / "Profile.con")) profiles.settings = std::filesystem::path(argv[1]) / "Mods" / "bf1942" / "Settings";
-    }
+    if (profiles.settings.empty()) profiles.settings = settings_folder(argv[1], argv[2]);
     MenuInput::List& profile_list = in.lists["Profile/ProfileList"];
     profile_call("Profile/InitProfile", profiles, meme, profile_list);
     std::printf("menu: %zu profiles in %s, current '%s'\n", profiles.list.size(), profiles.settings.string().c_str(), profiles.current.c_str());
+    // The multiplayer screens: the local network's servers, and one given by its address
+    net::LanSearch lan;
+    std::vector<net::FoundServer> shown;  // the list's rows
+    MenuInput::List& servers = in.lists["Join/Lan/LanServerList"];
+    servers.columns = {69, 223, 283, 323, 419};  // LanMenu::registerMenuData
+    // The dialog why a server could not be joined is part of the loading screen
+    MemeObject* const main_root = root;
+    if (failed) {
+        root = meme.file("LoadMenu");
+        if (MemeObject* v = meme.named(failed == kWantsPassword ? "Password/ShowPassword" : "Join/ShowFailedToJoin")) v->fields["value"].num = failed != kWantsPassword ? failed : typed ? 1 : 2;
+    }
     float post_show = 0;  // BfMenu::postShowEvent: IsMainMenu set when it runs out
     in.fonts = menu_fonts(vfs);
 
@@ -273,6 +289,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             if (id) SDL_CloseAudioDevice(id);
         }
     } close_audio{audio};
+    mixer.volume = master_volume(profiles);
     if (audio) SDL_PauseAudioDevice(audio, 0);
     auto play_sound = [&](const std::string& call, int i) {
         if (i >= static_cast<int>(menu_sounds.size())) return;
@@ -338,6 +355,28 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
         if (MemeObject* v = meme.named("Skirmish/SkirmishMap"); v && levels.selected >= 0 && levels.selected < static_cast<int>(sk.levels.size()))
             v->fields["value"].str = "../bf1942/levels/" + sk.levels[static_cast<size_t>(levels.selected)] + "/menu/thumbnail.tga";  // Level::getThumbnail
         if (!shot.empty() && typing.count(frame)) in.typed = typing[frame];
+        if (lan.poll(net::clock_ms())) {
+            const std::string chosen = servers.selected >= 0 && servers.selected < static_cast<int>(shown.size()) ? shown[static_cast<size_t>(servers.selected)].join.str() : "";
+            int players = 0;
+            for (const net::FoundServer& s : lan.found) players += std::atoi(s.get("numplayers").c_str());
+            for (const auto& [name, n] : {std::pair{"Join/NumServers", static_cast<int>(lan.found.size())}, {"Join/TotServers", static_cast<int>(lan.found.size())}, {"Join/NumPlayers", players}})
+                if (MemeObject* v = meme.named(name)) v->fields["value"].num = n, v->fields["value"].str = std::to_string(n);
+            shown = lan.found, servers.rows.clear(), servers.looks.clear(), servers.selected = shown.empty() ? -1 : 0;
+            for (const net::FoundServer& s : shown) {
+                if (s.join.str() == chosen) servers.selected = static_cast<int>(servers.rows.size());
+                servers.rows.push_back("\t" + s.get("hostname") + "\t" + s.get("numplayers") + "/" + s.get("maxplayers") + "\t" + std::to_string(s.ping) + "\t" + s.get("gametype") + "\t" + s.get("mapname"));
+                servers.looks.emplace_back();
+                if (s.get("password") == "1") servers.looks.back().icon = "Menu/serverinfo/menu_icon_password_16x16.tga";
+            }
+        }
+        // Over a game the menu asks first: yes sets the question's variable to 2 and calls again
+        const auto sure = [&](const char* question) {
+            const MemeObject* game = meme.named("Join/Disconnect/ShowDisconnect");
+            MemeObject* q = meme.named(question);
+            if (!game || !q || game->num("value") == 0 || q->num("value") == 2) return true;
+            q->fields["value"].num = 1;
+            return false;
+        };
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
         MenuFrame f = menu_layout(root, in, W, H);
@@ -346,6 +385,31 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             else if (c == "Join/Disconnect/Disconnect") running = 0, result = kLeave;
             else if (skirmish_call(c, sk, levels, meme, profiles)) running = running && sk.start.empty();
             else if (profile_call(c, profiles, meme, profile_list)) {
+                mixer.volume = master_volume(profiles);
+            } else if (options_call(c, profiles, meme)) {
+                mixer.volume = master_volume(profiles);
+            } else if (c == "Join/FailedToJoin" || c == "Password/CancelPassword") {
+                root = main_root;
+            } else if (c == "Password/JoinPassword") {
+                if (const MemeObject* v = meme.named("Password/NewPassword")) sk.password = v->str("value");
+                sk.join = wants, sk.join_mod = wants_mod, running = 0;
+            } else if (c == "Join/Lan/StartLanJoin" || c == "Join/Lan/UpdateLanServers") {
+                lan.ask(net::clock_ms());
+            } else if (c == "Join/Lan/ClearLanServers") {
+                lan.clear(), shown.clear(), servers.rows.clear(), servers.selected = -1;
+            } else if (c == "Join/Lan/ScrollUpLanServerList") {
+                --servers.first;
+            } else if (c == "Join/Lan/ScrollDownLanServerList") {
+                ++servers.first;
+            } else if (c == "Join/Lan/SelectLanServer" || c == "Join/Lan/PostHideLanServers") {  // the list keeps the choice
+            } else if (c == "Join/Lan/JoinLanGame") {
+                if (servers.selected >= 0 && servers.selected < static_cast<int>(shown.size()) && sure("Join/Lan/ShowLanJoinDisconnectConfirm")) {
+                    const net::FoundServer& s = shown[static_cast<size_t>(servers.selected)];
+                    sk.join = s.join.str(), sk.join_mod = lower(s.get("gameid")), running = 0;
+                }
+            } else if (c == "Join/AddServer/JoinAddServer") {
+                const MemeObject *ip = meme.named("Join/AddServer/IP1"), *port = meme.named("Join/AddServer/Port");
+                if (ip && port && sure("Join/Internet/ShowInternetJoinAddDisconnectConfirm")) sk.join = ip->str("value") + ":" + std::to_string(static_cast<int>(port->num("value"))), running = 0;
             } else if (c == "PostShowEvent") {
                 if (const MemeObject* v = meme.named("IsMainMenu"); post_show == 0 && v && v->num("value") == 0) post_show = 2;
             }
@@ -358,6 +422,12 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     }
     return result;
 }
+
+// Why a server was not joined, as Join/ShowFailedToJoin counts it: 1 no connection, 2 another version, 4 full, 5 banned; or kWantsPassword
+struct JoinFailed : std::runtime_error {
+    int why;
+    JoinFailed(const std::string& what, int why_) : std::runtime_error(what), why(why_) {}
+};
 
 // A game on a server (--connect): the connection outlives the levels and the window.
 struct Online {
@@ -391,7 +461,10 @@ struct Online {
     void poll() {
         pump(socket, link, clock());
         for (const net::Event& e : link.events) {
-            if (e.kind == net::Event::Denied) throw std::runtime_error("the server refuses: reason " + std::to_string(e.packet.reason));
+            if (e.kind == net::Event::Denied) {
+                const uint32_t r = e.packet.reason;
+                throw JoinFailed("the server refuses: reason " + std::to_string(r), r == net::kFull ? 4 : r == net::kVersionOld || r == net::kVersionNew ? 2 : r == 22 ? 5 : r == net::kWrongPassword ? kWantsPassword : 1);
+            }
             // Joins again for the next level, for 180 s at most (the original's wait: its server starts anew for each)
             // The reason alone says it as well: a window too slow to have had the notice before the end joins without its password
             const bool put_out = e.kind == net::Event::Disconnected && e.packet.reason == net::kLevelReason, gone = put_out || e.kind == net::Event::TimedOut;
@@ -497,12 +570,44 @@ struct FromMenu {
     Skirmish& sk;
 };
 
+int play_online(int argc, char** argv);
+
+// A game on the server the menu's choice names; why it could not be joined goes to sk.failed. False: the program closed.
+bool join_from_menu(int argc, char** argv, Skirmish& sk) {
+    std::string mod = argv[2];
+    if (!sk.join_mod.empty() && sk.join_mod.find_first_of("/\\:") == std::string::npos && std::filesystem::is_directory(std::filesystem::path(argv[1]) / "Mods" / sk.join_mod)) mod = sk.join_mod;
+    std::vector<std::string> args = {argv[0], argv[1], mod, "--connect", sk.join};
+    if (!sk.password.empty()) args.insert(args.end(), {"--password", sk.password});
+    sk.wants = sk.join, sk.wants_mod = sk.join_mod, sk.failed = 0;
+    for (int i = 4; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--gles")) args.push_back(argv[i]);
+        else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) args.insert(args.end(), {argv[i], argv[i + 1]});
+    std::vector<char*> a;
+    for (std::string& s : args) a.push_back(s.data());
+    sk.join.clear(), sk.join_mod.clear();
+    try {
+        return play_online(static_cast<int>(a.size()), a.data()) != kClosed;
+    } catch (const JoinFailed& e) {
+        std::fprintf(stderr, "error: %s\n", e.what());
+        sk.failed = e.why;
+    } catch (const std::exception& e) {  // no address, or a level that does not load
+        std::fprintf(stderr, "error: %s\n", e.what());
+        sk.failed = 1;
+    }
+    return true;
+}
+
 int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullptr) {
     if (argc >= 4 && !std::strcmp(argv[3], "--menu")) {
         Skirmish sk;
         FromMenu from{argc, argv, sk};
         for (bool again = false, shot = false;; again = true) {  // the menu, a game, and back to the menu
-            if (sk.start.empty()) run_menu(argc, argv, sk, again ? MenuAt::Back : MenuAt::Start);
+            if (sk.start.empty() && sk.join.empty()) run_menu(argc, argv, sk, again ? MenuAt::Back : MenuAt::Start);
+            if (!sk.join.empty()) {
+                if (!join_from_menu(argc, argv, sk)) return kClosed;
+                if (!sk.failed && std::any_of(argv + 4, argv + argc, [](const char* s) { return !std::strcmp(s, "--shot"); })) return 0;
+                continue;
+            }
             if (sk.start.empty()) return 0;
             // the game as these options start it (the menu's --shot and --gles carried over); --rounds 1: it ends, 10 s
             // after the round
@@ -650,6 +755,9 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     Uint32 start = SDL_GetTicks();  // the game's times count from here, pauses left out
     // Sound: the game adds voices, SDL's audio thread mixes them; without a device the game runs silent.
     Sounds sounds(vfs, con, 44100);  // the mixer locks its voice list itself; files load outside that lock
+    Profiles profile;
+    profile.settings = settings_folder(argv[1], argv[2]);
+    profile.load(), sounds.mixer.volume = master_volume(profile);
     {
         Uint64 t0 = SDL_GetPerformanceCounter();
         size_t n = sounds.preload();
@@ -768,10 +876,12 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             if (audio) SDL_PauseAudioDevice(audio, 1);
             const int r = run_menu(menu->argc, menu->argv, menu->sk, MenuAt::Paused);
             if (r != kResume) {  // given up, another skirmish chosen, or the program closed
-                closed = r == 0 && menu->sk.start.empty();
+                closed = r == 0 && menu->sk.start.empty() && menu->sk.join.empty();
                 break;
             }
             window.take();
+            profile.load(), sounds.mixer.volume = master_volume(profile);  // the options may have changed there
+            if (!controls.load(argv[1], argv[2])) controls.load(argv[1], "bf1942");
             actx.last = 0;
             if (audio) SDL_PauseAudioDevice(audio, 0);
             const Uint32 away = SDL_GetTicks() - from;
@@ -950,7 +1060,8 @@ int play_online(int argc, char** argv) {
             online.poll();
             if (online.link.state() == net::Client::Connected) online.view.send(online.link, net::Action{});
             SDL_PumpEvents();  // the last level's window is still open
-            if (SDL_HasEvent(SDL_QUIT)) return 0;
+            if (SDL_HasEvent(SDL_QUIT)) return kClosed;
+            if (SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE]) return 0;
             SDL_Delay(33);
         }
         std::printf("the server plays %s (%s)\n", online.level.c_str(), online.mode.c_str());
@@ -959,17 +1070,20 @@ int play_online(int argc, char** argv) {
         std::vector<char*> a;
         for (std::string& s : args) a.push_back(s.data());
         const int r = run(static_cast<int>(a.size()), a.data(), &online);
-        if (r != kNext) return r == kClosed ? 0 : r;
+        if (r != kNext) return r;
     }
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::atexit(SDL_Quit);
+    struct Quit { ~Quit() { SDL_Quit(); } } quit;  // not std::atexit: the GL driver's own handlers would run first (Mesa d3d12 crashes)
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered: a log file or pipe sees each message as it happens
     try {
-        if (argc >= 5 && std::any_of(argv + 3, argv + argc, [](const char* s) { return !std::strcmp(s, "--connect"); })) return play_online(argc, argv);
+        if (argc >= 5 && std::any_of(argv + 3, argv + argc, [](const char* s) { return !std::strcmp(s, "--connect"); })) {
+            const int r = play_online(argc, argv);
+            return r == kClosed ? 0 : r;
+        }
         const char* maplist = nullptr;
         int rounds = 1;  // dedicated server gameStatusEndGame: restarts the level while rounds are left, -1 for ever
         for (int i = 4; i + 1 < argc; ++i)
