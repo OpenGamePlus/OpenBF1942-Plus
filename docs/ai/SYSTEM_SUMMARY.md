@@ -12,7 +12,7 @@ CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_s
 dist/                release packaging: windows/play.bat, server.bat + README.txt (in the zip), linux/play.sh, server.sh + README.txt (in the tar.gz), release-notes.md
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, guides/, architecture/adr/, roadmap/, ai/, Doxyfile (docs site)
-engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, sai, nav, effects, controls, audio, bink, sound, hud, net, udp, query, netconn, replica, netgame, meme, menu, spawnscreen, profile, game (+ game_net), render, mat.h, mapview.cpp, sim.cpp, server.cpp, test_engine.cpp
+engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, sai, nav, effects, controls, audio, bink, shake, sound, hud, net, udp, query, netconn, replica, netgame, meme, menu, spawnscreen, profile, game (+ game_net), render, mat.h, mapview.cpp, sim.cpp, server.cpp, test_engine.cpp
 tools/rfa.py         RFA archive reader (list, extract)
 tools/conscript.py   CON interpreter + virtual file system (mod/level loader)
 tools/sm.py          static mesh reader, .rs shader parser, OBJ export

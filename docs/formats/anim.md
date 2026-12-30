@@ -114,3 +114,25 @@ Shortcuts: one climb cycle loops (the start, end and exit states are not played)
 - **Placement:** the rig hangs from the camera at the eye, offset by the soldier's `center1pHands` (−0.12/−1.56/0.1) plus the held weapon's `soldierCameraPosition` (DP −0.03/−0.02/−0.07, Colt 0.02/−0.05/0.2; none: 0), along the camera's axes (Mac client `BFSoldier::updateAnimations`, `enableItem`). On a weapon change the original moves a quarter of the way there each update, and zoomed it uses `soldierZoomPosition` and multiplies the field of view by `soldierZoomFov`; ours switches at once and does neither. It is posed with the 1p arm animation only, the legs left at rest (our choice: with their 3p animation the gun rose into view).
 - **Drawing:** the rig and weapon are drawn after the scene, over a cleared depth buffer, with a 5 cm near plane and `set1pFov` (0.47) as their own vertical field of view, in the scene's projection otherwise (`BStandardMesh::setFieldOfView`).
 - **Checked** on a maintainer capture of the original client (Berlin, explosive pack, 1280 wide): the pack's top right corner at about (945, 500) and the right hand at (1000, 600); ours at (950, 480) and (990, 590). An earlier fit by eye (0.75 rad, no x, no weapon offset) put the corner at (1010, 420) and showed the cut end of the left sleeve.
+
+## Camera shake
+
+`animations/AnimationStatesCameraShakes.con` and the walking, crouching and lying states give their states up to three shakes, played one after the other (`AnimationStateMachine.setCameraShake<what> <slot 0–2> …`):
+
+| Call | Values |
+|---|---|
+| `Pitch`, `Yaw`, `Roll` | degrees, radians a second |
+| `LeftRight`, `UpDown`, `InOut` | metres, radians a second |
+| `FadeIn`, `FadeOut` | share of the shake gained / lost a second; no `FadeIn`: whole at once; no `FadeOut`: as long as the state lasts |
+| `MinFactor` | the share does not go below it |
+| `TimeToShake` | seconds it lasts, counted again from each new call of the state |
+
+Each is value × share × sin(time × speed), in the camera's own axes (Mac client `AnimationStateMachineInstance::getCameraShakeTransform`). A soldier has three machines (`BFSoldier::updateCameraShake`): the lower body's state (walking: 8 cm up and down), the upper body's (firing, a sniper's aim) and one for what happens to him; in a vehicle only the last:
+
+- `BigExplosion` for every soldier inside an explosion's radius (`GameClient::handleExplosion`); `SmallExplosion` is never used;
+- `HitShake`, `DieShake` when hurt or killed (`BFSoldier::handleDamage`);
+- `FireMachineGunShake` on each shot of a gun with `setFireCameraShakeAnimationState` (all name it; ship and aircraft guns, the Browning).
+
+Shots keep to the still camera (`FireArms::Fire` takes the camera's own transformation), so a sniper's cross drifts off his aim by up to a quarter of a degree.
+
+`engine/shake.*` plays them, in the views from the eye. **Unverified:** whether the first-person arms shake with the view (ours do, so they stand still on the screen), the views from outside (ours do not shake), and the factor on the walking states (`setCameraShakeFactor`, no script calls it; 1 here).

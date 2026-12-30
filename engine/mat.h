@@ -59,7 +59,7 @@ inline Mat4 perspective(float fovy, float aspect, float zn, float zf) {
 }
 
 // Camera in game coordinates; yaw 0 looks along +z, pitch > 0 looks up.
-inline Mat4 view(float x, float y, float z, float yaw, float pitch) {
+inline Mat4 view(float x, float y, float z, float yaw, float pitch, float roll = 0) {  // roll > 0: leans to the right
     float fx = std::sin(yaw) * std::cos(pitch), fy = std::sin(pitch), fz = std::cos(yaw) * std::cos(pitch);
     // Game data is left-handed (Direct3D); mirror z into OpenGL's right-handed space.
     fz = -fz;
@@ -76,6 +76,11 @@ inline Mat4 view(float x, float y, float z, float yaw, float pitch) {
     v.m[12] = -(rx * x + rz * z);
     v.m[13] = -(ux * x + uy * y + uz * z);
     v.m[14] = fx * x + fy * y + fz * z;
+    if (roll != 0) {
+        Mat4 lean = Mat4::identity();
+        lean.m[0] = lean.m[5] = std::cos(roll), lean.m[1] = std::sin(roll), lean.m[4] = -std::sin(roll);
+        v = lean * v;
+    }
     return v * scale(1, 1, -1);
 }
 

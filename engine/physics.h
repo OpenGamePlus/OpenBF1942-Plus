@@ -108,6 +108,7 @@ struct WeaponDef {
     float cam_pos[3] = {0, 0, 0};       // soldierCameraPosition: first person, added to the soldier's center1pHands
     float zoom_fov = 0;                 // zoomFov: the view's field of view zoomed (radians, as the unzoomed 1.0); 0: no zoom
     std::string scope;                  // setScopeIcon with useScope 1: the overlay seen through it (menu/texture/..., no extension)
+    bool shakes = false;                // setFireCameraShakeAnimationState: each shot shakes its gunner's view (they all name FireMachineGunShake)
     float unzoom = 0;                   // unZoomBetweenFireTime: zoom dropped this long after a shot (bolt action)
     // Deviation (hand weapons; spec weapons.md): setFireDev max / per shot / decay, setMinDev, setDevMod by pose
     // (stand, crouch, lie), setSpeedDev and setTurnDev max / two inputs / decay, setMiscDev max / in the air / decay

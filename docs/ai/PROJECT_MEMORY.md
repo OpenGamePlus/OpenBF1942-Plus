@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The view shakes
+
+- `engine/shake.*`: hits, death, explosions, firing and walking shake the view as the animation states' scripts say, with the original's formula ([anim.md](../formats/anim.md#camera-shake)); shots keep to the still camera, as there.
+- Not seen by the maintainer yet; whether the arms shake along is a guess.
+
 ## 2026-12-30 — Work moves to `dev`
 
 - Decided by the maintainer: every change goes to `dev`, and `main` moves only at a release ([DEVELOPMENT_GUIDE](DEVELOPMENT_GUIDE.md#commits)). The packages are built from `dev` when their files change, the docs site from `main`.

@@ -21,8 +21,8 @@ public:
     explicit Renderer(const Vfs& vfs);  // no level: clear and hud only (the menus)
     ~Renderer();
     void clear(int w, int h);  // black, for drawing quads without a world
-    // seconds: animation clock; projectiles: tracer rounds, 6 floats each (position, velocity); sprites: effects.
-    void draw(const std::vector<DrawItem>& scene, const Camera& cam, int w, int h, float seconds, bool show_collision,
+    // hands: what the first-person rig hangs from (cam before it shakes); seconds: animation clock; projectiles: tracer rounds, 6 floats each (position, velocity); sprites: effects.
+    void draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int w, int h, float seconds, bool show_collision,
               const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites = {},
               const std::vector<MeshParticle>& fx_meshes = {});
     // Screen-space quads over the frame; font_texture: VFS path of the font image (loaded once).

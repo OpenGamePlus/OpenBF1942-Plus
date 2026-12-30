@@ -1062,7 +1062,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         game.tracers(projectiles);
         // shortcut: the .baf frame rate is a guess; --shot renders at t = 1 s so captures are repeatable.
         float seconds = live ? static_cast<float>(SDL_GetTicks() - start) / 1000.0f : 1.0f;
-        renderer.draw(scene, cam, W, H, seconds, show_collision, projectiles, game.soldiers, game.effect_sprites(), game.effect_meshes());
+        renderer.draw(scene, game.seen(), cam, W, H, seconds, show_collision, projectiles, game.soldiers, game.effect_sprites(), game.effect_meshes());
         if (has_font) {
             std::vector<HudQuad> panel;
             HudInfo hud = game.hud_info();

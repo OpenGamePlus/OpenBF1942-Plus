@@ -22,6 +22,7 @@
 #include "physics.h"
 #include "sai.h"
 #include "scene.h"
+#include "shake.h"
 #include "terrain.h"
 #include "vfs.h"
 
@@ -248,6 +249,7 @@ float shot_lift(const WeaponDef& w, bool aboard);        // m/s upwards a shot g
 
 struct Camera {
     float x = -1, y = 0, z = 0, yaw = 0.6f, pitch = -0.5f;  // x < 0: not set (default corner)
+    float roll = 0;    // the shaking view only (Game::seen)
     float fov = 1.0f;  // vertical field of view (radians); the hand weapon's zoomFov when zoomed
 };
 
@@ -416,6 +418,7 @@ public:
 
     Physics phys;
     Camera cam;
+    Camera seen() const;  // cam as it is drawn: shaken. Shots and the pointer keep to cam, as the original's
     std::map<std::string, std::string> words;  // lexicon (lexiconAll.dat), set by the window; empty: keys shown
     std::vector<SoldierView> soldiers;
     std::map<std::string, int> skipped;
@@ -756,6 +759,14 @@ private:
     WeaponDef hand;  // the weapon in hand, and its ammunition
     Ammo hand_ammo;
     Deviation hand_dev;
+    // The player's view shakes with the lower and upper body's states and with what happens (hit, killed, explosions,
+    // the seat's gun): BFSoldier::updateCameraShake. In a vehicle only the last.
+    void shake(const std::string& lower, const std::string& upper);  // once a frame
+    const std::map<std::string, ShakeState> shakes_{shake_states(con.settings["animationstatemachine"])};
+    Shaker legs_shake_, arms_shake_, jolt_;
+    ViewShake view_shake_;
+    float shaken_at_ = 0, shaken_hp_ = 0;
+    bool blasted_ = false;  // an explosion since the last frame
     std::vector<std::pair<WeaponDef, Ammo>> loadout;  // the kit's weapons that fire; the held one's ammo lives in hand_ammo
     size_t slot = 0;
     std::vector<std::pair<size_t, size_t>> loadout_items;  // per slot: first draw item, count (held weapon models)

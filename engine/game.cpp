@@ -1509,6 +1509,7 @@ bool Game::fire_seat(Veh& v, size_t s, int tm, float t, int number) {
     if (v.wrecked || w.name.empty() || t < st.next_fire || !st.ammo.take(t, w)) return false;
     st.next_fire = t + w.interval;
     volley(v, s, false, tm, number);
+    if (w.shakes && cur >= 0 && &v == &vehicles[static_cast<size_t>(cur)] && static_cast<int>(s) == seat) jolt_.set("firemachinegunshake");
     return true;
 }
 
@@ -1946,7 +1947,7 @@ bool Game::down(int ch) const {
 }
 
 // BFSoldier::handleDamage: struck on the chest or in the back, only the upper body shows it. shortcut: nobody lets go
-// of a ladder for it, and the camera does not shake.
+// of a ladder for it.
 void Game::flinch(int ch, const float pos[3], float yaw, int pose, const float* from) {
     Stride& s = strides_[ch];
     const float a = yaw / 57.29578f;
@@ -2147,6 +2148,12 @@ void Game::apply_hits() {
             return f * static_cast<float>(seen) * e.each;
         };
         // It throws what it hurts: an acceleration for one step of 1/30 s (the original's GameServer::handleExplosionOnObject)
+        if (player >= 0 && !player_dead && (cur >= 0 || h.character != player)) {  // GameClient::handleExplosion: anyone it reaches
+            float q[3];
+            phys.character_position(player, q);
+            if (cur >= 0) std::copy_n(phys.transform(vehicles[static_cast<size_t>(cur)].id).m + 12, 3, q);
+            if (std::hypot(q[0] - blast[0], q[1] + (cur < 0) - blast[1], q[2] - blast[2]) < h.radius) blasted_ = true;
+        }
         const float force = (k ? k->force : 150) / 30;
         auto way = [&](const Mat4& at, bool man, float out[3]) {
             const float d[3] = {at.m[12] - blast[0], (at.m[13] - blast[1]) * (k ? k->y_mod : 1), at.m[14] - blast[2]};
@@ -3780,6 +3787,7 @@ void Game::pose() {
         } else {
             soldiers.push_back(me);
         }
+        shake(me.lower, me.upper);
         if (chute_parts) {
             bool open = cur < 0 && phys.parachute_open(player);
             // The model's origin is its harness: at the shoulders (1.3 m, fitted by eye on a screenshot).
@@ -3859,6 +3867,31 @@ std::string Game::minimap_icon(const std::string& tmpl, float* size) const {
             }
         }
     return tex;
+}
+
+void Game::shake(const std::string& lower, const std::string& upper) {
+    const float dt = std::clamp(now - shaken_at_, 0.0f, 0.1f);
+    if (blasted_) jolt_.set("bigexplosion");
+    else if (player_hp < shaken_hp_) jolt_.set(player_dead ? "dieshake" : "hitshake");
+    shaken_at_ = now, shaken_hp_ = player_hp, blasted_ = false, view_shake_ = {};
+    if (cur < 0 && !player_dead) {
+        legs_shake_.set(lower), legs_shake_.add(shakes_, dt, view_shake_);
+        arms_shake_.set(upper), arms_shake_.add(shakes_, dt, view_shake_);
+    }
+    if (!jolt_.add(shakes_, dt, view_shake_)) jolt_ = {};
+}
+
+Camera Game::seen() const {
+    Camera c = cam;
+    if (player < 0 || !(cur >= 0 ? gunner_view : first_person || player_dead)) return c;  // shortcut: the views from outside stand still, unread
+    const float fx = std::sin(cam.yaw), fz = std::cos(cam.yaw), up = std::cos(cam.pitch), ahead = std::sin(cam.pitch);
+    const float *s = view_shake_.shift, *t = view_shake_.turn;
+    c.x += s[0] * fz - s[1] * ahead * fx + s[2] * up * fx;
+    c.y += s[1] * up + s[2] * ahead;
+    c.z += -s[0] * fx - s[1] * ahead * fz + s[2] * up * fz;
+    constexpr float kRad = 3.14159265f / 180;
+    c.pitch -= t[0] * kRad, c.yaw += t[1] * kRad, c.roll = t[2] * kRad;
+    return c;
 }
 
 HudInfo Game::hud_info() const {

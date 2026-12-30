@@ -17,6 +17,7 @@
 #include "anim.h"
 #include "audio.h"
 #include "bink.h"
+#include "shake.h"
 #include "hud.h"
 #include "conscript.h"
 #include "conquest.h"
@@ -2938,6 +2939,37 @@ int main() {
         si.mouse_x = 120.3f, si.mouse_y = 12, si.click = true;
         menu_layout(track, si, 800, 600);
         assert(std::fmod(skill->num("value"), 5) == 0 && skill->num("value") > 190 && skill->num("value") < 210);
+    }
+    {  // camera shake: read from the states' calls, played by one state machine
+        const auto st = shake_states({{"createstate", {"HitShake"}}, {"setcamerashakeroll", {"0", "4.0", "50"}}, {"setcamerashakefadeout", {"0", "5"}},
+                                      {"createstate", {"Gun"}}, {"setcamerashaketimetoshake", {"0", "0.1"}}, {"setcamerashakepitch", {"0", "2", "900"}},
+                                      {"setactivestate", {"Walk"}}, {"setcamerashakeupdown", {"0", "0.08", "15"}}, {"setcamerashakefadein", {"0", "0.5"}},
+                                      {"setcamerashakeyaw", {"7", "1", "1"}}, {"setcamerashakeyaw", {"0"}}});
+        assert(st.size() == 3 && st.at("hitshake").slot[0].turn[2][0] == 4 && !st.at("hitshake").slot[1].on && st.at("walk").slot[0].fade_in == 0.5f);
+        Shaker s;
+        ViewShake v;
+        assert(!s.add(st, 0.02f, v));
+        s.set("hitshake");
+        assert(s.add(st, 0.01f, v) && std::fabs(v.turn[2] - 4 * std::sin(0.5f)) < 1e-4f && v.turn[0] == 0 && v.shift[1] == 0);
+        int n = 1;
+        for (; n < 100; ++n, v = {})
+            if (!s.add(st, 0.01f, v)) break;
+        assert(n >= 20 && n <= 23);  // 5 shares a second: gone after 0.2 s
+        s.set("hitshake");
+        assert(!s.add(st, 0.01f, v));  // over: only another state starts it again
+        s = {}, s.set("gun");
+        for (n = 0; n < 50; ++n) {  // each shot gives it its 0.1 s again
+            if (n < 30) s.set("gun");
+            if (!s.add(st, 0.01f, v)) break;
+        }
+        assert(n >= 37 && n <= 41);
+        s = {}, s.set("walk"), v = {};
+        assert(s.add(st, 0.1f, v) && std::fabs(v.shift[1] - 0.05f * 0.08f * std::sin(1.5f)) < 1e-5f);  // half a share a second
+        for (n = 0; n < 1000; ++n) assert(s.add(st, 0.1f, v));  // no fade out: as long as the state lasts
+        const Mat4 level = view(1, 2, 3, 0.5f, 0.2f), lean = view(1, 2, 3, 0.5f, 0.2f, 0.3f);
+        const float top[3] = {1 + std::sin(0.5f), 3, 3 + std::cos(0.5f)};  // something above the middle goes left when the view leans right
+        const auto across = [&](const Mat4& m) { return m.m[0] * top[0] + m.m[4] * top[1] + m.m[8] * top[2] + m.m[12]; };
+        assert(std::fabs(across(level)) < 1e-5f && across(lean) < -0.1f);
     }
     {  // Bink sound: one picture of one 44.1 kHz stereo track (cosine), whose first coefficient is 1 on the left
         std::vector<uint8_t> f = {'B', 'I', 'K', 'i'};

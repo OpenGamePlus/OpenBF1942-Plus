@@ -491,7 +491,7 @@ struct Renderer::Impl {
         if (!an) an = std::make_shared<Animation>(baf_parse(vfs.read(baf)));
         return an;
     }
-    void draw(const std::vector<DrawItem>& scene, const Camera& cam, int W, int H, float seconds, bool show_collision,
+    void draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int W, int H, float seconds, bool show_collision,
               const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites,
               const std::vector<MeshParticle>& fx_meshes);
     void draw_sprites(const std::vector<Sprite>& sprites, const Camera& cam, const Mat4& vp);
@@ -1161,7 +1161,7 @@ int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::
     return n;
 }
 
-void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam, int W, int H, float seconds, bool show_collision,
+void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int W, int H, float seconds, bool show_collision,
                           const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites,
                           const std::vector<MeshParticle>& fx_meshes) {
     const Mat4 identity = Mat4::identity();
@@ -1172,7 +1172,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         // near plane 0.1 m, the original's (RenderView::RenderView): a swimmer's eyes are 0.25 m above the water
         Mat4 vp = perspective(cam.fov, static_cast<float>(W) / static_cast<float>(H), 0.1f, std::max(ws * 2, 4000.0f)) *
-                  view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+                  view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, cam.roll);
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         glUniform3f(u_cam, cam.x, cam.y, cam.z);
         if (sky) {  // box around the camera, behind everything
@@ -1449,13 +1449,13 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glBindVertexArray(vao);
         if (fov1p > 0) {  // the 1p rig sits 0.2-0.5 m from the eye: a near plane of 5 cm, depth cleared
             glClear(GL_DEPTH_BUFFER_BIT);
-            Mat4 vp1 = perspective(fov1p, static_cast<float>(W) / static_cast<float>(H), 0.05f, 50.0f) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+            Mat4 vp1 = perspective(fov1p, static_cast<float>(W) / static_cast<float>(H), 0.05f, 50.0f) * view(hands.x, hands.y, hands.z, hands.yaw, hands.pitch);
             glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp1.m);
             for (size_t i = 0; i < scene.size(); ++i)
                 if (overlay[i]) draw_item(i, false);
             draw_blended(overlay, 1);
             draw_meshes(fx1p->meshes());
-            draw_sprites(fx1p->sprites(), cam, vp1);
+            draw_sprites(fx1p->sprites(), hands, vp1);
             glBindVertexArray(vao);
             glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         }
@@ -1476,10 +1476,10 @@ void Renderer::clear(int w, int h) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void Renderer::draw(const std::vector<DrawItem>& scene, const Camera& cam, int w, int h, float seconds, bool show_collision,
+void Renderer::draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int w, int h, float seconds, bool show_collision,
                     const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites,
                     const std::vector<MeshParticle>& fx_meshes) {
-    p_->draw(scene, cam, w, h, seconds, show_collision, projectiles, soldiers, sprites, fx_meshes);
+    p_->draw(scene, cam, hands, w, h, seconds, show_collision, projectiles, soldiers, sprites, fx_meshes);
 }
 
 const float* Renderer::clear_colour() const { return p_->fogc; }
