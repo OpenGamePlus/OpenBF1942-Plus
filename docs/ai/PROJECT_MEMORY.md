@@ -5,7 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2026-12-30 — Release v0.5.1 published
 
 - Everything since v0.4.0, for Windows and, for the first time, Linux. Both packages tried: menu, server and, on Windows, a level; the Linux one only inside WSL, not on a desktop of its own.
-- v0.5.0 is a tag and a draft only: trying its zip showed Berlin's minimap white (a texture coordinate below 0 at the west edge read as "no picture"); fixed for v0.5.1.
+- v0.5.0 was never published (draft and tag deleted): trying its zip showed Berlin's minimap white (a texture coordinate below 0 at the west edge read as "no picture"); fixed for v0.5.1.
 - Next: camera shake on hits, grenade throw strength, cars.
 
 ## 2026-12-30 — The theme plays in the menu
