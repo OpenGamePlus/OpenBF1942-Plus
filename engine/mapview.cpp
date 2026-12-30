@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "conscript.h"
+#include "bink.h"
 #include "controls.h"
 #include "game.h"
 #include "mat.h"
@@ -122,6 +123,51 @@ struct Window {
     }
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
+};
+
+// The menu's or the loading screen's music, over and over, on a device of its own: SDL's audio thread decodes it as it
+// goes (about 1 ms a picture's worth). Silent without the file or a device.
+class Music {
+public:
+    Music(const char* dir, const std::string& mod, const char* which) {
+        try {
+            std::filesystem::path file = music_file(dir, mod, which);
+            if (file.empty()) file = music_file(dir, "bf1942", which);
+            if (file.empty()) return;
+            std::ifstream in(file, std::ios::binary);
+            song_ = std::make_unique<BinkAudio>(std::vector<uint8_t>(std::istreambuf_iterator<char>(in), {}));
+        } catch (const std::exception& e) {
+            std::printf("music: %s\n", e.what());
+            song_.reset();
+            return;
+        }
+        SDL_AudioSpec want{}, have{};
+        want.freq = song_->rate, want.format = AUDIO_F32SYS, want.channels = static_cast<Uint8>(song_->channels), want.samples = 2048, want.userdata = this;
+        want.callback = [](void* u, Uint8* buf, int len) { static_cast<Music*>(u)->play(reinterpret_cast<float*>(buf), static_cast<size_t>(len) / sizeof(float)); };
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) device_ = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+        if (device_) SDL_PauseAudioDevice(device_, 0);
+    }
+    ~Music() {
+        if (device_) SDL_CloseAudioDevice(device_);
+    }
+    Music(const Music&) = delete;
+    Music& operator=(const Music&) = delete;
+    std::atomic<float> volume{0};
+
+private:
+    void play(float* out, size_t n) {
+        const float v = volume;
+        if (v <= 0) return std::fill(out, out + n, 0.0f);  // off: it stands still
+        for (int again = 0; ready_.size() < n && again < 2;)
+            if (!song_->next(ready_)) song_->rewind(), ++again;
+        const size_t have = std::min(n, ready_.size());
+        for (size_t i = 0; i < have; ++i) out[i] = std::clamp(ready_[i] * v, -1.0f, 1.0f);
+        std::fill(out + have, out + n, 0.0f);
+        ready_.erase(ready_.begin(), ready_.begin() + static_cast<std::ptrdiff_t>(have));
+    }
+    std::unique_ptr<BinkAudio> song_;
+    std::vector<float> ready_;
+    SDL_AudioDeviceID device_ = 0;
 };
 
 constexpr int kWindowW = 1280, kWindowH = 720;
@@ -289,7 +335,13 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             if (id) SDL_CloseAudioDevice(id);
         }
     } close_audio{audio};
-    mixer.volume = master_volume(profiles);
+    std::optional<Music> music;
+    if (shot.empty()) music.emplace(argv[1], argv[2], "game.setMenuMusicFilename");
+    const auto set_volume = [&] {
+        mixer.volume = master_volume(profiles);
+        if (music) music->volume = music_volume(profiles);
+    };
+    set_volume();
     if (audio) SDL_PauseAudioDevice(audio, 0);
     auto play_sound = [&](const std::string& call, int i) {
         if (i >= static_cast<int>(menu_sounds.size())) return;
@@ -385,9 +437,9 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             else if (c == "Join/Disconnect/Disconnect") running = 0, result = kLeave;
             else if (skirmish_call(c, sk, levels, meme, profiles)) running = running && sk.start.empty();
             else if (profile_call(c, profiles, meme, profile_list)) {
-                mixer.volume = master_volume(profiles);
+                set_volume();
             } else if (options_call(c, profiles, meme)) {
-                mixer.volume = master_volume(profiles);
+                set_volume();
             } else if (c == "Join/FailedToJoin" || c == "Password/CancelPassword") {
                 root = main_root;
             } else if (c == "Password/JoinPassword") {
@@ -702,10 +754,15 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     }
 
     std::unique_ptr<LoadScreen> loading;
+    std::optional<Music> load_music;
     if (shot.empty()) {
         SDL_SetMainReady();
         if (SDL_Init(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
         loading = std::make_unique<LoadScreen>(argv[1], argv[2], argv[3], gles);
+        Profiles p;
+        p.settings = settings_folder(argv[1], argv[2]), p.load();
+        load_music.emplace(argv[1], argv[2], "game.setLoadMusicFilename");
+        load_music->volume = music_volume(p);
     }
     const auto stage = [&] { if (loading) loading->tick(); };
     Level level(argv[1], argv[2], argv[3], mode, objects);
@@ -799,7 +856,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     SDL_Window* win = window.win;
     Renderer renderer(vfs, con, hm, info, scene, objects);
     stage();
-    loading.reset();
+    loading.reset(), load_music.reset();
     game.print_weapon();
     Font font;
     bool has_font = false;

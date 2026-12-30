@@ -50,6 +50,9 @@ bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map);
 bool options_call(const std::string& call, Profiles& p, const Meme& meme);
 // The master volume of the current profile, 0 to 1; 0 with the sound off; 1 without a profile
 float master_volume(const Profiles& p);
+float music_volume(const Profiles& p);  // the music's own times the master one; 0 with the music off
+// The file a mod's init.con names for `which` ("game.setMenuMusicFilename"), whatever its case on disk; empty: none
+std::filesystem::path music_file(const std::string& dir, const std::string& mod, const std::string& which);
 // The Settings folder of a mod's profiles: its own with a Profile.con in it, else bf1942's
 std::filesystem::path settings_folder(const std::string& dir, const std::string& mod);
 

@@ -55,7 +55,7 @@ The original opens on the profile panel whether a profile exists or not: the `Pr
 
 `Profiles/<p>/Sound.con` holds `game.setDisableSound`, `game.setMasterVolume` and `game.setMenuMusicVolume` (0–100), `game.setMusicOnOff`, `game.setQuality` and `game.setSoundDetail`: the menu's `Options/Sound/…` variables, loaded and saved by `Options/Sound/LoadSoundOptions` and `SaveSoundOptions`. `Controls/Infantry.con`, `Land.con` and `Air.con` hold `game.set<Inf|LandSea|Air>MouseSensitivity` (0–1) and `…MouseInvert`, saved with the key bindings by `Options/Controls/SaveAllControls`.
 
-The engine (`options_call`) loads and saves these; of them only the master volume, the sound switch and the mouse take effect. That the volume is linear is **unverified**. The key boxes stay empty: keys are changed in the original game or in the files.
+The engine (`options_call`) loads and saves these; of them the master and music volumes, both switches and the mouse take effect. That the volume is linear is **unverified**. The key boxes stay empty: keys are changed in the original game or in the files.
 
 ## In the engine
 

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The theme plays in the menu
+
+- Asked for by the maintainer: the menu's and the loading screen's music, from the original's Bink files with a decoder of our own, `engine/bink.*` ([sound.md](../formats/sound.md#music)); the options' music volume and switch work.
+- Same samples as ffmpeg's on three files. The music of a round's end and of campaigns is not played.
+
 ## 2026-12-30 — The original goes along to the next level, and finds us on the LAN page
 
 - The maintainer played a whole round on our server with the original client, went along from Kursk to Berlin and joined from its LAN page; nothing odd seen, no unexpected disconnection in the log ([network.md](../formats/network.md#another-level)).

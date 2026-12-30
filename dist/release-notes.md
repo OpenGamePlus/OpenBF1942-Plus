@@ -32,7 +32,7 @@
 
 **In the menu:** sound volume and mouse sensitivity can be set (they are the original's own settings, kept in your profile). MULTIPLAY → LOCAL lists the servers on your network, and INTERNET → ADD SERVER joins one by its address, with its password if it has one.
 
-**In sound:** steps, ricochets and explosions vary instead of repeating or piling up, and engines and shells passing by change pitch. Engines sound by their revolutions: you hear the gears change, and aircraft whine only when they dive.
+**In sound:** the original's theme plays in the menu, and its music while a level loads (OPTIONS → SOUND sets it). steps, ricochets and explosions vary instead of repeating or piling up, and engines and shells passing by change pitch. Engines sound by their revolutions: you hear the gears change, and aircraft whine only when they dive.
 
 **On the server:** a sniper's scope works, and deaths and captured flags are told in the original's words.
 

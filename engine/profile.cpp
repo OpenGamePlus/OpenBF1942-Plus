@@ -239,6 +239,30 @@ float master_volume(const Profiles& p) {
     return v.empty() ? 1.0f : std::clamp(static_cast<float>(std::atof(v.c_str())) / 100, 0.0f, 1.0f);  // unverified: its curve
 }
 
+float music_volume(const Profiles& p) {  // Mac client BfMenu::updateMusic: volume / 100 x master / 100
+    const std::string file = p.options("Sound.con"), on = con_arg(file, "game.setMusicOnOff"), v = con_arg(file, "game.setMenuMusicVolume");
+    if (!on.empty() && std::atoi(on.c_str()) == 0) return 0;
+    return master_volume(p) * (v.empty() ? 0.5f : std::clamp(static_cast<float>(std::atof(v.c_str())) / 100, 0.0f, 1.0f));
+}
+
+fs::path music_file(const std::string& dir, const std::string& mod, const std::string& which) {
+    const fs::path root = fs::path(dir) / "Mods" / mod;
+    std::error_code ec;
+    const auto inside = [&](const fs::path& at, const std::string& name) {  // whatever the case
+        if (name != "..")
+            for (const auto& e : fs::directory_iterator(at, ec))
+                if (low(e.path().filename().string()) == low(name)) return e.path();
+        return fs::path();
+    };
+    std::ifstream in(inside(root, "init.con"), std::ios::binary);
+    std::string name = con_arg({std::istreambuf_iterator<char>(in), {}}, which);
+    std::replace(name.begin(), name.end(), '\\', '/');
+    fs::path at = root;
+    std::istringstream parts(name);
+    for (std::string part; !at.empty() && std::getline(parts, part, '/');) at = inside(at, part);
+    return name.empty() || !fs::is_regular_file(at, ec) ? fs::path() : at;
+}
+
 fs::path settings_folder(const std::string& dir, const std::string& mod) {
     const fs::path own = fs::path(dir) / "Mods" / mod / "Settings";
     return fs::exists(own / "Profile.con") ? own : fs::path(dir) / "Mods" / "bf1942" / "Settings";

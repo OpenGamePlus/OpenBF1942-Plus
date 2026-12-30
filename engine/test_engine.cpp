@@ -16,6 +16,7 @@
 
 #include "anim.h"
 #include "audio.h"
+#include "bink.h"
 #include "hud.h"
 #include "conscript.h"
 #include "conquest.h"
@@ -2938,6 +2939,33 @@ int main() {
         menu_layout(track, si, 800, 600);
         assert(std::fmod(skill->num("value"), 5) == 0 && skill->num("value") > 190 && skill->num("value") < 210);
     }
+    {  // Bink sound: one picture of one 44.1 kHz stereo track (cosine), whose first coefficient is 1 on the left
+        std::vector<uint8_t> f = {'B', 'I', 'K', 'i'};
+        const auto put = [&](uint32_t v) { for (int i = 0; i < 4; ++i) f.push_back(static_cast<uint8_t>(v >> 8 * i)); };
+        for (uint32_t v : {0u, 1u, 0u, 1u, 4u, 4u, 15u, 1u, 0u, 1u, 0u, 0x70000000u | 44100u, 0u, 60u}) put(v);
+        assert(f.size() == 60);
+        put(4 + 4 * 100), put(7680);
+        // two bits left out, then 5 bits of power (1), 23 of value (1 << 22) and the sign
+        put(1u << 2 | 1u << (2 + 5 + 22)), f.resize(60 + 8 + 4 * 100);
+        BinkAudio song(f);
+        std::vector<float> wave;
+        assert(song.rate == 44100 && song.channels == 2 && song.next(wave) && !song.next(wave) && wave.size() >= 3840 && wave.size() % 3840 == 0);
+        const float one = 2 / (std::sqrt(2048.0f) * 32768);
+        assert(std::fabs(wave[0] - one) < 1e-9f && std::fabs(wave[3838] - one) < 1e-9f && wave[1] == 0);
+        song.rewind(), wave.clear();
+        assert(song.next(wave) && std::fabs(wave[0] - one) < 1e-9f);
+        std::minstd_rand rng(1);
+        for (int k = 0; k < 200; ++k) {  // damaged files: an error or noise, never a read outside
+            std::vector<uint8_t> bad = f;
+            for (int i = 0; i < 40; ++i) bad[(i < 4 ? 4 : 60) + rng() % (i < 4 ? 56 : bad.size() - 60)] = static_cast<uint8_t>(rng());
+            if (k % 4 == 0) bad.resize(rng() % bad.size());
+            try {
+                BinkAudio b(bad);
+                for (int i = 0; i < 4 && b.next(wave); ++i) wave.clear();
+            } catch (const std::runtime_error&) {
+            }
+        }
+    }
     {  // profiles (profiles.md): Settings/Profile.con names the current one; the menu's Profile/... calls list, use,
        // create and delete them; the profile panel (Profile/ShowMainProfile) is shown until one is used
         namespace fs = std::filesystem;
@@ -2946,6 +2974,21 @@ int main() {
         fs::create_directories(pr / "Default" / "Controls");
         fs::create_directories(pr / "Some_Body" / "Controls");
         fs::create_directories(pr / "Custom");
+        {  // the music a mod names, whatever the case on disk, and how loud
+            const fs::path game = st.parent_path() / "game", mod = game / "Mods" / "m";
+            fs::create_directories(mod / "Music");
+            std::ofstream(mod / "Init.con") << "Game.setMenuMusicFilename \"music/song.bik\"\nGame.setLoadMusicFilename \"../m/music/song.bik\"\n";
+            std::ofstream(mod / "Music" / "Song.bik") << "x";
+            assert(music_file(game.string(), "m", "game.setMenuMusicFilename") == mod / "Music" / "Song.bik");
+            assert(music_file(game.string(), "m", "game.setLoadMusicFilename").empty() && music_file(game.string(), "none", "game.setMenuMusicFilename").empty());
+            Profiles p;
+            p.settings = st, p.load(), p.current = "Custom";
+            std::ofstream(pr / "Custom" / "Sound.con") << "game.setMasterVolume 50\ngame.setMenuMusicVolume 50\ngame.setMusicOnOff 1\n";
+            assert(music_volume(p) == 0.25f);
+            std::ofstream(pr / "Custom" / "Sound.con") << "game.setMusicOnOff 0\n";
+            assert(music_volume(p) == 0);
+            fs::remove(pr / "Custom" / "Sound.con");
+        }
         std::ofstream(st / "Profile.con", std::ios::binary) << "rem ** Some_Body **\ngame.setProfile \"Some_Body\"";
         std::ofstream(pr / "Default" / "GeneralOptions.con", std::ios::binary) << "PlayerName=\ngame.setConnection 2\n";
         std::ofstream(pr / "Some_Body" / "GeneralOptions.con", std::ios::binary) << "rem *** Generated ***\r\n\r\ngame.setPlayerName \"Ann Example\"\r\ngame.setConnection 4\r\n";
