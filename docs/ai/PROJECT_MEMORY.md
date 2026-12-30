@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Work moves to `dev`
+
+- Decided by the maintainer: every change goes to `dev`, and `main` moves only at a release ([DEVELOPMENT_GUIDE](DEVELOPMENT_GUIDE.md#commits)). The packages are built from `dev` when their files change, the docs site from `main`.
+
 ## 2026-12-30 — Release v0.5.1 published
 
 - Everything since v0.4.0, for Windows and, for the first time, Linux. Both packages tried: menu, server and, on Windows, a level; the Linux one only inside WSL, not on a desktop of its own.

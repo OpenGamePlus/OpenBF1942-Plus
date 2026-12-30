@@ -16,12 +16,14 @@
 
 ## Commits
 
+- Work goes to the `dev` branch, pull requests too. `main` holds what is released: it moves only at a release, by a fast-forward to `dev`.
 - Imperative subject, body says why. One topic per commit; code and the docs it affects together.
 
 ## Releases
 
 - Version tags `vMAJOR.MINOR.PATCH`; `0.x` while the engine is a prototype.
-- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once both are built they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `main` that touches the packaging, it builds both as artifacts only.
+- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once both are built they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `dev` that touches the packaging, it builds both as artifacts only.
+- To release: run the workflow by hand on `dev` and try its packages, then `git switch main && git merge --ff-only dev`, tag there, and push both.
 - Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and each package has been tried once on its system with a real install.
 - The packages never hold game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` or `server.log` (they carry player names, the second also IP addresses; the template says so).
 
