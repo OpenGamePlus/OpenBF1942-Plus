@@ -11,7 +11,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - Damage rules read from the original's code, no longer guessed ([weapons.md](../formats/weapons.md#damage)): tank shells explode (10 m by default; ours only did damage to what they hit), cover and pose shelter from explosions, hits at an angle do less, pistols and submachine guns lose half their damage far away.
 - A vehicle left alone away from its spawner falls apart and comes back there: landing craft return to their ships. 10 s outside the world cost 5 hit points a second ([terrain.md](../formats/terrain.md#material-map-materialmapraw)).
-- Checked by tests and simulated battles on 6 levels, not by play nor against the original client.
+- Collisions between vehicles do damage, and running over takes 8 m/s instead of our guessed 3. All checked by tests and simulated battles on 8 levels, not by play nor against the original client.
 
 ## 2026-12-30 — Doorways are dark from afar
 

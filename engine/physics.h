@@ -263,9 +263,11 @@ public:
     void projectiles(std::vector<float>& out) const;
     // Hull impacts of vehicles since the last call: against the terrain or a static object (wheels are rays and never
     // count), or entering the water (vehicles that are not ships). speed: the vehicle's speed at impact; cos: |cosine|
-    // between its velocity and the contact normal. Vehicle against vehicle is not reported (shortcut).
+    // between its velocity and the contact normal. Vehicle against vehicle: one per vehicle, speed and cos of the one
+    // relative to the other.
     struct Crash {
         int vehicle = -1;
+        int other = -1;  // the vehicle it hit
         float speed = 0, cos = 0;
         float pos[3] = {};
         bool water = false;

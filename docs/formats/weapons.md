@@ -57,7 +57,7 @@ Vehicle guns carry `magSize` / `numOfMag` like hand weapons (Sherman cannon 30 �
 
 Damage of one hit = `materialDamage(m) × damageMod(attGroup(m), defGroup(target))` for the projectile's `material`, times two shares (Mac client `GameServer::handleCollisionForProjectile`, `Projectile::getDamage`; the first the same in the Linux server; implemented):
 
-- **Angle:** sin(|cos| × π/2) × (1 − `angleMod`) + `angleMod`, cos between the shot's path and the normal of the face it meets. `angleMod` is the target's, default 0: at 60° from the normal a shell does 71 %. The 15 aircraft set 1: no effect. Ours: vehicles only; a soldier's capsule is not the bone the original takes the normal from.
+- **Angle:** sin(|cos| × π/2) × (1 − `angleMod`) + `angleMod`, cos between the shot's path and the normal of the face it meets. `angleMod` is the target's, default 0: at 60° from the normal a shell does 71 %. The 15 aircraft and the soldiers set 1: no effect.
 - **Distance** from where it was fired: whole up to `distToStartLoseDamage`, falling linearly to `minDamage` at `distToMinDamage`. Pistols 0.5 from 20 to 40 m, submachine guns 0.5 from 40 to 80 m; nothing else sets it.
 
 `material2` is no part of a direct hit (until 2026-12-30 we added it).
@@ -76,14 +76,19 @@ The target material is the **armour face** hit: collision meshes carry a materia
 
 The original's `GameServer::handleExplosion`, `handleExplosionOnObject` and `checkForHitOnSoldier` (read in the Mac client, structure the same in the Linux server; implemented):
 
-- Every armoured object within `radius` takes `material2`'s damage against its own `material` (not a face's), × (1 − distance / radius). The distance is to the object's position (a soldier's is 1 m above the feet), its height counted `yModOnExplosion` times (bombs 2, else 1).
+- Every armoured object within `radius` takes `material2`'s damage against its own `material` (not a face's; a soldier's is 40, so a grenade does 120 and kills one standing in the open within 7.5 m), × (1 − distance / radius). The distance is to the object's position (a soldier's is 1 m above the feet), its height counted `yModOnExplosion` times (bombs 2, else 1).
 - What the shot hit directly takes nothing from its explosion.
 - A soldier takes the share of it that the explosion sees, by rays from 0.1 m off the surface hit to points of the body: standing 9 points, each worth 1/18; crouched the same 9, each 1/9; prone 3, each 1/3. So standing halves it at best, and a wall, a vehicle or another soldier in between shelters. The points and the three divisors are **checked** in the retail client's data.
 - A tank shell's explosion (206: 80, 207: 32 to a soldier) does nothing to tanks: it is there against infantry.
 
 Not implemented: the push (`forceOnExplosion`, the target's `explosionForceMod` and `explosionForceMax`), and what the crew in open seats takes.
 
-Run over (our rule): the damage table has no pair of a vehicle material (attack groups 43–50) against a soldier, so the original's run-over comes from its collision rule (relative speed minus a threshold, × material damage × `speedDamageMod`; thresholds unread). Ours: a soldier on foot inside a vehicle's hull box (grown 0.4 m) and ahead of its motion relative to him takes (relative speed − 3 m/s) × 15, at most once a second, credited to the crew's team (friendly-fire ratio applies). A soldier's 30 hp go at 5 m/s; whoever a vehicle carries (on its deck, or in the air after jumping on it, where he keeps its velocity) takes nothing from it. Getting out of a vehicle gives 2 s without run-overs: the maintainer jumped out of a Sherman rolling at 6 m/s and it killed him. Threshold and scale guessed. A 78-level sweep logged 153 run-overs (210 before the exit grace) (LCVPs at full speed into swimmers, tanks, cars, taxiing aircraft).
+### Collisions
+
+One armoured object against another (Mac client `GameServer::handleCollisionObjectVsObject`; implemented): the one hit takes `materialDamage × damageMod` of the other's material against its own, × speed² × its `speedMod` × the angle share above; nothing up to 1 hit point. The speed is the one relative to the other. Vehicle materials do 0.1 to each other and 0.4–1 to a soldier (attack groups 45–54); `speedMod` is 0.7–3, 0.5 for soldiers, default 0.05.
+
+- **Run over:** nothing under 8 m/s relative speed. From there the vehicle's own speed counts whole and the soldier's only beyond 8 m/s, so running into a car does little. A car (0.8) kills a soldier (30 hp) at 8.7 m/s, a tank (0.6) at 10. The kit's damping and the extra for falling from a height (`getDamageDampingFromActiveKitParts`) are not read.
+- **Ours:** materials of the vehicles, not of the faces that met. A soldier is hit when inside the hull's box (grown 0.4 m) and ahead of its motion, at most once a second; whoever a vehicle carries takes nothing, nor does who got out less than 2 s ago. Nothing is dealt between a vehicle with wheels and one without (a carrier's deck, which our hulls scrape where the original's ride clear), so an aircraft crashing into a ship harms neither.
 
 Where no face is found the `PlayerControlObject`'s `material` is used. An M1 Garand bullet (220) does 37.5 to a soldier (material 40, 30 hit points) and nothing to tank armour.
 

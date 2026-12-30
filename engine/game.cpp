@@ -1816,7 +1816,7 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
 // Hits (the original's GameServer::handleCollisionForProjectile, handleExplosion and handleExplosionOnObject): damage =
 // hit material vs the armour face met (else the vehicle's material), less at an angle and, for some weapons, far away.
 // The explosion material (material2) hits everything else within the projectile's radius, falling off linearly to 0 at
-// its edge; a soldier by how much of it the explosion sees. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
+// its edge; a soldier (material 40, whatever part) by how much of it the explosion sees. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
 // by the friendly-fire ratio, as the dedicated server's GameServer::calcDamage: a soldier, or a vehicle with a crew of
 // that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
 int hit_side(const Mat4& at, const float from[3]) {
@@ -1918,7 +1918,7 @@ void Game::apply_hits() {
         };
         const float flown = k ? std::hypot(h.pos[0] - k->from[0], h.pos[1] - k->from[1], h.pos[2] - k->from[2]) : 0;
         const float range = k ? range_share(k->min_damage, k->lose_from, k->lose_to, flown) : 1;
-        // shortcut: the angle counts on vehicles only; a soldier's capsule is not the original's bone it would be taken from
+        // The angle does not count on soldiers: their angleMod is 1 (CommonSoldierData.inc)
         auto direct = [&](int target) { return damage.damage(h.material, target) * range; };
         // Body part by hit height: head 40, chest 41, limbs 42 (setSkeletonCollisionBone materials).
         // shortcut: heights stand in for the bones; arms count as chest.
@@ -1971,11 +1971,11 @@ void Game::apply_hits() {
         if (player >= 0 && !player_dead && cur < 0) {
             float q[3];
             phys.character_position(player, q);
-            if (float f = soldier(player, q, posture); f > 0) hurt_player(damage.damage(h.material2, 41) * f * ff(h.tag, team), h.tag, k);
+            if (float f = soldier(player, q, posture); f > 0) hurt_player(damage.damage(h.material2, 40) * f * ff(h.tag, team), h.tag, k);
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
-                if (float f = soldier(b.ch, b.pos, b.posture); f > 0) hurt(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k, h.pos);
+                if (float f = soldier(b.ch, b.pos, b.posture); f > 0) hurt(b, damage.damage(h.material2, 40) * f * ff(h.tag, b.team), h.tag, k, h.pos);
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked || vehicles[i].id == h.vehicle) continue;
             Mat4 m = phys.transform(vehicles[i].id);
@@ -1990,11 +1990,25 @@ void Game::apply_hits() {
     // where under 1 hit point does nothing. Static objects by the face hit. shortcut: the Armor flag that allows water
     // impacts is unidentified; only aircraft take them (the table's water against light armour, ~800, would wreck a
     // Willys driving into the shallows).
+    const auto driver = [&](const Veh& v) {  // whoever drives it, with the vehicle as the weapon
+        Killer k{"", display(v.name), v.team};
+        if (!v.seats.empty() && v.seats[0].who != -2) k.name = v.seats[0].who == -1 ? opt.player_name : bots[static_cast<size_t>(v.seats[0].who)].name, k.who = v.seats[0].who;
+        return k;
+    };
     for (const Physics::Crash& c : phys.take_crashes())
         for (size_t i = 0; i < vehicles.size(); ++i) {
             Veh& v = vehicles[i];
             if (v.id != c.vehicle || v.wrecked) continue;
             const VehicleDef* d = def_for(v.name);
+            if (c.other >= 0) {  // rammed (handleCollisionObjectVsObject). shortcut: materials of the vehicles, not of the faces that met
+                const auto o = std::find_if(vehicles.begin(), vehicles.end(), [&](const Veh& x) { return x.id == c.other; });
+                if (o == vehicles.end()) continue;
+                const float hit = damage.damage(o->material, v.material) * c.speed * c.speed * (d ? d->speed_mod : 0.05f) * angle_share(c.cos, d ? d->angle_mod : 0);
+                const Killer k = driver(*o);
+                if (hit > 1) std::printf("%s rammed by %s at %.1f m/s: %.0f damage\n", v.name.c_str(), o->name.c_str(), c.speed, hit);
+                if (hit > 1) hurt_vehicle(i, hit * (o->team ? ff(o->team, v.team) : 1), v.material, o->team, k.name.empty() ? nullptr : &k, nullptr);
+                continue;
+            }
             int ground = c.water ? 1 : c.material >= 0 ? c.material : ground_material(c.pos[0], c.pos[2]);
             if (ground == 1 && !v.plane) continue;  // water (also terrain painted water): aircraft only
             float hit = damage.damage(ground, v.material) * c.speed * c.speed * std::pow(c.cos, c.water ? 2.0f : 3.0f) * (d ? d->speed_mod : 0.05f);
@@ -2039,9 +2053,9 @@ void Game::apply_hits() {
             else if (const float d = loss(b.veh, b.pos, b.outside_s); d > 0) hurt(b, d, 0, nullptr, nullptr);
     }
     // Run over: a soldier on foot inside a moving vehicle's hull box (grown 0.4 m), ahead of its motion, takes
-    // (speed relative to it - 3 m/s) x 15, once a second; credited to the crew's team. The original uses the collision rule (relative
-    // speed minus a threshold, x material damage x speedDamageMod; the table has no vehicle-soldier pairs).
-    // shortcut: threshold and scale guessed (a soldier's 30 hp go at 5 m/s), boxes instead of the hull shape.
+    // material damage x speed^2 x its speedMod from 8 m/s relative to it (its own speed counts beyond 8 m/s only), once a
+    // second; credited to the crew's team (handleCollisionObjectVsObject). shortcut: boxes instead of the hull shape, met
+    // squarely, and no more for a fall onto it.
     std::vector<std::pair<int, Bot*>> walkers;  // character ids on foot; nullptr: the player
     if (player >= 0 && cur < 0 && !player_dead) walkers.push_back({player, nullptr});
     for (Bot& b : bots)
@@ -2063,7 +2077,7 @@ void Game::apply_hits() {
             phys.character_velocity(ch, cv);
             float rv[3] = {vel[0] - cv[0], vel[1] - cv[1], vel[2] - cv[2]};
             float sp = std::sqrt(rv[0] * rv[0] + rv[1] * rv[1] + rv[2] * rv[2]);
-            if (sp < 3) continue;
+            if (sp < 8) continue;
             float r[3] = {p[0] - m.m[12], p[1] - m.m[13], p[2] - m.m[14]}, l[3];
             for (int a = 0; a < 3; ++a) l[a] = m.m[4 * a] * r[0] + m.m[4 * a + 1] * r[1] + m.m[4 * a + 2] * r[2];  // into the hull frame
             bool inside = l[0] > lo[0] - 0.4f && l[0] < hi[0] + 0.4f && l[2] > lo[2] - 0.4f && l[2] < hi[2] + 0.4f && l[1] > lo[1] - 1.8f && l[1] < hi[1] + 0.4f;
@@ -2071,10 +2085,12 @@ void Game::apply_hits() {
             auto last = run_over_at_.find(ch);
             if (last != run_over_at_.end() && now - last->second < 1) continue;
             run_over_at_[ch] = now;
-            float hit = (sp - 3) * 15;
+            const auto along = [&](const float* a) { return std::fabs(a[0] * rv[0] + a[1] * rv[1] + a[2] * rv[2]) / sp; };
+            const float speed = along(vel) + std::max(0.0f, along(cv) - 8);
+            const float hit = damage.damage(v.material, 41) * speed * speed * template_number(bot ? bot->tmpl : soldier_tmpl, "speedmod", 0.05f);
+            if (hit <= 1) continue;
             std::printf("run over by %s at %.1f m/s: %.0f damage\n", v.name.c_str(), sp, hit);
-            Killer rk{"", display(v.name), v.team};  // the driver, with the vehicle as the weapon
-            if (!v.seats.empty() && v.seats[0].who != -2) rk.name = v.seats[0].who == -1 ? opt.player_name : bots[static_cast<size_t>(v.seats[0].who)].name, rk.who = v.seats[0].who;
+            const Killer rk = driver(v);
             if (bot) hurt(*bot, hit * ff(v.team, bot->team), v.team, &rk, m.m + 12);
             else hurt_player(hit * ff(v.team, team), v.team, &rk);
         }

@@ -618,10 +618,26 @@ struct Physics::Impl {
             for (const Body* o : {&a, &b})
                 if (const uint64 i = o->GetUserData(); i > 0 && i <= vehicles->size()) (*vehicles)[static_cast<size_t>(i - 1)].touched = true;
         }
+        void ram(const Body& a, const Body& b, Vec3 n) {
+            const auto of = [&](const Body& x) -> const Vehicle* { const size_t i = static_cast<size_t>(x.GetUserData() - 1); return i < vehicles->size() ? &(*vehicles)[i] : nullptr; };
+            const Vehicle *va = of(a), *vb = of(b);
+            // shortcut: not between one with wheels and one without, a deck: our hulls scrape it where the original's ride clear
+            if (!va || !vb || va->def.wheels.empty() != vb->def.wheels.empty()) return;
+            const Vec3 v = a.GetLinearVelocity() - b.GetLinearVelocity();
+            Physics::Crash c;
+            c.vehicle = static_cast<int>(a.GetUserData() - 1), c.other = static_cast<int>(b.GetUserData() - 1), c.speed = v.Length();
+            if (c.speed < 1) return;
+            c.cos = std::fabs(v.Dot(n)) / c.speed;
+            for (const Physics::Crash& o : *out)  // hulls of several pieces touch more than once
+                if (o.other >= 0 && std::minmax(o.vehicle, o.other) == std::minmax(c.vehicle, c.other)) return;
+            out->push_back(c);
+            std::swap(c.vehicle, c.other), out->push_back(c);
+        }
         void OnContactPersisted(const Body& a, const Body& b, const ContactManifold&, ContactSettings&) override { touch(a, b); }
         void OnContactAdded(const Body& a, const Body& b, const ContactManifold& m, ContactSettings&) override {
             touch(a, b);
             bool av = a.GetUserData() > 0 && a.IsDynamic(), bv = b.GetUserData() > 0 && b.IsDynamic();
+            if (av && bv) return ram(a, b, m.mWorldSpaceNormal);
             if (av == bv || !(av ? b : a).IsStatic()) return;
             const Body& veh = av ? a : b;
             size_t vi = static_cast<size_t>(veh.GetUserData() - 1);

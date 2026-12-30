@@ -1071,6 +1071,12 @@ int main() {
         assert(phys.take_crashes().empty() && phys.touching(v));  // asleep by now, or still in contact
         phys.reset_vehicle(v, translate(70, 30, 64));  // back on its spawner, at rest
         assert(phys.transform(v).m[12] == 70 && phys.transform(v).m[13] == 30 && phys.speed(v) == 0);
+        phys.add_vehicle(box, translate(70, 0.1f, 64));  // it falls on another: each is told once, at their speed apart
+        for (int i = 0; i < 145; ++i) phys.step(1.0f / 60);
+        crashes = phys.take_crashes();
+        crashes.erase(std::remove_if(crashes.begin(), crashes.end(), [](const auto& c) { return c.other < 0; }), crashes.end());
+        assert(crashes.size() >= 2 && crashes[0].vehicle == crashes[1].other && crashes[0].other == crashes[1].vehicle);
+        assert(crashes[0].speed == crashes[1].speed && std::fabs(crashes[0].speed - 29) < 1.5f && crashes[0].cos > 0.98f);
         Physics sea(hm, 128, 30);
         int w = sea.add_vehicle(box, translate(64, 40, 64));
         for (int i = 0; i < 120; ++i) sea.step(1.0f / 60);

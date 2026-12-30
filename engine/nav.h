@@ -1,6 +1,7 @@
 // AI navigation: level-0 path-finding maps (<Map>/Pathfinding/<name>level0map.raw) and A* on a coarse grid.
 // Spec: docs/formats/pathfinding.md; reference: tools/pathfinding.py
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
