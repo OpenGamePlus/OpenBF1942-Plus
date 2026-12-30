@@ -1494,7 +1494,7 @@ void main() { gl_Position = vec4(pos.x / screen.x * 2.0 - 1.0, 1.0 - pos.y / scr
         static const char* fs = R"(#version 330 core
 in vec2 v_uv; in vec4 v_col; uniform sampler2D font; uniform int alpha_only; uniform vec2 screen; out vec4 o;
 void main() {
-    if (v_uv.x < 0.0) { o = v_col; return; }
+    if (alpha_only == 1 && v_uv.x < 0.0) { o = v_col; return; }  // a plain quad; the minimap's u goes below 0 at the west edge
     vec4 t = texture(font, v_uv);
     if (alpha_only == 1) { o = vec4(v_col.rgb, v_col.a * t.a); return; }
     if (alpha_only == 2) {  // the minimap: alpha 0 is outside the world, hatched red as the original's (stripes rising
@@ -1555,7 +1555,7 @@ void main() {
             float x[2] = {-hw, hw}, y[2] = {-hh, hh}, u[2] = {q.u0, q.u1}, t[2] = {q.v0, q.v1};
             for (int c : {0, 1, 2, 2, 1, 3}) {
                 int i = c & 1, j = c >> 1;
-                v.insert(v.end(), {cx + x[i] * ca - y[j] * sa, cy + x[i] * sa + y[j] * ca, q.u0 < 0 ? -1.0f : u[i], t[j],
+                v.insert(v.end(), {cx + x[i] * ca - y[j] * sa, cy + x[i] * sa + y[j] * ca, tex.empty() && q.u0 < 0 ? -1.0f : u[i], t[j],
                                    q.rgba[0], q.rgba[1], q.rgba[2], q.rgba[3]});
             }
         }

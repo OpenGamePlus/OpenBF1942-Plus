@@ -25,7 +25,7 @@ std::map<std::string, std::string> lexicon_parse(const std::vector<uint8_t>& dat
 
 struct HudQuad {
     float x, y, w, h;          // pixels, top-left origin
-    float u0, v0, u1, v1;      // texture coordinates; u0 < 0: solid colour
+    float u0, v0, u1, v1;      // texture coordinates; u0 < 0 without a texture: solid colour
     float rgba[4];
     std::string tex{};         // VFS path without extension; empty: the font; "@minimap": the level's map
     float angle = 0;           // radians, clockwise about the centre
