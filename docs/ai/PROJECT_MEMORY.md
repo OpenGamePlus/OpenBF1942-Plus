@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The original goes along to the next level, and finds us on the LAN page
+
+- The maintainer played a whole round on our server with the original client, went along from Kursk to Berlin and joined from its LAN page; nothing odd seen, no unexpected disconnection in the log ([network.md](../formats/network.md#another-level)).
+- Its window closing and opening at the change is its own way (`restartBf1942exe`).
+
 ## 2026-12-30 — Roof gunners turn with their turret
 
 - The maintainer saw gunners beside their hatch and the M3A1's gunner looking from inside his gun: seats kept their place at rest, and the camera's `setPivotPosition` was not read ([vehicles.md](../formats/vehicles.md)). Shots at a gunner missed him for the same reason.

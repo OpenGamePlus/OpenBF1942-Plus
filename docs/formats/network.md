@@ -36,7 +36,7 @@ How it was captured:
 | `\status\` | `gamename bfield1942`, `gamever v1.61`, `hostname`, `hostport`, `mapname`, `gametype conquest`, `numplayers`, `maxplayers`, `tickets1/2`, `password`, `dedicated`, server options (`spawn_wave_time`, `soldier_friendly_fire`, …) |
 | `\players\` | per player N: `playername_N`, `keyhash_N`, `team_N`, `score_N`, `kills_N`, `deaths_N`, `ping_N`; `teamname_0/1`; ends with `\final\\queryid\<n>.1` |
 
-**Who asks and who answers** (Mac client and Linux server, read; ours checked against a script of ours, **not yet against the original's menu**):
+**Who asks and who answers** (Mac client and Linux server, read; ours checked against a script of ours, and with the original's LAN page, which lists our server and joins it, 2026-12-30):
 
 - The LAN page asks UDP 22000 to 22010 by broadcast (`GameSpyLanJoin::serverListFullUpdate`) and takes answers with `gamename bfield1942`; the address joined is the answer's sender with its `hostport`. A server binds 22000 for them and 23000 for the others, or the next free port above (`BfMultiplayerLobby::host`, `qr_init`).
 - A query may name parts: `\basic\`, `\info\`, `\rules\`, `\players\`; `\status\` is all of them. An answer over about 1,400 bytes is split: every datagram ends in `\queryid\<n>.<part>`, the last one with `\final\` before it. About 250 queries at once and 15 a second are answered (`qr_parse_query`).
@@ -288,7 +288,7 @@ The original's server plays each level of its map list `serverNumberOfRounds` ti
 2. It starts its own program anew, with the same reconnect password and as many places kept for those who bring it, for 180 s.
 3. The client asks with type 9 packets until one of type 10 comes, for 180 s at most, starts its own program anew with that mod and joins with the reconnect password.
 
-Ours (`obf_server --maplist <file> --rounds n`) loads the next level while the score shows and does not start anew: it sends GameStatus 5, closes the connections a second later and takes them again at once. It keeps no places, and its type 10 answer is the bare header, all the client looks at. Our window joins again by itself, also on reason 25 alone. Checked with our own clients (Kursk to Berlin and back); **the original client has not been tried**.
+Ours (`obf_server --maplist <file> --rounds n`) loads the next level while the score shows and does not start anew: it sends GameStatus 5, closes the connections a second later and takes them again at once. It keeps no places, and its type 10 answer is the bare header, all the client looks at. Our window joins again by itself, also on reason 25 alone. Checked with our own clients and with the original (Kursk to Berlin, 2026-12-30): its window closes, a new one opens and it is back in 23 s, with the reconnect password.
 
 ## Next
 

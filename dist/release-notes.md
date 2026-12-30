@@ -28,7 +28,7 @@
 - Bots man machine gun nests and AA guns, and their aim settles the longer they keep a target. The skirmish screen's AI skill and CPU sliders both count.
 - Vehicles burn down, break up on their backs and drown. Those left alone go back to their base.
 
-**Servers:** `server.bat Kursk --maplist maplist.con` (or `./server.sh`) plays through a map list, `--rounds` times each level, and whoever is playing goes along. The original's own `maplist.con` works. On your local network the server should show in the original game's LAN list.
+**Servers:** `server.bat Kursk --maplist maplist.con` (or `./server.sh`) plays through a map list, `--rounds` times each level, and whoever is playing goes along. The original's own `maplist.con` works. On your local network the server shows in the original game's LAN list. At each new level the original closes its window and opens another; that is how it does it.
 
 **In the menu:** sound volume and mouse sensitivity can be set (they are the original's own settings, kept in your profile). MULTIPLAY → LOCAL lists the servers on your network, and INTERNET → ADD SERVER joins one by its address, with its password if it has one.
 
