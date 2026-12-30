@@ -90,6 +90,7 @@ struct WeaponDef {
     bool looks = false;                 // magType 2, binoculars: their trigger places the scout's camera (projectile), no shot
     int ammo_type = 0;                  // ammoType: which supply depots refill it
     float radius = 0;                   // projectile radius: explosion (material2 damage falls off to 0 at it)
+    float force = 150;                  // forceOnExplosion: how hard it pushes
     float y_mod = 1;                    // yModOnExplosion: heights count this many times in it (bombs 2)
     float min_damage = 1, lose_from = 0, lose_to = 0;  // minDamage, distToStartLoseDamage, distToMinDamage: hits by distance flown
     std::string end_effect;             // projectile endEffectTemplate (an EffectBundle: explosion sound, later visuals)
@@ -142,6 +143,7 @@ struct VehicleDef {
     std::map<std::pair<std::string, int>, JointDef> joints;  // (lower template name, occurrence) as JointFn
     float exit[3] = {-2, 0, 0};  // setSoldierExitLocation, vehicle space
     float hitpoints = 100;
+    float push_mod = 1, push_max = 300;  // explosionForceMod, explosionForceMax
     float angle_mod = 0;         // ObjectTemplate.angleMod: 1 (aircraft) hits do the same at any angle
     float speed_mod = 0.05f;     // ObjectTemplate.speedMod: collision damage per (m/s)^2 (the Mac client's Armor default)
     int material = 0;            // the PlayerControlObject's material: armour where no face is hit
@@ -283,6 +285,9 @@ public:
     // The same for a person's soldier, once per step: its feet and the air limit how fast it gets there.
     void steer(int character, float vx, float vz, bool jump, float dt);
     void place_character(int character, float x, float y, float z, int aboard = -1);  // aboard: the vehicle it moves with
+    // An explosion's push, as a change of speed (m/s): from where it went off, or from the edge of the vehicle's sphere
+    void push_vehicle(int vehicle, const float from[3], const float by[3]);
+    void push_character(int character, const float by[3]);
     void move_character(int character, const float pos[3], const float velocity[3]);  // and it walks on at that velocity (world, as character_velocity)
     bool rides(int character, int vehicle) const;  // carried along by it: on its deck, or in the air off it
     void set_character_active(int character, bool active);    // inactive: not simulated (in a vehicle)

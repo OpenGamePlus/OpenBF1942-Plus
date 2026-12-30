@@ -72,8 +72,10 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                                                         {2, static_cast<uint16_t>(sides.size() + 1)}, {}, {}, 0}));
         if (tick == round) {  // a new round on the same ground: everyone starts over
             const auto all = game.soldier_states();
-            for (size_t i = 0; i < all.size(); ++i)
+            for (size_t i = 0; i < all.size(); ++i) {
+                died += counting && !all[i].dead;  // all are told dead as the round is cleared
                 if (all[i].human) game.remove_human(static_cast<int>(i));
+            }
             host.start(con, game);
         }
         for (auto& s : sides) {
@@ -251,11 +253,11 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             if (static_cast<int>(i) == me) {
                 check(0, who + "dead", shown->dead(), r.dead, 0), check(0, who + "vehicle", shown->riding(), ridden(r.veh), 0);
                 check(0, who + "view off the server's, degrees", follow.worst_turn, 0, 5);  // Omaha: 4 for a moment
-                check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0, 1, 0);
+                check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0 || r.lower.find("fall") != std::string::npos, 1, 0);
                 const auto p = shown->player_position();
-                // Swimming against something, the frozen server's stroke stays held while ours still glides to a stop (Omaha, 0.22 m)
+                // Falling (it spawned as the server stopped), ours lands. Swimming against something, the frozen server's stroke stays held while ours still glides to a stop (Omaha, 0.22 m)
                 const double glide = r.lower.find("swim") != std::string::npos ? 0.3 : 0.1;
-                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && r.vel[1] < -0.1f ? 0.5 : glide) + 0.36 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear (0.2 s, and a lost packet's tick) and the 0.12 s' worth it takes to stop, all the way down if it was falling (0.5: off a kerb)
+                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && r.vel[1] < -0.1f ? (r.lower.find("fall") != std::string::npos ? 3 : 0.5) : glide) + 0.36 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear (0.2 s, and a lost packet's tick) and the 0.12 s' worth it takes to stop, all the way down if it was falling (0.5: off a kerb)
                 continue;
             }
             auto b = named.find(r.name);

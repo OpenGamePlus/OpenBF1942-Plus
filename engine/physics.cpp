@@ -228,6 +228,8 @@ struct Walker {
             if (depth == 0 && k == "inertiamodifier") parse_vec3(a[0], def.inertia_mod);
             if (depth == 0 && k == "setsoldierexitlocation") parse_vec3(a[0], def.exit);
             if (depth == 0 && k == "hitpoints") def.hitpoints = num(a);
+            if (depth == 0 && k == "explosionforcemod") def.push_mod = std::clamp(num(a), 0.0f, 1000.0f);
+            if (depth == 0 && k == "explosionforcemax") def.push_max = std::clamp(num(a), 0.0f, 1000.0f);
             if (depth == 0 && k == "anglemod") def.angle_mod = std::clamp(num(a), 0.0f, 1.0f);
             if (depth == 0 && k == "speedmod") def.speed_mod = num(a);
             if (depth == 0 && k == "material") def.material = std::atoi(a[0].c_str());
@@ -399,6 +401,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "material2") wd.material2 = std::atoi(a[0].c_str());
         else if (k == "gravitymodifier") wd.gravity = std::clamp(num(a), -10.0f, 10.0f);
         else if (k == "radius") wd.radius = std::clamp(num(a), 0.0f, 100.0f), sized = true;
+        else if (k == "forceonexplosion") wd.force = std::clamp(num(a), 0.0f, 10000.0f);
         else if (k == "ymodonexplosion") wd.y_mod = std::clamp(num(a), 0.0f, 100.0f);
         else if (k == "mindamage") wd.min_damage = std::clamp(num(a), 0.0f, 1.0f);
         else if (k == "disttostartlosedamage") wd.lose_from = num(a);
@@ -878,6 +881,22 @@ void Physics::set_propellers(int vehicle, const EngineState& e) {
 
 void Physics::set_velocity(int vehicle, float x, float y, float z) {
     p_->sys.GetBodyInterface().SetLinearVelocity(p_->vehicles.at(static_cast<size_t>(vehicle)).id, Vec3(x, y, z));
+}
+
+void Physics::push_vehicle(int vehicle, const float from[3], const float by[3]) {
+    const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
+    if (v.def.fixed) return;
+    BodyInterface& bi = p_->sys.GetBodyInterface();
+    const Vec3 at = bi.GetPosition(v.id), d = Vec3(from[0], from[1], from[2]) - at;
+    const float size = bi.GetShape(v.id)->GetLocalBounds().GetExtent().Length(), far = d.Length();
+    bi.AddImpulse(v.id, Vec3(by[0], by[1], by[2]) * v.def.mass, RVec3(at + (far > size ? d * (size / far) : d)));
+}
+
+void Physics::push_character(int character, const float by[3]) {
+    auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    const float k = s.swimming ? 0.1f : 1.0f;
+    s.carry += k * Vec3(by[0], 0, by[2]);
+    s.ch->SetLinearVelocity(s.ch->GetLinearVelocity() + k * Vec3(0, by[1], 0));  // off the ground, he keeps it till he lands
 }
 
 void Physics::spin(int vehicle, float out[3]) const {

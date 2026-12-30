@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Explosions throw what they hurt
+
+- By the original's rule ([weapons.md](../formats/weapons.md#damage)): artillery, bombs and mines shove tanks and cars, soldiers hop. Checked by tests and simulated battles on 8 levels, not by play.
+- Distance LOD is dropped on purpose: the original's coarser meshes would only look worse. On the maintainer's PC Omaha holds the screen's 75 frames a second.
+- The network check's differences on Coral Sea came from the check: it did not count the deaths of a round's end, nor a soldier spawning as the server stops.
+
 ## 2026-12-30 — A Linux package on every release
 
 - `release.yml` builds, tests and packs Linux next to Windows ([DEVELOPMENT_GUIDE](DEVELOPMENT_GUIDE.md#releases)): `play.sh`, `server.sh`, SDL2 and libepoxy from the distribution. A v* tag drafts one release with both.

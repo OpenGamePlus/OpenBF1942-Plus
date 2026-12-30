@@ -1,23 +1,29 @@
-**Test build of OpenBF1942-Plus for Windows (64-bit).** An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
+**Test build of OpenBF1942-Plus for Windows and Linux (64-bit).** An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
-**The news: a skirmish now plays like one.** Choose where to appear and with which kit on the original's own spawn screen, over the large map; see the scoreboard; pick weapons from the original's weapon bar with the keys or the mouse wheel; pause with Esc.
+**The news: it looks and hits like the original, and there is a Linux package.** Light, water, fog, shadows and damage now follow the original's own rules.
 
-**Play:** unzip, run `play.bat`: SINGLEPLAY → INSTANT BATTLE → a level → START. The first start can take a minute or two with nothing on screen: the programs are not signed, and some antivirus programs check them first. `README.txt` has the controls.
+**Play on Windows:** unzip, run `play.bat`: SINGLEPLAY → INSTANT BATTLE → a level → START. The first start can take a minute or two with nothing on screen: the programs are not signed, and some antivirus programs check them first.
 
-**New since v0.3.0, in our own window:**
-- Spawn screen (Enter), large map (M), scoreboard (Tab), weapon bar (1–6 or the wheel, left mouse takes the lit one).
-- Esc pauses the game behind the menu; menu and game share one window.
-- Arms, sniper's scope, tank tracks and landing gear are where the game's data puts them; every seat sees its own vehicle.
-- A mark on the crosshair when a shot hits; sounds no longer cut out in large battles.
-- Scores follow the game's own settings.
+**Play on Linux** (Ubuntu 22.04, Debian 12 or newer, with SDL2 and libepoxy installed): unpack, run `./play.sh`. It asks for your Battlefield 1942 folder. New and tried by nobody on a Linux desktop yet: tell us how it goes.
 
-**On the server, with the original game or our window:**
-- Aircraft and ships move by the original's laws; soldiers run, jump and land as in the original.
-- Every barrel fires, shots go where the original shows them, and hits are told.
-- Binoculars, the scout's artillery camera, the engineer's detonator and radio messages between players work.
-- Crashes of the server and of clients from damaged network data are fixed.
+`README.txt` in each package has the controls.
 
-To try it: run `server.bat` (Berlin with bots), then in a command prompt in your Battlefield 1942 folder:
+**New since v0.4.0, on screen:**
+- Light, fog, ground and water drawn as the original does; buildings in the level's own colours.
+- Vehicles and soldiers cast shadows; metal and glass mirror the sky; doorways are dark from afar.
+- Hands stay on the gun, and soldiers go smoothly from one movement to the next.
+- The original's loading screen, and the levels' pictures and maps in the menu.
+
+**In battle:**
+- Tank shells explode and hurt soldiers nearby. Cover and lying down shelter you.
+- Shots that hit armour at an angle do less; pistols and submachine guns lose power with distance.
+- Explosions throw vehicles, vehicles that collide are damaged, and running someone over takes speed.
+- The engineer's wrench and repair points mend vehicles; mines can be taken up again; medics heal.
+- Vehicles burn down, break up on their backs and drown. Those left alone go back to their base.
+
+**On the server:** a sniper's scope works, and deaths and captured flags are told in the original's words.
+
+To try it: run `server.bat` or `./server.sh` (Berlin with bots), then in a command prompt in your Battlefield 1942 folder:
 
 ```
 BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
@@ -31,6 +37,6 @@ From another PC, use the server PC's address.
 
 Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `play.log` or `server.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
 
-**Known gaps:** the server does not show in the game's server list; the scoreboard, landing gear and spawn choice have not been tried with the original game on our server; the menu's campaign, multiplayer and options screens do nothing yet; the engineer's wrench repairs nothing; cars are not calibrated; bots get stuck in places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+**Known gaps:** the server does not show in the game's server list; the scoreboard, landing gear and spawn choice have not been tried with the original game on our server; the menu's campaign, multiplayer and options screens do nothing yet; cars are not calibrated; bots get stuck in places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
 
-Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the zip.
+Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the Windows zip; on Linux, SDL2 and libepoxy come from your distribution.

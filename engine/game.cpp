@@ -612,7 +612,7 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
     {  // who fired it, for the kill message: a soldier by its character, a vehicle's weapon by the seat holding it
         Killer k;
         k.team = tag, k.weapon = display(w.name);
-        std::copy(pos, pos + 3, k.from), k.min_damage = w.min_damage, k.lose_from = w.lose_from, k.lose_to = w.lose_to, k.y_mod = w.y_mod;
+        std::copy(pos, pos + 3, k.from), k.min_damage = w.min_damage, k.lose_from = w.lose_from, k.lose_to = w.lose_to, k.y_mod = w.y_mod, k.force = w.force;
         if (ignore_character >= 0 && ignore_character == player) k.name = opt.player_name;
         for (const Bot& b : bots)
             if (ignore_character >= 0 && b.ch == ignore_character) k.name = b.name, k.who = static_cast<int>(&b - bots.data());
@@ -1968,20 +1968,46 @@ void Game::apply_hits() {
             }
             return f * static_cast<float>(seen) * e.each;
         };
+        // It throws what it hurts: an acceleration for one step of 1/30 s (the original's GameServer::handleExplosionOnObject)
+        const float force = (k ? k->force : 150) / 30;
+        auto way = [&](const Mat4& at, bool man, float out[3]) {
+            const float d[3] = {at.m[12] - blast[0], (at.m[13] - blast[1]) * (k ? k->y_mod : 1), at.m[14] - blast[2]};
+            const float part = std::hypot(d[0], d[1], d[2]) / h.radius;
+            blast_way(d, at, man ? 5 * std::max(0.0f, 1 - part) : -1, out);
+            return !man || part <= 0.5f;
+        };
+        auto throw_man = [&](int ch, const float feet[3], float yaw, float share) {
+            float by[3];
+            if (opt.client || share <= 0 || !way(translate(feet[0], feet[1] + 1, feet[2]) * rotation_ypr(yaw, 0, 0), true, by)) return;
+            for (float& x : by) x *= std::min(force * share, 10.0f);
+            phys.push_character(ch, by);
+        };
         if (player >= 0 && !player_dead && cur < 0) {
             float q[3];
             phys.character_position(player, q);
-            if (float f = soldier(player, q, posture); f > 0) hurt_player(damage.damage(h.material2, 40) * f * ff(h.tag, team), h.tag, k);
+            const float f = soldier(player, q, posture), d = damage.damage(h.material2, 40);
+            if (d > 0) throw_man(player, q, cam.yaw * 57.29578f, f * ff(h.tag, team));
+            if (f > 0) hurt_player(damage.damage(h.material2, 40) * f * ff(h.tag, team), h.tag, k);
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
-                if (float f = soldier(b.ch, b.pos, b.posture); f > 0) hurt(b, damage.damage(h.material2, 40) * f * ff(h.tag, b.team), h.tag, k, h.pos);
+                if (float f = soldier(b.ch, b.pos, b.posture) * ff(h.tag, b.team), d = damage.damage(h.material2, 40); f * d > 0) {
+                    throw_man(b.ch, b.pos, b.yaw, f);
+                    hurt(b, d * f, h.tag, k, h.pos);
+                }
         for (size_t i = 0; i < vehicles.size(); ++i) {
             if (vehicles[i].wrecked || vehicles[i].id == h.vehicle) continue;
             Mat4 m = phys.transform(vehicles[i].id);
             float q[3] = {m.m[12], m.m[13], m.m[14]};
-            if (float f = falloff(q, 0); f > 0)
-                hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag, k, h.pos);
+            const float f = falloff(q, 0), d = damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team);
+            if (f <= 0) continue;
+            if (const VehicleDef* def = def_for(vehicles[i].name); def && d > 0 && !opt.client) {
+                float by[3];
+                way(m, false, by);
+                for (float& x : by) x *= std::min(force * f * def->push_mod, def->push_max / 30);
+                phys.push_vehicle(vehicles[i].id, blast, by);
+            }
+            hurt_vehicle(i, d, vehicles[i].material, h.tag, k, h.pos);
         }
     }
     if (opt.client) return void(phys.take_crashes());

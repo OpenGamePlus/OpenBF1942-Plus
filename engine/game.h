@@ -406,7 +406,7 @@ private:
         std::string name, weapon;  // the shooter's name, its weapon's (or vehicle's) template name
         int team = 0;
         int who = -1;  // a bot's index; -1 the player, or nobody when there is no name
-        float from[3] = {}, min_damage = 1, lose_from = 0, lose_to = 0, y_mod = 1;  // the shot: where it left, WeaponDef's
+        float from[3] = {}, min_damage = 1, lose_from = 0, lose_to = 0, y_mod = 1, force = 150;  // the shot: where it left, WeaponDef's
     };
     struct Veh {
         int id = -1;

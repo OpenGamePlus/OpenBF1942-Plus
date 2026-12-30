@@ -1077,6 +1077,19 @@ int main() {
         crashes.erase(std::remove_if(crashes.begin(), crashes.end(), [](const auto& c) { return c.other < 0; }), crashes.end());
         assert(crashes.size() >= 2 && crashes[0].vehicle == crashes[1].other && crashes[0].other == crashes[1].vehicle);
         assert(crashes[0].speed == crashes[1].speed && std::fabs(crashes[0].speed - 29) < 1.5f && crashes[0].cos > 0.98f);
+        phys.reset_vehicle(v, translate(90, 60, 90));  // pushed: a change of speed, whatever its mass, and it turns
+        const float from[3] = {80, 60, 91}, by[3] = {6, 0, 0};
+        phys.push_vehicle(v, from, by);
+        float moved[3], turned[3];
+        phys.velocity(v, moved), phys.spin(v, turned);
+        assert(std::fabs(moved[0] - 6) < 1e-3f && std::fabs(moved[2]) < 1e-3f && turned[1] != 0);
+        const int man = phys.add_character(20, 0.1f, 20);
+        for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
+        const float hop[3] = {2, 4, 0};
+        phys.push_character(man, hop);
+        float top = 0, at[3];
+        for (int i = 0; i < 90; ++i) phys.step(1.0f / 60), phys.character_position(man, at), top = std::max(top, at[1]);
+        assert(top > 0.35f && at[0] > 20.5f && at[0] < 22 && at[1] < 0.1f);  // up, over and down again
         Physics sea(hm, 128, 30);
         int w = sea.add_vehicle(box, translate(64, 40, 64));
         for (int i = 0; i < 120; ++i) sea.step(1.0f / 60);
@@ -2008,6 +2021,17 @@ int main() {
         assert(range_share(0.5f, 20, 40, 20) == 1 && range_share(0.5f, 20, 40, 30) == 0.75f && range_share(0.5f, 20, 40, 90) == 0.5f && range_share(1, 0, 0, 90) == 1);
         const float off[3] = {3, 2, 0};
         assert(std::fabs(blast_share(off, 10, 2) - 0.5f) < 1e-6f && blast_share(off, 3, 1) == 0 && blast_share(off, 0, 1) == 0);
+        // Thrown half away from the blast, half along the nearest axis; a soldier mostly up
+        const float aside[3] = {4, 0, 3}, below[3] = {0, 2, 0}, none[3] = {};
+        float way[3];
+        blast_way(aside, translate(0, 0, 0), -1, way);
+        assert(std::fabs(way[0] / way[2] - 3) < 1e-4f && way[1] == 0 && std::fabs(std::hypot(way[0], way[2]) - 1) < 1e-5f);
+        blast_way(aside, translate(0, 0, 0), 4, way);
+        assert(way[1] > 0.89f && way[0] > way[2] && way[2] > 0);
+        blast_way(below, translate(0, 0, 0), -1, way);
+        assert(way[1] == 1 && way[0] == 0);
+        blast_way(none, translate(0, 0, 0), -1, way);
+        assert(way[1] == 1);
         for (int pose = 0; pose < 3; ++pose) assert(std::fabs(exposure(pose).each * static_cast<float>(exposure(pose).count) - (pose ? 1 : 0.5f)) < 1e-6f);
         // A vehicle left alone lives timeToLive, then loses damageWhenLost a second; outside the world it goes at once
         Abandoned left{3, 40, 10, 3};

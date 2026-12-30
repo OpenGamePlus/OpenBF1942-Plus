@@ -33,6 +33,21 @@ float blast_share(const float d[3], float radius, float y_mod) {
     return radius > 0 ? std::max(0.0f, 1 - std::sqrt(d[0] * d[0] + y * y + d[2] * d[2]) / radius) : 0.0f;
 }
 
+void blast_way(const float d[3], const Mat4& at, float up, float out[3]) {
+    const float far = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    out[0] = out[2] = 0, out[1] = 1;  // shortcut: the ground's normal in the original
+    if (far < 0.001f) return;
+    float along[3], length = 0;
+    for (int a = 0; a < 3; ++a) along[a] = d[0] * at.m[4 * a] + d[1] * at.m[4 * a + 1] + d[2] * at.m[4 * a + 2];
+    int best = 0;
+    for (int a = 1; a < 3; ++a) if (std::fabs(along[a]) > std::fabs(along[best])) best = a;
+    for (int i = 0; i < 3; ++i) {
+        out[i] = (i == 1 && up >= 0 ? up : d[i] / far) + (along[best] < 0 ? -1.0f : 1.0f) * at.m[4 * best + i];
+        length += out[i] * out[i];
+    }
+    for (int i = 0; i < 3 && length > 1e-6f; ++i) out[i] /= std::sqrt(length);
+}
+
 Exposure exposure(int posture) {
     static const float up[9][2] = {{0, -0.1f}, {0, -0.3f}, {0, -0.7f}, {-0.2f, -0.1f}, {-0.2f, -0.3f}, {-0.2f, -0.7f}, {0.2f, -0.1f}, {0.2f, -0.3f}, {0.2f, -0.7f}};
     static const float lying[3][2] = {{0, -0.7f}, {-0.5f, -0.7f}, {0.5f, -0.7f}};

@@ -1,6 +1,7 @@
 // Damage table from MaterialManager commands (bf1942/game/materialmanagerdefine.con, materialmanagersettings.con and the
 // damage_system/ files it runs). Spec: docs/formats/weapons.md
 #pragma once
+#include "mat.h"
 #include <map>
 #include <string>
 #include <utility>
@@ -30,6 +31,9 @@ float angle_share(float cos, float angle_mod);
 float range_share(float minimum, float start, float end, float flown);
 // An explosion's share at d (from its centre) of the given radius; d[1] counts yModOnExplosion times.
 float blast_share(const float d[3], float radius, float y_mod);
+// Which way an explosion throws what stands `d` from it (heights already times yModOnExplosion): half that way, half along the
+// axis of `at` nearest to it. `up` >= 0: a soldier, whose upward half is this much instead.
+void blast_way(const float d[3], const Mat4& at, float up, float out[3]);
 // Where rays from an explosion look for a soldier, from its position 1 m above the feet (x across, y up, two floats
 // each), and what each that arrives is worth: standing at most half the damage (GameServer::checkForHitOnSoldier).
 struct Exposure {

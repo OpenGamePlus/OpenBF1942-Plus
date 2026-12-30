@@ -81,7 +81,10 @@ The original's `GameServer::handleExplosion`, `handleExplosionOnObject` and `che
 - A soldier takes the share of it that the explosion sees, by rays from 0.1 m off the surface hit to points of the body: standing 9 points, each worth 1/18; crouched the same 9, each 1/9; prone 3, each 1/3. So standing halves it at best, and a wall, a vehicle or another soldier in between shelters. The points and the three divisors are **checked** in the retail client's data.
 - A tank shell's explosion (206: 80, 207: 32 to a soldier) does nothing to tanks: it is there against infantry.
 
-Not implemented: the push (`forceOnExplosion`, the target's `explosionForceMod` and `explosionForceMax`), and what the crew in open seats takes.
+- **Push** (same function; implemented): what an explosion hurts it also throws, except what the shot struck itself. An acceleration of `forceOnExplosion` (projectile, default 150) × the share above × the target's `explosionForceMod` (default 1; Willys 20, Sherman 13, T-34 and Tiger 6), at most `explosionForceMax` (default 300, set by no vehicle), for one step of 1/30 s: up to 10 m/s, whatever the mass. Direction: half away from the explosion, half along the target's axis nearest to that. It acts at the explosion, or at the edge of the target's bounding sphere if that is nearer, so it also turns it. A tank shell's explosion does no damage to tanks and does not move them; artillery, bombs and mines do.
+- A soldier is thrown only within half the radius; the half away from the explosion then points up, 5 × (1 − distance / radius) long. A tenth of it under water (**unverified**: the getter is known by its place in the class only). In the simulated battles vehicles slid 0 to 9 m in 2 s and none turned over; not compared with the original.
+
+Not implemented: what the crew in open seats takes, and bodies thrown.
 
 ### Collisions
 
@@ -187,7 +190,7 @@ El Alamein, simulated with `--sim` (before the `areaValue` bleed rule): outposts
 
 ## Open questions
 
-- The push of explosions (`forceOnExplosion`); projectile drag; `fireingForce`, `recoil*`; `autoReload` and overheating.
+- Projectile drag; `fireingForce`, `recoil*`; `autoReload` and overheating.
 - Real skeleton hit boxes; turning deviation (`setTurnDev`).
 - AI: the strategic AI's left-out terms ([ai.md](ai.md)), taxiing and sailing large ships, cities (spawns inside buildings, narrow doorways); spawn points of a destroyed object.
 - Conquest: the real capture and ticket rules; `coopskill` / `coopcpu`; the server's faster bleed for a team left without spawn groups (`canTeamGetAnySpawnGroup`, read but not implemented).
