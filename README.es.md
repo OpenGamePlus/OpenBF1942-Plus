@@ -60,6 +60,8 @@
 
 **Windows:** descarga el zip de [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), descomprímelo y ejecuta `play.bat`; la primera vez pide tu carpeta de Battlefield 1942, la que contiene `Mods/`. Abre el menú principal original: SINGLEPLAY → INSTANT BATTLE → un mapa → START. El `README.txt` del zip explica cómo empezar directamente en un mapa. Si algo falla: [abre un issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) con el `play.log` que escribe.
 
+**Linux** (x86-64; versiones posteriores a la v0.4.0): descomprime el `linux-x86_64.tar.gz`, instala SDL2 y libepoxy desde tu distribución (`sudo apt install libsdl2-2.0-0 libepoxy0`) y ejecuta `./play.sh`, o `./server.sh` para el servidor; el resto es como en Windows. Nadie lo ha probado aún en un escritorio Linux: cuéntanos.
+
 **El juego original en nuestro servidor** (se buscan probadores): ejecuta `server.bat` del zip y luego, en un símbolo del sistema dentro de tu carpeta de Battlefield 1942, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (desde otro PC, la dirección del PC servidor). Úsalo en casa o con gente de confianza, no como servidor público. Una persona lo ha jugado en Berlin, El Alamein, Midway y Kursk, con aviones y barcos; no se han probado otros mapas ni varios jugadores a la vez: [cuéntanos cómo va](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), con el `server.log` que escribe.
 
 **Desde el código** (Linux, Windows): compila el motor (ver [Compilación](#compilación)) y apúntalo a esa carpeta:
@@ -98,7 +100,7 @@ El orden, con los motivos y los criterios de salida, está en [docs/roadmap/road
 5. **Fidelidad**: medir el original y calibrar (velocidades de tanques y soldados hechas).
 6. **Modos de juego** (hecho: los cinco modos, límite de tiempo, rotación), **menús** (el menú principal llega a una escaramuza).
 7. **Red**: servidor y cliente propios (el juego original entra en nuestro servidor y juega en cuatro mapas), y luego nuestro cliente en servidores originales (entra y juega a pie y en tanques en Berlin y El Alamein; por ahora solo en servidores en modo LAN y sin control de contenido).
-8. **Render**, **distribución** (un zip para Windows en cada versión; builds para Linux, pantalla panorámica, mods).
+8. **Render**, **distribución** (paquetes para Windows y Linux en cada versión; pantalla panorámica, mods).
 
 ## Para colaboradores
 

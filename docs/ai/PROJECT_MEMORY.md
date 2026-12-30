@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — A Linux package on every release
+
+- `release.yml` builds, tests and packs Linux next to Windows ([DEVELOPMENT_GUIDE](DEVELOPMENT_GUIDE.md#releases)): `play.sh`, `server.sh`, SDL2 and libepoxy from the distribution. A v* tag drafts one release with both.
+- The retail install's file names load the same on a case-sensitive disk (Kursk, El Alamein). Not tried by a person on a Linux desktop.
+
 ## 2026-12-30 — Explosions, abandoned vehicles and the edge of the world as in the original
 
 - Damage rules read from the original's code, no longer guessed ([weapons.md](../formats/weapons.md#damage)): tank shells explode (10 m by default; ours only did damage to what they hit), cover and pose shelter from explosions, hits at an angle do less, pistols and submachine guns lose half their damage far away.

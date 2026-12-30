@@ -60,6 +60,8 @@
 
 **Windows :** téléchargez le zip depuis [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), décompressez-le et lancez `play.bat` ; la première fois, il demande votre dossier Battlefield 1942, celui qui contient `Mods/`. Il ouvre le menu principal original : SINGLEPLAY → INSTANT BATTLE → une carte → START. Le `README.txt` du zip explique comment lancer directement une carte. En cas de problème : [ouvrez une issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) avec le `play.log` qu'il écrit.
 
+**Linux** (x86-64 ; versions postérieures à la v0.4.0) : décompressez le `linux-x86_64.tar.gz`, installez SDL2 et libepoxy depuis votre distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) et lancez `./play.sh`, ou `./server.sh` pour le serveur ; le reste est comme sous Windows. Personne ne l'a encore essayé sur un bureau Linux : dites-nous.
+
 **Le jeu original sur notre serveur** (testeurs bienvenus) : lancez `server.bat` depuis le zip puis, dans une invite de commandes ouverte dans votre dossier Battlefield 1942, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (depuis un autre PC, l'adresse du PC serveur). À utiliser chez vous ou avec des gens de confiance, pas comme serveur public. Une personne y a joué sur Berlin, El Alamein, Midway et Kursk, avec avions et navires ; les autres cartes et plusieurs joueurs à la fois n'ont pas été essayés : [dites-nous ce que ça donne](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), avec le `server.log` qu'il écrit.
 
 **Depuis les sources** (Linux, Windows) : compilez le moteur (voir [Compilation](#compilation)) et indiquez-lui ce dossier :
@@ -98,7 +100,7 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 5. **Fidélité** : mesurer l'original et calibrer (vitesses des chars et des soldats faites).
 6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus** (le menu principal mène à une escarmouche).
 7. **Réseau** : notre propre serveur et client (le jeu original rejoint notre serveur et joue sur quatre cartes), puis notre client sur des serveurs originaux (il rejoint et joue à pied et en char sur Berlin et El Alamein ; pour l'instant seulement les serveurs en mode LAN sans contrôle du contenu).
-8. **Rendu**, **distribution** (un zip Windows à chaque version ; builds Linux, écran large, mods).
+8. **Rendu**, **distribution** (des paquets Windows et Linux à chaque version ; écran large, mods).
 
 ## Pour les contributeurs
 

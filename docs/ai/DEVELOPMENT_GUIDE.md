@@ -21,9 +21,9 @@
 ## Releases
 
 - Version tags `vMAJOR.MINOR.PATCH`; `0.x` while the engine is a prototype.
-- Pushing a `v*` tag runs `.github/workflows/release.yml` on Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences) attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Running the workflow by hand builds the zip as an artifact only.
-- Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and the zip has been tried once on Windows with a real install.
-- The zip never holds game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` or `server.log` (they carry player names, the second also IP addresses; the template says so).
+- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once both are built they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `main` that touches the packaging, it builds both as artifacts only.
+- Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and each package has been tried once on its system with a real install.
+- The packages never hold game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` or `server.log` (they carry player names, the second also IP addresses; the template says so).
 
 ## Doc-sync
 
@@ -36,7 +36,7 @@
 | An engine module or its dependencies | [boundaries.md](../architecture/boundaries.md), SYSTEM_SUMMARY tree, `CMakeLists.txt` |
 | An executable's options | its usage text, SYSTEM_SUMMARY commands |
 | A risk or open question | `docs/roadmap/debt.md` |
-| What the Windows zip ships or how it starts | `dist/windows/README.txt`, `dist/release-notes.md` |
+| What a package ships or how it starts | `dist/windows/README.txt`, `dist/linux/README.txt`, `dist/release-notes.md` |
 | English README | the five translations (`README.es.md`, `README.pt.md`, `README.fr.md`, `README.de.md`, `README.ru.md`) in the same commit |
 
 ## Memory entry template

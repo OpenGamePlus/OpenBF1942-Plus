@@ -60,6 +60,8 @@
 
 **Windows:** download the zip from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), unzip it and run `play.bat`; the first time it asks for your Battlefield 1942 folder, the one with `Mods/`. It opens the original main menu: SINGLEPLAY → INSTANT BATTLE → a level → START. The zip's `README.txt` shows how to start a level directly. Problems: [open an issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the `play.log` it writes.
 
+**Linux** (x86-64; releases after v0.4.0): unpack the `linux-x86_64.tar.gz`, install SDL2 and libepoxy from your distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) and run `./play.sh`, or `./server.sh` for the server; the rest is as on Windows. Not yet tried by a person on a Linux desktop: tell us.
+
 **The original game on our server** (testers wanted): run `server.bat` from the zip, then, in a command prompt in your Battlefield 1942 folder, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (from another PC, the server PC's address). Use it at home or with people you trust, not as a public server. One person has played it on Berlin, El Alamein, Midway and Kursk, with aircraft and ships; other levels and several players at once have not been tried: [tell us how it goes](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), with the `server.log` it writes.
 
 **From source** (Linux, Windows): build the engine (see [Building](#building)) and point it at that folder:
@@ -98,7 +100,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
 6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu reaches a skirmish).
 7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on foot and in tanks on Berlin and El Alamein; servers in LAN mode without the content check only, so far).
-8. **Rendering**, **distribution** (a Windows zip on every release; Linux builds, widescreen, mods).
+8. **Rendering**, **distribution** (Windows and Linux packages on every release; widescreen, mods).
 
 ## For contributors
 

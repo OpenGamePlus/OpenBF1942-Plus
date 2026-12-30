@@ -60,6 +60,8 @@
 
 **Windows:** Lade das Zip unter [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) herunter, entpacke es und starte `play.bat`; beim ersten Mal fragt es nach deinem Battlefield-1942-Ordner, dem mit `Mods/`. Es öffnet das originale Hauptmenü: SINGLEPLAY → INSTANT BATTLE → eine Karte → START. Die `README.txt` im Zip zeigt, wie man eine Karte direkt startet. Probleme: [Öffne ein Issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) mit der `play.log`, die es schreibt.
 
+**Linux** (x86-64; Releases nach v0.4.0): Entpacke das `linux-x86_64.tar.gz`, installiere SDL2 und libepoxy aus deiner Distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) und starte `./play.sh` oder `./server.sh` für den Server; der Rest ist wie unter Windows. Auf einem Linux-Desktop hat es noch niemand ausprobiert: Erzähl uns davon.
+
 **Das Originalspiel auf unserem Server** (Tester gesucht): Starte `server.bat` aus dem Zip und dann in einer Eingabeaufforderung in deinem Battlefield-1942-Ordner `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (von einem anderen PC aus die Adresse des Server-PCs). Nur zu Hause oder mit Leuten verwenden, denen du vertraust, nicht als öffentlichen Server. Eine Person hat es auf Berlin, El Alamein, Midway und Kursk gespielt, mit Flugzeugen und Schiffen; andere Karten und mehrere Spieler gleichzeitig sind noch nicht ausprobiert: [Sag uns, wie es läuft](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), mit der `server.log`, die es schreibt.
 
 **Aus dem Quellcode** (Linux, Windows): Kompiliere die Engine (siehe [Kompilieren](#kompilieren)) und gib ihr diesen Ordner an:
@@ -98,7 +100,7 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 5. **Originaltreue**: das Original messen und kalibrieren (Geschwindigkeiten von Panzern und Soldaten erledigt).
 6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü führt bis zu einem Gefecht).
 7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß und in Panzern auf Berlin und El Alamein; bisher nur Server im LAN-Modus ohne Inhaltsprüfung).
-8. **Rendering**, **Verteilung** (ein Windows-Zip zu jedem Release; Builds für Linux, Breitbild, Mods).
+8. **Rendering**, **Verteilung** (Pakete für Windows und Linux zu jedem Release; Breitbild, Mods).
 
 ## Für Mitwirkende
 
