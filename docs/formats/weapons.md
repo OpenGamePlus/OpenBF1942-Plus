@@ -46,6 +46,10 @@ Flight (Mac client `FireArms::fireBarrel` and `PointPhysicsNode::updatePhysics`,
 
 Told of hits: a **direct** hit that does damage marks the shooter's crosshair, on a soldier or on a vehicle that has a team (somebody's crew); a blast alone does not (`GameServer::giveDamage`, `game.serverHitIndication`, retail 1; how it travels: [network.md](network.md)). Our window draws it too, alone and on a server ([hud.md](hud.md#use-in-the-engine)).
 
+**Heat** (`FireArms::Fire`, `handleUpdate`, implemented): each shot adds `heatAddWhenFire`; between shots and at rest it falls by `coolDownPerSec`. At 1 the gun rests `timeDelayOnOverheat` seconds from the next pull of the trigger, without cooling. Machine guns 0.04 / 0.4 a second / 2 s, coaxial ones 0.05 / 0.3 / 2. The HUD's heat bar shows it. With `velocityDependentOnHeat 1` (grenades) the heat is the throw's strength, growing while the key is held; ours always throws at full strength.
+
+**Taking a weapon in hand** does not keep it from firing: the raising animation gives way to a shot ([anim.md](anim.md)). Ours only waits for the last shot's interval.
+
 Vehicle guns carry `magSize` / `numOfMag` like hand weapons (Sherman cannon 30 × 1, coaxial MG 400 × 1, B-17 bombs 8 × 10, Elco torpedoes 2 × 5; `magSize -1`: unlimited, ship and AA guns). Each seat keeps its own rounds; with more magazines it reloads on empty, with one it stays empty until a depot that `workOnVehicles` and stocks its `ammoType` puts rounds back at the depot's rate (airfield depots: guns 100, bombs 4; vehicle depots and repair pads: type 0 at 10–20). `autoReload`, the overheat values (`heatAddWhenFire`, `timeDelayOnOverheat`) and the depots' `addVehicleType` repairs are not read.
 
 ## Damage
@@ -193,7 +197,7 @@ El Alamein, simulated with `--sim` (before the `areaValue` bleed rule): outposts
 
 ## Open questions
 
-- Projectile drag; `fireingForce`, `recoil*`; `autoReload` and overheating.
+- Projectile drag; `fireingForce`, `recoil*`; `autoReload`.
 - Real skeleton hit boxes; turning deviation (`setTurnDev`).
 - AI: the strategic AI's left-out terms ([ai.md](ai.md)), taxiing and sailing large ships, cities (spawns inside buildings, narrow doorways); spawn points of a destroyed object.
 - Conquest: the real capture and ticket rules; `coopskill` / `coopcpu`; the server's faster bleed for a team left without spawn groups (`canTeamGetAnySpawnGroup`, read but not implemented).

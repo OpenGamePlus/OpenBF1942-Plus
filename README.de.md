@@ -77,7 +77,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # ohne Fenster
 
 | Steuerung | |
 |---|---|
-| Bewegen, umsehen | WASD, Maus (gefangen; F10 gibt sie frei), Shift geht, Leertaste springt (im Fall: öffnet den Fallschirm) |
+| Bewegen, umsehen | WASD, Maus (gefangen; F10 gibt sie frei), Shift geht, Leertaste springt, 9 öffnet im Fall den Fallschirm |
 | Waffen | linke Maustaste feuert, rechte Maustaste zoomt, R lädt nach, 1–9 Kit-Waffen (oder das Mausrad: Feuern nimmt die in der Leiste hervorgehobene), mit Sprengladungen nimmt die rechte Maustaste den Zünder, Feuern sprengt sie; im Fahrzeug wirft die rechte Maustaste (oder Ziffernblock 0) Bomben ab oder feuert das Koaxial-MG |
 | Haltung, Ansicht | linke Strg-Taste duckt, Z legt hin, C oder V Ego- / Third-Person-Ansicht |
 | Einstieg, Karte | Einstiegspunkt auf der Karte und Klasse wählen (Maus oder 1–5), dann DONE; Enter öffnet diesen Bildschirm jederzeit, M zeigt die große Karte, gedrücktes Tab die Punktetafel |

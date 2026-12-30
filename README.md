@@ -77,7 +77,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # headless: 10
 
 | Controls | |
 |---|---|
-| Move, look | WASD, mouse (captured; F10 frees it), shift walks, space jumps (falling: opens the parachute) |
+| Move, look | WASD, mouse (captured; F10 frees it), shift walks, space jumps, 9 opens the parachute in a fall |
 | Weapons | left mouse fires, right mouse zooms, R reloads, 1–9 kit weapons (or the wheel: fire takes the one lit in the bar), with explosive packs the right mouse button takes the detonator, fire sets them off; in a vehicle the right mouse button (or keypad 0) drops bombs or fires the coaxial gun |
 | Posture, view | left ctrl crouches, Z lies down, C or V first / third person |
 | Spawning, map | choose a spawn point on the map and a kit (mouse or 1–5), then DONE; Enter opens that screen at any time, M shows the large map, Tab held the scoreboard |

@@ -77,7 +77,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sans afficha
 
 | Commandes | |
 |---|---|
-| Se déplacer, regarder | WASD, souris (capturée ; F10 la libère), shift pour marcher, espace pour sauter (en chute : ouvre le parachute) |
+| Se déplacer, regarder | WASD, souris (capturée ; F10 la libère), shift pour marcher, espace pour sauter, 9 ouvre le parachute en chute |
 | Armes | clic gauche pour tirer, clic droit pour zoomer, R pour recharger, 1–9 armes du kit (ou la molette : tirer prend celle en surbrillance dans la barre), avec les charges explosives, le clic droit prend le détonateur et tirer les fait exploser ; en véhicule, le clic droit (ou le 0 du pavé numérique) largue les bombes ou tire avec la mitrailleuse coaxiale |
 | Posture, vue | ctrl gauche pour s'accroupir, Z pour se coucher, C ou V première / troisième personne |
 | Apparition, carte | choisissez un point d'apparition sur la carte et une classe (souris ou 1–5), puis DONE ; Entrée ouvre cet écran à tout moment, M affiche la grande carte, Tab maintenu le tableau des scores |

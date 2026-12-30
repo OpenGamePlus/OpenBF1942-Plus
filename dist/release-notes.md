@@ -19,6 +19,7 @@
 - Shots that hit armour at an angle do less; pistols and submachine guns lose power with distance.
 - Explosions throw vehicles, vehicles that collide are damaged, and running someone over takes speed.
 - The dead fall as they should: thrown by explosions, down from the air, and in different ways depending on where they were hit.
+- Falls hurt as in the original (8 m kill), machine guns overheat, and the parachute opens with 9.
 - Jeep drivers and the gunners on top of tanks can be shot: they are no longer safe in their seats.
 - The engineer's wrench and repair points mend vehicles; mines can be taken up again; medics heal.
 - Vehicles burn down, break up on their backs and drown. Those left alone go back to their base.

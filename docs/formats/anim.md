@@ -96,9 +96,10 @@ Swimming, ladders, free falls, parachutes and jumps replace the walking states (
 |---|---|---|
 | swimming forward / backward / still | `Lb_` / `Ub_SwimForward`, `SwimBackward`, `Floating` | hidden (`c_AsmHideWeapon` on the lower state) |
 | on a ladder: up / down / holding on | `ClimbLadder1`, `ClimbLadder1B` (speed -5.6, backwards), `ClimbLadderIdle1` | hidden |
-| free fall past 10 m/s | `ParachuteFall` (the explosion fly animation) | hidden |
+| free fall past 8 m/s, over 10 m up | `ParachuteFall` (the explosion fly animation) | hidden |
 | parachute open | `Lb_ParachuteIdle`, upper body unchanged | held |
 | in the air up to 1.5 s after a jump | `Lb_StandJump` / `Lb_RunJump`, once from the jump | held |
+| just taken in hand | upper `Ub_StandRaiseWeapon<w>`, `CrouchRaise…`, `LieRaise…`, once, 1 s; a shot cuts it short | held |
 
 Shortcuts: one climb cycle loops (the start, end and exit states are not played), as do the swim states without `Lb_StartSwim` / `Lb_EndSwim`; in first person the arms take the same upper states.
 

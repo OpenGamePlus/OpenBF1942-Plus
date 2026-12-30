@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Falls, parachutes, ladders and hot guns by the original's rules
+
+- Falling 8 m kills (we allowed 20), bots included ([vehicles.md](../formats/vehicles.md)); the parachute opens with 9 only in a free fall and carries him where he faces; ladders are climbed at 4.3 m/s.
+- Machine guns overheat ([weapons.md](../formats/weapons.md)) and the HUD's bar shows it; a weapon just taken in hand is raised, and may fire at once.
+- Checked by tests and simulated battles, not by play. No recording has a parachute: its sinking speed is to be measured on the original.
+
 ## 2026-12-30 — The dead fall
 
 - Bodies froze where they were hit, in mid-air too. They now fall on with their speed and the explosion's push, and the death played depends on posture, side and head, by the original's rules ([weapons.md](../formats/weapons.md#damage)).

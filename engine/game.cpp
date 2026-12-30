@@ -22,6 +22,7 @@ bool hide_3p(const std::string& t) { return t == "parachute" || !(t.rfind("1p", 
 
 // Running soldier, m/s: the 2026-11-13 Berlin recording's plateau (vehicles.md); the original's default
 // BFSoldierTemplate speeds are static data, not in any script.
+constexpr float kParachute = 30;  // setParachuteSpeed, in every retail soldier: m/s2 the way he faces
 constexpr float kRunSpeed = 6.13f, kSideSpeed = 4.09f, kCrouchSpeed = 2.05f;
 
 }  // namespace
@@ -686,10 +687,8 @@ void Game::footsteps(float t, float dt) {
         // Swimming: SoldierToSwim's splash going in (coming out is SoldierFromSwim, which the archives lack), a
         // SoldierSwim stroke every setSwimFrequency (1 s) while moving.
         bool swim = phys.character_swimming(ch);
-        // shortcut: the original forces Lb_ParachuteFall (trigger FallingHigh) from code, condition unread; here a
-        // free fall past 10 m/s (about 5 m)
         if (phys.character_on_ground(ch) || chute || swim) s.falling = false;
-        else if (vy < -10 && !teleport) s.falling = true;
+        else if (vy < -8 && !teleport && pos[1] > this->ground(pos[0], pos[2]) + 10) s.falling = true;  // BFSoldier::handleUpdate
         if (seen && !teleport && swim && !s.swim) play("soldiertoswim.ssc", 0);
         s.swim = swim;
         if (swim) {
@@ -1014,8 +1013,8 @@ bool Game::choose_weapon(GameInput& in) {
 void Game::select(size_t i) {
     if (i >= loadout.size() || i == slot) return;
     loadout[slot].second = hand_ammo;
-    hand_ammo.reload_until = -1;  // switching away cancels a reload (shortcut: no switch time)
-    slot = i, hand = loadout[i].first, hand_ammo = loadout[i].second, hand_next = now + 0.3f;
+    hand_ammo.reload_until = -1;  // switching away cancels a reload
+    slot = i, hand = loadout[i].first, hand_ammo = loadout[i].second, raised_ = now;  // hand_next: once the last shot is over
     zoomed = false;
     weapon_bar_.took(hand.item, now), menu_sound(2);
 }
@@ -1154,6 +1153,8 @@ void Game::walk(int ch, float (&pace)[2], float yaw, int pose, float forward, fl
     const float sp = std::min(1.0f, ahead / std::max(std::sqrt(forward * forward + right * right), 0.01f)) * (slow && !pose ? 1 / 3.0f : 1.0f);
     jump = jump && pose == 0;
     float fx = std::sin(yaw), fz = std::cos(yaw);
+    if (phys.parachute_open(ch)) return phys.steer(ch, fx * kParachute, fz * kParachute, false, dt);  // no keys: it takes him where he faces
+    if (const auto s = strides_.find(ch); s != strides_.end() && s->second.falling) return phys.steer(ch, 0, 0, false, dt);
     phys.steer(ch, (fx * forward + fz * right) * sp, (fz * forward - fx * right) * sp, jump, dt);
 }
 
@@ -1190,11 +1191,23 @@ bool Ammo::take(float t) {
     return true;
 }
 
+// FireArms::Fire and handleUpdate: at full heat a pull of the trigger starts the rest, in which it does not cool either
+bool Ammo::take(float t, const WeaponDef& w) {
+    if (w.heat > 0 && (heat >= 1 || t < rest_until)) {
+        if (t >= rest_until) rest_until = t + w.heat_delay;
+        return false;
+    }
+    if (!take(t)) return false;
+    heat += w.heat, cool_from = t + w.interval - 1 / 60.0f - 1e-3f;  // the original cools one of its 1/30 s steps between two shots
+    return true;
+}
+
 void Ammo::reload(float t, const WeaponDef& w) {
     if (!unlimited && !reloading(t) && reload_until < 0 && spare > 0 && rounds < w.mag_size) reload_until = t + w.reload;
 }
 
 void Ammo::tick(float t, const WeaponDef& w, float step) {
+    if (t >= cool_from && t >= rest_until) heat = std::max(0.0f, heat - w.cool * step);
     if (unlimited) return;
     if (w.heals) {  // its charge comes back by reloadTime rounds, whole, at each of the original's 30 updates a second
         refill += step * 30 * std::floor(w.reload);
@@ -1428,7 +1441,7 @@ void Game::fire_alt(float t) {
 
 bool Game::drop(Veh& v, Seat& st, float t, int tm, int number) {
     const WeaponDef& w = st.alt;
-    if (v.wrecked || w.name.empty() || t < st.next_alt || !st.alt_ammo.take(t)) return false;
+    if (v.wrecked || w.name.empty() || t < st.next_alt || !st.alt_ammo.take(t, w)) return false;
     st.next_alt = t + w.interval;
     volley(v, static_cast<size_t>(&st - v.seats.data()), true, tm, number);
     return true;
@@ -1437,7 +1450,7 @@ bool Game::drop(Veh& v, Seat& st, float t, int tm, int number) {
 bool Game::fire_seat(Veh& v, size_t s, int tm, float t, int number) {
     Seat& st = v.seats[s];
     const WeaponDef& w = st.weapon;
-    if (v.wrecked || w.name.empty() || t < st.next_fire || !st.ammo.take(t)) return false;
+    if (v.wrecked || w.name.empty() || t < st.next_fire || !st.ammo.take(t, w)) return false;
     st.next_fire = t + w.interval;
     volley(v, s, false, tm, number);
     return true;
@@ -1494,7 +1507,7 @@ void Game::fire(float t) {
         float p[3];
         phys.character_position(player, p);
         heal(t, p, team, soldier_tmpl, player_hp, hand, hand_ammo, hand_next, last_shot, -1);
-    } else if (player >= 0 && !hand.name.empty() && !hand.looks && t >= hand_next && hand_ammo.take(t)) {
+    } else if (player >= 0 && !hand.name.empty() && !hand.looks && t >= hand_next && hand_ammo.take(t, hand)) {
         hand_next = t + hand.interval;
         if (hand.detonates) return last_shot = t, set_off(-1);
         float p[3], d[3] = {std::sin(cam.yaw) * std::cos(cam.pitch), std::sin(cam.pitch), std::cos(cam.yaw) * std::cos(cam.pitch)}, pos[3], vel[3];
@@ -1739,10 +1752,20 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
     return out;
 }
 
-// shortcut: guessed; no damage landing under 10 m/s (a 5 m drop), a full soldier's hit points at 20 m/s (20 m)
-float Game::fall_damage(int character, float full) {
-    float v = phys.take_landing(character);
-    return v > 10 ? full * (v - 10) / 10 : 0.0f;
+// GameServer::handleCollisionLandOrWater. shortcut: what is not the terrain counts as material 0, like most of it.
+float Game::fall_damage(int character, const std::string& tmpl) {
+    float cos = 1, drop = 0, p[3];
+    const float v = phys.take_landing(character, &cos, &drop);
+    if (!(v > 8)) return 0;
+    phys.character_position(character, p);
+    const int m = std::fabs(p[1] - ground(p[0], p[2])) < 0.5f ? ground_material(p[0], p[2]) : 0;
+    const float d = damage.damage(m, 40) * fall_share(v, cos, drop) * template_number(tmpl, "speedmod", 0.5f);
+    return d > 1 ? d : 0.0f;
+}
+
+void Game::open_chute(int character) {
+    const auto s = strides_.find(character);
+    if (chute_k > 0 && s != strides_.end() && s->second.falling) phys.open_parachute(character, chute_k);
 }
 
 // Swimming, ladders, free falls, an open parachute and jumps (animations/AnimationStates{Swim,Climb,Parachute}.con,
@@ -1765,7 +1788,7 @@ bool Game::motion_states(int ch, float forward, SoldierView& v) const {
     return true;
 }
 
-void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def, const Ammo& ammo, float shot, int pose) const {
+void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def, const Ammo& ammo, float shot, int pose, float raised) const {
     if (ammo.reloading(now)) {
         v.upper = (pose == 2 ? "ub_liereload" : "ub_standreload") + w, v.upper_hold = ammo.reload_until - def.reload;
         v.weapon = "weaponreload" + w, v.weapon_hold = v.upper_hold, v.span = def.reload;
@@ -1775,6 +1798,8 @@ void Game::arm_states(SoldierView& v, const std::string& w, const WeaponDef& def
         // fireOnce weapons (pistols, rifles, bazooka): their fire states play once (c_AsmPlayOnce), from the shot; looped
         // at the clock's phase the pistol's slide could show anywhere in its travel
         if (def.fire_once) v.upper_hold = v.weapon_hold = shot;
+    } else if (now - raised < 1) {  // just taken in hand: a second, which a shot cuts short
+        v.upper = (pose == 2 ? "ub_lieraiseweapon" : pose == 1 ? "ub_crouchraiseweapon" : "ub_standraiseweapon") + w, v.upper_hold = raised;
     }
     // Empty with no magazine left (an empty one with spares starts reloading): WeaponOutOfAmmo<w>, played once from
     // the last shot and held at its end, locks the pistol's slide / the bolt back.
@@ -2410,7 +2435,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             // Mouse right turns right, mouse down lowers the gun (the player's mapping).
             phys.look(v.id, std::clamp(yaw_err / 10, -1.0f, 1.0f), std::clamp(-pitch_err / 5, -1.0f, 1.0f), b.vseat);
             float tol = v.plane && b.vseat == 0 ? 6.0f : 3.0f;  // a pilot's fixed guns: a wider cone (guessed)
-            if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t)) {
+            if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t, st.weapon)) {
                 st.next_fire = t + st.weapon.interval * (st.weapon.interval > 1 ? 1.0f : 2.0f);
                 std::normal_distribution<float> err(0.0f, 0.01f * aim_scale(opt.ai_skill));
                 const float off[3] = {err(rng), err(rng), err(rng)};
@@ -2655,6 +2680,10 @@ void Game::think(float t, float step) {
             phys.walk(b.ch, 0, 0, false), b.moving = false;
             continue;
         }
+        if (b.veh < 0)
+            if (const float d = fall_damage(b.ch, b.tmpl); d > 0) hurt(b, d, 0);
+        if (b.dead) continue;
+        if (b.veh < 0 && !b.human) open_chute(b.ch);  // ours: at once, the original AI's moment is unread
         float eye[3] = {b.pos[0], b.pos[1] + body_height(b.posture) - 0.2f, b.pos[2]};
         int own_veh = b.veh >= 0 ? vehicles[static_cast<size_t>(b.veh)].id : -1;
         if (b.veh >= 0) seat_point(vehicles[static_cast<size_t>(b.veh)], static_cast<size_t>(b.vseat), eye);
@@ -2738,7 +2767,7 @@ void Game::think(float t, float step) {
             phys.walk(b.ch, 0, 0, false);
             // shortcut: in a fight scouts lie down and the others crouch (the original AI's choice is unread)
             if (int want = b.kit == 0 ? 2 : 1; b.posture != want && phys.set_posture(b.ch, want)) b.posture = want;
-            b.ammo.tick(t, b.weapon), b.side_ammo.tick(t, b.sidearm);
+            b.ammo.tick(t, b.weapon, step), b.side_ammo.tick(t, b.sidearm, step);
             bool side = on_sidearm(b, t);
             const WeaponDef& gun = side ? b.sidearm : b.weapon;
             Ammo& gun_ammo = side ? b.side_ammo : b.ammo;
@@ -2758,7 +2787,7 @@ void Game::think(float t, float step) {
                 ++grenades_thrown;
                 continue;
             }
-            if (dist > 0.5f && t - b.seen_at > 0.7f && t >= b.next_fire && !gun.name.empty() && gun_ammo.take(t)) {
+            if (dist > 0.5f && t - b.seen_at > 0.7f && t >= b.next_fire && !gun.name.empty() && gun_ammo.take(t, gun)) {
                 b.next_fire = t + 2 * gun.interval;
                 float dir[3] = {d[0] / dist + err(rng), d[1] / dist + err(rng), d[2] / dist + err(rng)};
                 float l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]), pos[3], vel[3];
@@ -2955,7 +2984,7 @@ void Game::think(float t, float step) {
     }
     for (Veh& v : vehicles)
         for (Seat& st : v.seats) {
-            st.ammo.tick(t, st.weapon), st.alt_ammo.tick(t, st.alt);
+            st.ammo.tick(t, st.weapon, step), st.alt_ammo.tick(t, st.alt, step);
             st.dev.update(st.weapon, 0, false, false, false, step * 30), st.alt_dev.update(st.alt, 0, false, false, false, step * 30);
         }
     supply(step);
@@ -3204,10 +3233,8 @@ void Game::step(float t, float dt, const GameInput& in) {
         }
         if (in.prone) lying = !lying;
         if (in.view && cur < 0 && fp_parts) first_person = !first_person;
-        // Space pressed while falling opens the parachute (shortcut: the original's key and opening rules unread).
-        if (in.jump && !jump_held && cur < 0 && !player_dead && !phys.character_on_ground(player) && chute_k > 0) phys.open_parachute(player, chute_k);
-        jump_held = in.jump;
-        if (float d = fall_damage(player, hitpoints(soldier_tmpl)); d > 0 && !player_dead && !opt.client) {
+        if (in.select == 8 && cur < 0 && !player_dead) open_chute(player);  // the original's key, 9
+        if (float d = fall_damage(player, soldier_tmpl); d > 0 && !player_dead && !opt.client) {
             player_hp -= d;
             std::printf("fall: %.1f damage\n", d);
             float p[3];
@@ -3542,7 +3569,7 @@ void Game::pose() {
                           : std::fabs(move_f) > 0.1f || std::fabs(move_r) > 0.1f ? "ub_runforward" + held : "ub_standaim" + held;
         SoldierView me;
         me.first = sol_first, me.parts = sol_parts, me.lower = lower_state, me.upper = held.empty() ? "" : upper;
-        if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture);
+        if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture, raised_);
         if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
         if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
         else if (player_dead) death_view(player, strides_[player].dead_at, me);
@@ -3747,6 +3774,7 @@ HudInfo Game::hud_info() const {
                 // the primary is the seat's weapon, the secondary its alternate (a tank's coaxial gun, bombs)
                 const Ammo& am = i == 0 ? st.ammo : st.alt_ammo;
                 const WeaponDef& wd = i == 0 ? st.weapon : st.alt;
+                vw.heat = std::min(am.heat, 1.0f);
                 if (!wd.name.empty() && !am.unlimited)
                     vw.rounds = am.rounds, vw.frac = std::clamp(static_cast<float>(am.rounds) / static_cast<float>(std::max(1, wd.mag_size)), 0.0f, 1.0f);
                 h.vehicle_weapons.push_back(vw);

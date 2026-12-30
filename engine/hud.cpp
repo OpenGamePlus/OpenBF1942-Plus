@@ -253,7 +253,11 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
             float x = (n == 1 || i == 1) ? 670 : 550;
             // reload bar: green and segmented in the capture (the vehicle health bar's art, shrunk); heat: the empty heat bar
             if (vw.bar == 1) V(x, 547, 24.4f, 41, "menu/texture/ingame/vehicle_healthbar_full_32x64", 0, 0, 1, 1);
-            else if (vw.bar == 2) V(x, 545, 32, 64, "menu/texture/ingame/heatbar_empty_32x64", 0, 0, 1, 1);
+            else if (vw.bar == 2) {
+                V(x, 545, 32, 64, "menu/texture/ingame/heatbar_empty_32x64", 0, 0, 1, 1);
+                const float hot = 42 * vw.heat;
+                if (hot > 0) V(x, 545 + 42 - hot, 32, hot, "menu/texture/ingame/heatbar_full_32x64", 0, (42 - hot) / 64, 1, 42 / 64.0f);
+            }
             const float fill = 64 * std::clamp(vw.frac, 0.0f, 1.0f);
             V(x + 19, 525.5f, 32, 64, "menu/texture/ingame/ammobar_empty_32x64", 0, 0, 1, 1);
             V(x + 19, 525.5f + 64 - fill, 32, fill, "menu/texture/ingame/ammobar_full_32x64", 0, (64 - fill) / 64, 1, 1);

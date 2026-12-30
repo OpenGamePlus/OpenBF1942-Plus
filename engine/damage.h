@@ -28,6 +28,9 @@ struct DamageTable {
 // angleMod 0: full effect, 1: none) and by how far the shot flew (ProjectileTemplate's minDamage, distToStartLoseDamage,
 // distToMinDamage). The original's GameServer::handleCollisionForProjectile and Projectile::getDamage.
 float angle_share(float cos, float angle_mod);
+// What a soldier takes landing at `speed` m/s, `drop` metres below where he left the ground: times the damage of the
+// ground on his material and his speedMod. The original's GameServer::handleCollisionLandOrWater.
+float fall_share(float speed, float cos, float drop);
 float range_share(float minimum, float start, float end, float flown);
 // An explosion's share at d (from its centre) of the given radius; d[1] counts yModOnExplosion times.
 float blast_share(const float d[3], float radius, float y_mod);

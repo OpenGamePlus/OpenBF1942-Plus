@@ -940,6 +940,46 @@ int main() {
         assert(phys.character_on_ground(ch) && !phys.parachute_open(ch) && land > 7 && land < 8.5f && phys.take_landing(ch) == 0);
     }
 
+    // A fall: how fast, how square and from how high he lands; pushed under a parachute he drifts that way and sinks slower.
+    {
+        Heightmap hm;
+        hm.n = 32, hm.y_scale = 1, hm.h.assign(32 * 32, 0);
+        Physics phys(hm, 128, -1);
+        const int ch = phys.add_character(64, 8, 64);
+        float cos = 0, drop = 0, speed = 0;
+        for (int i = 0; i < 180 && speed == 0; ++i) phys.step(1.0f / 60), speed = phys.take_landing(ch, &cos, &drop);
+        assert(std::fabs(speed - std::sqrt(2 * 14.73f * 8)) < 0.5f && cos > 0.99f && std::fabs(drop - 8) < 0.2f);
+        phys.place_character(ch, 20, 300, 64);
+        phys.open_parachute(ch, 0.24f);
+        float p0[3], p1[3];
+        for (int i = 0; i < 361; ++i) {
+            if (i == 360) phys.character_position(ch, p0);
+            phys.steer(ch, 30, 0, false, 1.0f / 60), phys.step(1.0f / 60);
+        }
+        phys.character_position(ch, p1);
+        assert(std::fabs((p1[0] - p0[0]) * 60 - 10.6f) < 0.5f && std::fabs((p0[1] - p1[1]) * 60 - 5.2f) < 0.4f);
+        // GameServer::handleCollisionLandOrWater: nothing under 8 m/s, then with the square of what is over it and of the height
+        assert(fall_share(7.9f, 1, 20) == 0 && std::fabs(fall_share(10, 1, 1.5f) - 4) < 1e-3f && std::fabs(fall_share(10, 0.5f, 1.5f) - 0.5f) < 1e-3f);
+        assert(std::fabs(fall_share(18, 0.5f, 6) - 100 * 25) < 0.1f && std::fabs(fall_share(38, 0.5f, 0) - 900) < 0.1f);
+    }
+
+    // A machine gun's heat: 0.04 a shot less a step's cooling, about 40 shots of the 55 there is time for, then 2 s of rest; and a pause between bursts saves it.
+    {
+        WeaponDef mg;
+        mg.heat = 0.04f, mg.cool = 0.4f, mg.heat_delay = 2, mg.interval = 0.1f;
+        Ammo a = Ammo::full(mg);
+        int shots = 0;
+        float t = 0, last = 0;
+        for (; t < 5.5f; t += 1 / 60.0f) {
+            a.tick(t, mg, 1 / 60.0f);
+            if (t >= last && a.take(t, mg)) ++shots, last = t + mg.interval;
+        }
+        assert(shots >= 36 && shots <= 43 && a.heat > 0.9f);
+        Ammo b = Ammo::full(mg);
+        assert(b.take(0, mg)), b.tick(0.05f, mg, 0.05f), assert(b.heat > 0.039f);
+        b.tick(0.2f, mg, 0.1f), assert(b.heat == 0);
+    }
+
     // Soldier: lands on the ground, walks 5 m in 1 s, jumps, and swims with the head above water.
     {
         Heightmap hm;
@@ -978,14 +1018,14 @@ int main() {
         for (int i = 0; i < 15; ++i) phys.steer(ch, 0, -6, false, 1.0f / 60), phys.step(1.0f / 60);
         phys.character_velocity(ch, v);
         assert(v[2] > 3 && v[2] < 3.6f && !phys.character_on_ground(ch));
-        {  // Ladder: a 5 m box 1 m ahead; walking into it climbs (2.5 m/s), stopping holds on, backing off climbs down
+        {  // Ladder: a 5 m box 1 m ahead; walking into it climbs (4.3 m/s), stopping holds on, backing off climbs down
             Physics lad(hm, 128, -1);
             float lo[3] = {63.5f, 0, 66}, hi[3] = {64.5f, 5, 66.1f};
             lad.add_ladder(lo, hi);
             int cl = lad.add_character(64, 0.1f, 65.2f);
             for (int i = 0; i < 30; ++i) lad.step(1.0f / 60);
             lad.walk(cl, 0, 1, false);
-            for (int i = 0; i < 60; ++i) lad.step(1.0f / 60);
+            for (int i = 0; i < 35; ++i) lad.step(1.0f / 60);
             lad.character_position(cl, p);
             assert(lad.character_climbing(cl) && p[1] > 1.5f && p[1] < 3);
             float held = p[1];
@@ -2453,6 +2493,13 @@ int main() {
             assert(find("menu/texture/ingame/vehicle_healthbar_full_32x64").h == 32);  // half of 64 rows (the first: health)
             assert(find("wi").x == 710);
             assert(find("menu/texture/ingame/ammobar_full_32x64").h == 16);  // a quarter of the magazine
+        }
+        {  // a machine gun's heat, half way up its bar
+            HudInfo v = info;
+            v.vehicle_icon = "vi", v.vehicle_weapons = {{"wi", 2, -1, 1, 0.5f}};
+            const std::vector<HudQuad> vq = hud_layout(f, v, 800, 600);
+            const auto full = std::find_if(vq.begin(), vq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/ingame/heatbar_full_32x64"; });
+            assert(full != vq.end() && full->h == 21 && full->y == 566);
         }
         {  // radio bar: closed, a button per key in its slot; open, the category above and the row below (empty keys skipped)
             HudInfo r = info;

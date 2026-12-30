@@ -343,10 +343,14 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     if (!t) return wd;
     std::string proj;
     bool muzzle_next = false;  // the last addTemplate was the muzzle effect: its setPosition follows
-    bool use_scope = false;
+    bool use_scope = false, charge = false;
     for (auto& [k, a] : t->props) {
         if (a.empty()) continue;
         if (k == "projectiletemplate") proj = a[0];
+        else if (k == "heataddwhenfire") wd.heat = std::clamp(num(a), 0.0f, 1.0f);
+        else if (k == "cooldownpersec") wd.cool = std::clamp(num(a), 0.0f, 100.0f);
+        else if (k == "timedelayonoverheat") wd.heat_delay = std::clamp(num(a), 0.0f, 60.0f);
+        else if (k == "velocitydependentonheat") charge = num(a) != 0;  // a grenade: how hard it is thrown
         else if (k == "projectileposition") parse_vec3(a[0], wd.from);
         else if (k == "addrootspeed") wd.root_speed = std::atoi(a[0].c_str()) != 0;
         else if (k == "addfirearmsposition" && wd.barrels.size() < 32) {
@@ -386,6 +390,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         } else if (k == "setposition" && muzzle_next) parse_vec3(a[0], wd.muzzle_pos);
     }
     wd.detonates = lower(name) == "detonator";  // by its name, as the original's BFSoldierTemplate::init
+    if (charge) wd.heat = 0;  // shortcut: thrown as if fully charged, whatever the key's time down
     if (wd.heals || wd.detonates || wd.looks) {  // no projectile
         if (!use_scope) wd.scope.clear();
         if (wd.looks) wd.projectile = lower(proj);
@@ -581,7 +586,9 @@ struct Physics::Impl {
         int posture = 0;
         float chute = 0;    // parachute drag per mass; 0 closed
         float fall = 0;     // downward speed last step in the air
-        float landing = 0;  // downward speed at the last touch-down
+        Vec3 falling = Vec3::sZero();  // and its whole velocity
+        float landing = 0, landing_cos = 1, drop = 0;  // as take_landing()
+        float left_y = 0;  // height of what it last stood on or held
         unsigned jumps = 0, landings = 0;  // counts, for sounds: jumps taken, touch-downs above 3 m/s
         bool swimming = false;  // head held at the surface
         int ladder = 0;  // on a ladder: 1 climbing up, -1 down, 2 holding on; 0 off
@@ -1506,6 +1513,8 @@ void Physics::projectile_ids(std::vector<int>& out) const {
     for (auto& s : p_->shots) out.push_back(s.id);
 }
 
+constexpr float kClimb = 0.7f * 6.13f;  // the climbing states' setSpeed 0.7, of the running speed (BFSoldier::handleClimbAction)
+
 // The jump rises 0.93 m, as on the Berlin recording. A swimmer's feet hang 1.4 m under the surface, as the original's
 // (BFSoldier::updateSwimming holds the soldier's position, 1 m above the feet, 0.4 m under).
 void Physics::Impl::soldier(Soldier& s) {
@@ -1514,22 +1523,29 @@ void Physics::Impl::soldier(Soldier& s) {
     Vec3 v = Vec3(0, vel.GetY(), 0);
     if (ch.GetGroundState() == CharacterBase::EGroundState::OnGround && vel.GetY() - ch.GetGroundVelocity().GetY() < 0.1f) {
         if (s.fall > 3) ++s.landings;
-        if (s.fall > 0) s.landing = s.fall, s.fall = 0;
+        if (s.fall > 0) {
+            s.landing = s.falling.Length(), s.landing_cos = std::fabs(s.falling.NormalizedOr(Vec3::sAxisY()).Dot(ch.GetGroundNormal()));
+            s.drop = s.left_y - static_cast<float>(ch.GetPosition().GetY()), s.fall = 0;
+        }
+        s.left_y = static_cast<float>(ch.GetPosition().GetY());
         s.chute = 0;
         v = ch.GetGroundVelocity();
         s.carry = Vec3(v.GetX(), 0, v.GetZ());
         if (s.jump) v += Vec3(0, 5.1f, 0), ++s.jumps;
     } else {
         v += s.carry + g * kStep;
-        if (s.chute > 0 && v.GetY() < 0) v.SetY(v.GetY() + s.chute * v.GetY() * v.GetY() * kStep);  // drag up, against the fall
+        if (s.chute > 0) {  // drag against the whole way, and what he wants pushes instead of moving him
+            v += (s.want - v * (s.chute * v.Length())) * kStep;
+            s.carry = Vec3(v.GetX(), 0, v.GetZ());
+        }
         s.fall = std::max(0.0f, -v.GetY());
     }
     float feet = static_cast<float>(ch.GetPosition().GetY());
     // Ladders: within 0.6 m of a ladder's box (feet from 0.5 m below its foot to its top), walking towards it climbs,
-    // walking away while off the ground climbs down, standing still holds on. shortcut: 2.5 m/s and the reach are
-    // guesses; the original's ladder rules (c_CGLadders) are unread.
+    // walking away while off the ground climbs down, standing still holds on. shortcut: the reach is a guess; the
+    // original takes hold when he touches the ladder's mesh.
     s.ladder = 0;
-    Vec3 move = s.want;
+    Vec3 move = s.chute > 0 ? Vec3::sZero() : s.want;
     {
         Vec3 pos = ch.GetPosition();
         float px = static_cast<float>(pos.GetX()), pz = static_cast<float>(pos.GetZ());
@@ -1543,10 +1559,10 @@ void Physics::Impl::soldier(Soldier& s) {
             bool grounded = ch.GetGroundState() == CharacterBase::EGroundState::OnGround;
             float wl = std::sqrt(wx * wx + wz * wz);
             if (wl > 0.5f && toward > 0) {  // up, held at the ladder until its last metre, where it steps off on top
-                v = Vec3(0, 2.5f, 0), s.ladder = 1;
+                v = Vec3(0, kClimb, 0), s.ladder = 1;
                 if (feet < l.hi[1] - 1) move = Vec3::sZero();
             }
-            else if (wl > 0.5f && !grounded) v = Vec3(0, -2.5f, 0), s.ladder = -1, move = Vec3::sZero();
+            else if (wl > 0.5f && !grounded) v = Vec3(0, -kClimb, 0), s.ladder = -1, move = Vec3::sZero();
             else if (!grounded) v = Vec3::sZero(), s.ladder = 2;
             else break;
             s.fall = 0, s.jump = false, s.carry = Vec3::sZero();
@@ -1555,9 +1571,11 @@ void Physics::Impl::soldier(Soldier& s) {
     }
     s.swimming = feet < water - (s.swimming ? 1.1f : 1.3f);  // around the 1.4 m hold depth, with a margin against flicker
     if (s.swimming) s.carry = Vec3::sZero();
+    if (s.swimming || s.ladder) s.left_y = feet;
     if (feet < water - 1.4f) v.SetY(std::max(v.GetY(), (water - 1.4f - feet) * 2.0f)), s.fall = 0, s.chute = 0;  // swim: head above the surface
     s.jump = false;
     ch.SetLinearVelocity(v + move);
+    if (s.fall > 0) s.falling = v + move;
     CharacterVirtual::ExtendedUpdateSettings es;
     ch.ExtendedUpdate(kStep, g, es, sys.GetDefaultBroadPhaseLayerFilter(kMoving), sys.GetDefaultLayerFilter(kMoving), {}, {}, temp);
     if (!s.body) return;
@@ -1580,7 +1598,11 @@ Ref<Shape> soldier_shape(int posture) {  // a capsule of radius 0.3 standing on 
 }
 }  // namespace
 
-void Physics::open_parachute(int character, float k) { p_->soldiers.at(static_cast<size_t>(character)).chute = std::max(0.0f, k); }
+void Physics::open_parachute(int character, float k) {
+    auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    if (s.chute <= 0) s.carry += s.want, s.want = Vec3::sZero();  // he keeps his way
+    s.chute = std::max(0.0f, k);
+}
 bool Physics::parachute_open(int character) const { return p_->soldiers.at(static_cast<size_t>(character)).chute > 0; }
 void Physics::add_ladder(const float lo[3], const float hi[3]) { p_->ladders.push_back({{lo[0], lo[1], lo[2]}, {hi[0], hi[1], hi[2]}}); }
 size_t Physics::ladders() const { return p_->ladders.size(); }
@@ -1591,7 +1613,12 @@ void Physics::character_steps(int character, unsigned& jumps, unsigned& landings
     const auto& s = p_->soldiers.at(static_cast<size_t>(character));
     jumps = s.jumps, landings = s.landings;
 }
-float Physics::take_landing(int character) { return std::exchange(p_->soldiers.at(static_cast<size_t>(character)).landing, 0.0f); }
+float Physics::take_landing(int character, float* cos, float* drop) {
+    auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    if (cos) *cos = s.landing_cos;
+    if (drop) *drop = s.drop;
+    return std::exchange(s.landing, 0.0f);
+}
 
 bool Physics::set_posture(int character, int posture) {
     auto& s = p_->soldiers.at(static_cast<size_t>(character));
@@ -1616,6 +1643,7 @@ int Physics::add_character(float x, float y, float z) {
     cs->mInnerBodyLayer = kMoving;
     Impl::Soldier s;
     s.ch = new CharacterVirtual(cs, RVec3(x, y, z), Quat::sIdentity(), &p_->sys);
+    s.left_y = y;
     p_->soldiers.push_back(s);
     return static_cast<int>(p_->soldiers.size() - 1);
 }
@@ -1627,8 +1655,8 @@ void Physics::walk(int character, float vx, float vz, bool jump) {
 }
 
 // Measured on the original server's soldier: at most 50 m/s2 on the ground, a jump keeps three quarters of the speed,
-// and in the air the keys only pull, 0.75 m/s2 for each m/s wanted. shortcut: full control in water, on ladders and
-// under a parachute, whose rules are unread.
+// and in the air the keys only pull, 0.75 m/s2 for each m/s wanted. Under a parachute it is a push, in m/s2.
+// shortcut: full control in water and on ladders, whose rules are unread.
 void Physics::steer(int character, float vx, float vz, bool jump, float dt) {
     auto& s = p_->soldiers.at(static_cast<size_t>(character));
     const Vec3 to(std::isfinite(vx) ? vx : 0.0f, 0, std::isfinite(vz) ? vz : 0.0f);
@@ -1653,7 +1681,7 @@ void Physics::place_character(int character, float x, float y, float z, int aboa
     const Vec3 v = aboard < 0 ? Vec3::sZero() : p_->sys.GetBodyInterface().GetPointVelocity(p_->vehicles.at(static_cast<size_t>(aboard)).id, RVec3(x, y, z));
     s.carry = Vec3(v.GetX(), 0, v.GetZ());
     s.ch->SetLinearVelocity(v);
-    s.fall = 0;  // nor the ground, and its motion, of where he was
+    s.fall = 0, s.left_y = y;  // nor the ground, and its motion, of where he was
     s.ch->RefreshContacts(p_->sys.GetDefaultBroadPhaseLayerFilter(kMoving), p_->sys.GetDefaultLayerFilter(kMoving), {}, {}, p_->temp);
 }
 

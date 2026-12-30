@@ -202,7 +202,7 @@ How a person's soldier gets to those speeds (`Game::walk`, `Physics::steer`; rea
 - Two bytes, ahead and right (±127, the state's 0x1000 field): a held key adds 20 per action of 1/30 s, a released one takes 12 off, the opposite key starts again from 0. Speed = top speed × (byte / 127)², so a run takes 7 actions to build up and 11 to stop.
 - On the ground the velocity changes by at most 50 m/s² (measured), which shows when turning back and when landing.
 - A jump keeps three quarters of the speed; in the air the keys add 0.75 m/s² for each m/s they ask for, so a jump can hardly be steered.
-- Bots go straight to their speed. In water, on ladders and under a parachute the keys keep full control (the original's rules there are unread).
+- Bots go straight to their speed. In water and on ladders the keys keep full control (the original's rules there are unread).
 
 Postures (left ctrl held crouches, Z toggles prone):
 - The capsule shrinks to 1.2 m crouching and 0.7 m prone. It stays upright when prone, not lying along the body.
@@ -213,13 +213,13 @@ Postures (left ctrl held crouches, Z toggles prone):
 
 Ladders:
 - Ladders are `SimpleObject`s with `addToCollisionGroup c_CGLadders` (17 templates in bf1942; placed: Aberdeen 8, Bocage 7, Wake 5, Kharkov 4, Omaha Beach 1, Battle of Britain 14, Berlin none). Each placed one becomes a climbable box: the world bounds of its collision mesh.
-- Within 0.6 m of the box, feet from 0.5 m below its foot to its top: walking towards it climbs at 2.5 m/s, held at the ladder until the last metre so it steps off on top; walking away while off the ground climbs down; no input holds on. Speeds and reach are guesses (the original's ladder rules are unread); tested on a synthetic ladder. Bots climb when they walk into one (one extra stuck sidestep on Aberdeen in the 78-level sweep, all else unchanged).
+- Within 0.6 m of the box, feet from 0.5 m below its foot to its top: walking towards it climbs at 4.3 m/s (the climbing states' `setSpeed 0.7` of the running speed, `BFSoldier::handleClimbAction`), held at the ladder until the last metre so it steps off on top; walking away while off the ground climbs down; no input holds on. The reach is a guess: the original takes hold on touching the mesh, turns the soldier to the ladder and lets go 0.8 m under its top; tested on a synthetic ladder. Bots climb when they walk into one (one extra stuck sidestep on Aberdeen in the 78-level sweep, all else unchanged).
 
 Parachute and falls:
-- `setParachuteDrag 24` is used as a quadratic drag over `mass 100`, so the soldier sinks at about 7.6 m/s (√(g/k) = 7.8 with g 14.73, less the explicit step). `setParachuteSpeed 30` is not read.
-- Space pressed while falling opens it (the jump's own press does not), and it closes on landing. The `Parachute` model is drawn above the soldier while it is open, with its origin (the harness) 1.3 m up at the shoulders, fitted by eye on a screenshot.
-- Landing faster than 10 m/s costs hit points, all of them at 20 m/s; both values are guessed.
-- Bots take no fall damage.
+- A free fall (`ParachuteFall`) begins faster than 8 m/s down and more than 10 m above the terrain; the keys do nothing in it, and only from it does `c_PIMenuSelect9` (key 9) open the parachute (`BFSoldier::handleUpdate`, `handleMessage`). It closes on landing. Ours opens the bots' at once (the AI's moment is unread).
+- Open, the keys do nothing either: `setParachuteSpeed 30` is an acceleration (m/s²) the way he faces, against a drag with the square of his speed. The original's drag is `setParachuteDrag 24` × the area of his bounding box / `mass 100`; we take the area as 1 (**unverified**: no recording has a parachute), so he goes 10.6 m/s forwards and sinks 5.2 m/s. The original pushes in free fall too, the way the camera looks; not done until measured.
+- The `Parachute` model is drawn above the soldier while it is open, with its origin (the harness) 1.3 m up at the shoulders, fitted by eye on a screenshot.
+- Landing (`GameServer::handleCollisionLandOrWater`, implemented, bots too): v = impact speed − 8 m/s, nothing below. h = metres fallen from the last ground, less 1. Damage = v² × max(1, h)² × angle × the ground's damage on material 40 (0.03 on terrain) × the soldier's `speedMod` (0.5), if over 1. Angle = cos³ to the ground's normal, rising to 1 between h 1 and 2, and between 18 and 38 m/s. So 5 m cost 4 of the 30 hit points, 6 m 10, 7 m 22, 8 m kill. A kit's damping is left out.
 
 Getting in: the nearest vehicle within 5 m + half its length (not yet the `EntryPoint` radius). Getting out: at the vehicle's `setSoldierExitLocation` (Willys: −1.5/0/−0.8, left rear).
 

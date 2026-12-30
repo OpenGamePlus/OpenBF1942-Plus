@@ -35,7 +35,7 @@ void Game::arm(Bot& b, size_t slot) {
     if (slot >= b.loadout.size() || slot == b.slot) return;
     b.loadout[b.slot].second = b.ammo;
     b.loadout[b.slot].second.reload_until = -1;  // as select(): switching away cancels a reload
-    b.slot = slot, b.weapon = b.loadout[slot].first, b.ammo = b.loadout[slot].second, b.next_fire = now + 0.3f;
+    b.slot = slot, b.weapon = b.loadout[slot].first, b.ammo = b.loadout[slot].second, b.raised = now;
 }
 
 void Game::enter(Bot& b, size_t bi) {
@@ -88,12 +88,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
         b.moving = false, b.fire_held = in.fire;
         return;
     }
-    if (float d = fall_damage(b.ch, hitpoints(b.tmpl)); d > 0) {
-        hurt(b, d, 0);
-        if (b.dead) return;
-    }
-    if (in.jump && !b.jump_held && !phys.character_on_ground(b.ch) && chute_k > 0) phys.open_parachute(b.ch, chute_k);  // a press of its own: not the jump's
-    b.jump_held = in.jump;
+    if (in.select == 8) open_chute(b.ch);
     if (in.prone) b.lying = !b.lying;
     if (int want = b.lying ? 2 : in.crouch ? 1 : 0; want != b.posture && phys.set_posture(b.ch, want)) b.posture = want;
     const size_t next = charge_slot(b.loadout, b.slot, b.ammo, in.alt_fire && !b.alt_held, in.select);
@@ -110,7 +105,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (!pull || b.weapon.name.empty()) return;
     if (b.weapon.looks) return place_scout_camera(b, bi);
     if (b.weapon.heals) return heal(t, b.pos, b.team, b.tmpl, b.hp, b.weapon, b.ammo, b.next_fire, b.last_shot, static_cast<int>(bi));
-    if (t < b.next_fire || !b.ammo.take(t)) return;
+    if (t < b.next_fire || !b.ammo.take(t, b.weapon)) return;
     b.next_fire = t + b.weapon.interval;
     if (b.weapon.detonates) return b.last_shot = t, set_off(static_cast<int>(bi));
     shoot(b, bi);
@@ -234,7 +229,7 @@ void Game::soldier_view(const Bot& b, SoldierView& v) const {
     }
     std::string upper = b.posture == 2 ? "ub_lie" + w : b.posture == 1 ? "ub_crouch" + w : b.moving ? "ub_runforward" + w : "ub_standaim" + w;
     v.upper = w.empty() ? "" : upper;
-    if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture);
+    if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture, b.raised);
     if (seat) v.lower = seat->lower, v.upper = seat->upper, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
     else if (b.veh < 0) motion_states(b.ch, b.human ? b.move_f : b.moving ? 1.0f : 0.0f, v);
 }
@@ -445,7 +440,7 @@ void Game::show_vehicle(Veh& v, const VehicleState& s, const VehicleState* befor
         if (before && !fresh)  // rounds gone since the last update: shots. shortcut: a weapon without a limit shows none
             if (auto was = before->ammo.find(part); was != before->ammo.end() && was->second[0] > a[0])
                 for (int each = (main ? st.weapon : st.alt).rounds_a_shot(), n = std::min((was->second[0] - a[0] + each - 1) / each, 4); n > 0; --n) {
-                    ammo.rounds = std::max(ammo.rounds, each), ammo.reload_until = -1, st.next_fire = st.next_alt = 0;
+                    ammo.rounds = std::max(ammo.rounds, each), ammo.reload_until = -1, ammo.heat = 0, st.next_fire = st.next_alt = 0;
                     if (main) fire_seat(v, static_cast<size_t>(k), v.team, now);
                     else drop(v, st, now, v.team);
                 }

@@ -74,6 +74,7 @@ struct WeaponDef {
     std::string name;                   // lower-case FireArms template: its drawn part is the muzzle
     float velocity = 0, interval = 0.1f;  // velocity (m/s); 1 / roundOfFire (rounds per second: Sherman 0.35, MG42 15)
     float ttl = 10;                     // projectile timeToLive
+    float heat = 0, cool = 0, heat_delay = 0;  // heatAddWhenFire a shot (full at 1), coolDownPerSec, timeDelayOnOverheat; 0: never hot
     float gravity = 1;                  // projectile gravityModifier: x the world gravity (bullets 0, a bazooka's rocket 0.2)
     float from[3] = {};                 // projectilePosition: where the shot leaves, on the weapon
     bool root_speed = true;             // addRootSpeed: the shot keeps the speed of what carries the weapon
@@ -306,7 +307,9 @@ public:
     // Parachute: quadratic drag on the fall, k = setParachuteDrag / mass (24 / 100: about 6.4 m/s); closes on landing.
     void open_parachute(int character, float k);
     bool parachute_open(int character) const;
-    float take_landing(int character);  // downward speed of the last landing (m/s), then 0
+    // Speed at the last touch-down since the last call, 0 if none; its cosine with the ground's normal, and how far below
+    // the ground (or ladder, water, spawn point) he left it was.
+    float take_landing(int character, float* cos = nullptr, float* drop = nullptr);
     void character_steps(int character, unsigned& jumps, unsigned& landings) const;  // running counts (landings above 3 m/s)
     bool character_swimming(int character) const;  // in water deep enough to swim
     bool character_climbing(int character) const;  // on a ladder, moving up or down

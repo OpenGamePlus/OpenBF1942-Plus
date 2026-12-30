@@ -185,6 +185,8 @@ struct Ammo {
     bool unlimited = true;
     static Ammo full(const WeaponDef& w);
     bool take(float t);    // one round; an empty magazine starts the reload
+    bool take(float t, const WeaponDef& w);  // and its heat: full, the weapon rests for its timeDelayOnOverheat first
+    float heat = 0, rest_until = -1, cool_from = 0;  // 1: too hot to fire; cools once the shot's interval is over
     void reload(float t, const WeaponDef& w);  // starts one if a spare magazine is left and none is running
     void tick(float t, const WeaponDef& w, float step = 0);  // a finished reload fills the magazine; a healing pack recovers
     bool reloading(float t) const { return t < reload_until; }
@@ -524,7 +526,7 @@ private:
         Ammo wrench_charge;
         int patient = -1;  // the vehicle it goes to mend; a medic: the soldier (index in bots, their number: the player)
         float next_patient = 0, next_mend = 0;
-        float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10;
+        float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
         bool was_reloading = false;
         int target = -2;  // -2 nobody, -1 the player, else a bot
         float check_at = 0, check_pos[2] = {}, detour_until = 0, detour_side = 1;  // getting unstuck
@@ -547,7 +549,7 @@ private:
         bool person = false;       // a client's game: not one of the server's bots (human is set for all)
         // Someone plays it: driven by the input that came over the network. Its weapons; the one in hand is `weapon`.
         int spawn_group = 0;       // chosen on the spawn screen
-        bool human = false, wants_spawn = false, fire_held = false, jump_held = false, lying = false;
+        bool human = false, wants_spawn = false, fire_held = false, lying = false;
         GameInput in;
         float pitch = 0, move_f = 0, move_r = 0;
         float pace[2] = {};  // a human's, see Game::walk
@@ -725,7 +727,6 @@ private:
     void refill_loadout();
     void equip_player(int kit);  // from own_armory_
     bool was_dead_ = false;      // when the spawn screen last looked
-    bool jump_held = false;
     bool fire_held = false;  // trigger held last step (fireOnce weapons)
     bool zoomed = false, alt_held_ = false;  // on foot: zoom toggled by the alternate trigger
     float unzoomed_until_ = 0;              // a bolt-action shot drops the zoom until then (unZoomBetweenFireTime)
@@ -733,7 +734,7 @@ private:
     float last_shot = -10;   // the player's, game time
     bool was_reloading = false;
     // Upper-body and weapon states for a soldier holding `w`: firing (shot within the last moment), reloading.
-    void arm_states(SoldierView& v, const std::string& w, const WeaponDef& def, const Ammo& ammo, float shot, int pose) const;
+    void arm_states(SoldierView& v, const std::string& w, const WeaponDef& def, const Ammo& ammo, float shot, int pose, float raised) const;
     int posture = 0;         // the player's: 0 stand, 1 crouch, 2 prone
     size_t chute_first = 0, chute_parts = 0;  // the parachute's draw items (far below while closed)
     size_t fp_first = 0, fp_parts = 0;        // first-person arms and body (far below in third person)
@@ -745,7 +746,8 @@ private:
     float hands[3] = {-0.12f, -1.56f, 0.1f};  // center1pHands: the 1p rig's origin from the camera
     float hands_fov = 0.47f;                  // set1pFov: the arms' own vertical field of view, radians
     float chute_k = 0;                         // setParachuteDrag / mass of the player's soldier
-    float fall_damage(int character, float full);  // hit points lost on the last landing
+    float fall_damage(int character, const std::string& tmpl);  // hit points lost on the last landing
+    void open_chute(int character);            // the key's press: only out of a free fall
     bool lying = false;      // prone toggled on
     // setPoseCameraPos (CommonSoldierData.inc: 0.65, 0.12, -0.7) over the original's soldier position, 1 m above the feet
     static float eye_height(int p) { return p == 2 ? 0.3f : p == 1 ? 1.12f : 1.65f; }
@@ -761,7 +763,7 @@ private:
     std::vector<Placed> placed;
     void placed_charges();
     void set_off(int owner);  // the packs of a person (bot index) or of the player (-1)
-    float hand_next = 0, player_hp = 30, respawn_at = -1, now = 0;
+    float hand_next = 0, raised_ = -10, player_hp = 30, respawn_at = -1, now = 0;
     bool player_dead = false;
     float player_died_at = 0, player_died[3] = {};  // when and where, for the camera and the body
     std::vector<std::pair<float, HudInfo::FeedLine>> feed;  // (game time, line): kills, captures, destroyed vehicles
