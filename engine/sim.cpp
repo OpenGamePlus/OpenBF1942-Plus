@@ -1,6 +1,6 @@
 // Headless game runner: loads a level and runs the scripted demo of obf_mapview --shot without a window or GL.
 // usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])
-//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]
+//        [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots% [cpu%]] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]
 //        obf_sim <BF1942_DIR> <mod> <level> --net <loss %> [--mode m] [--max-players n] [--sim seconds]: a server and two clients in one
 //        process over a link that loses packets; compares what the clients were shown with the game. Fails on a difference.
 #include <algorithm>
@@ -320,7 +320,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::fprintf(stderr, "usage: obf_sim <BF1942_DIR> <mod> <level> (--play <team or soldier> [--kit 0-4] | --drive <vehicle> [--fire-ahead])\n"
-                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%%] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]\n"
+                             "       [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--friendly-fire percent] [--max-players n] [--sim seconds] [--nav-check]\n"
                              "       obf_sim <BF1942_DIR> <mod> <level> --net <loss %%> [--mode m] [--max-players n] [--sim seconds]\n");
         return 2;
     }
@@ -331,7 +331,7 @@ int main(int argc, char** argv) {
         std::string mode = "conquest";
         float sim_seconds = 10;
         float loss = -1;  // --net, 0-1
-        int skirmish[4] = {};  // --skirmish: skill, ratio, lives, percentage of bots
+        int skirmish[5] = {0, 0, 0, 0, 20};  // --skirmish: skill, ratio, lives, percentage of bots, of CPU (may be left out)
         for (int i = 4; i < argc; ++i) {
             if (!std::strcmp(argv[i], "--play") && i + 1 < argc) opt.play = argv[++i];
             else if (!std::strcmp(argv[i], "--drive") && i + 1 < argc) opt.drive = argv[++i];
@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
             else if (!std::strcmp(argv[i], "--friendly-fire") && i + 1 < argc) opt.friendly_fire = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 200.0f) / 100;
             else if (!std::strcmp(argv[i], "--net") && i + 1 < argc) loss = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 90.0f) / 100, opt.server = true;
             else if (!std::strcmp(argv[i], "--skirmish") && i + 4 < argc) {
-                for (int k = 0; k < 4; ++k) skirmish[k] = std::atoi(argv[++i]);
+                for (int k = 0; k < 5 && (k < 4 || (i + 1 < argc && argv[i + 1][0] != '-')); ++k) skirmish[k] = std::atoi(argv[++i]);
             }
             else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 36000.0f);
             else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
@@ -353,7 +353,7 @@ int main(int argc, char** argv) {
                 i += 5;
             }
         }
-        if (skirmish[0]) opt.skirmish(std::atoi(opt.play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3]);
+        if (skirmish[0]) opt.skirmish(std::atoi(opt.play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3], skirmish[4]);
         Level level(argv[1], argv[2], argv[3], mode);
         std::vector<DrawItem> scene = level.scene, shown;
         Game game(level.vfs, level.con, level.ground, level.info, scene, level.spawns, opt, cam, true);

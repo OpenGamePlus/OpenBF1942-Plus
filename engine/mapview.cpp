@@ -134,7 +134,7 @@ struct Skirmish {
     std::vector<std::string> levels;  // folder names, the list's rows in order
     std::string start;                // the level StartSkirmish chose
     std::string team = "1";           // Campaign/Team when it was chosen (1 axis, 2 allies, as the menu's team list)
-    std::array<std::string, 4> settings;  // the sliders then: AI skill, bot ratio, lives (1-4), percentage of bots
+    std::array<std::string, 5> settings;  // the sliders then: AI skill, bot ratio, lives (1-4), percentages of bots and CPU
     std::string profile;              // whose settings the screen shows
     bool loaded = false;
 };
@@ -166,8 +166,8 @@ bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list,
         }
         sk.start = sk.levels[static_cast<size_t>(list.selected)];
         if (const MemeObject* t = meme.named("Campaign/Team")) sk.team = t->num("value") == 2 ? "2" : "1";
-        const char* from[] = {"Skirmish/SkirmishAiSkill", "Skirmish/SkirmishBotRatio", "Skirmish/SkirmishNrOfLives", "Options/General/SkirmishPercentageOfBots"};
-        for (size_t i = 0; i < 4; ++i)
+        const char* from[] = {"Skirmish/SkirmishAiSkill", "Skirmish/SkirmishBotRatio", "Skirmish/SkirmishNrOfLives", "Options/General/SkirmishPercentageOfBots", "Options/General/SkirmishPercentageOfCpu"};
+        for (size_t i = 0; i < 5; ++i)
             if (const MemeObject* v = meme.named(from[i])) sk.settings[i] = std::to_string(static_cast<int>(v->num("value")));
         if (!skirmish_save(profiles, meme, sk.start)) std::printf("menu: the skirmish settings were not saved (no current profile, or not writable)\n");
     } else if (call == "Skirmish/InitSkirmish") {  // the profile's settings, once a profile: the screen keeps later changes
@@ -490,7 +490,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             // after the round
             std::printf("menu: skirmish on %s, team %s\n", sk.start.c_str(), sk.team.c_str());
             std::vector<std::string> args = {argv[0], argv[1], argv[2], sk.start, "--play", sk.team, "--mode", sk.team == "2" ? "singleplayerallied" : "singleplayeraxis",
-                                             "--skirmish", sk.settings[0], sk.settings[1], sk.settings[2], sk.settings[3], "--rounds", "1"};
+                                             "--skirmish", sk.settings[0], sk.settings[1], sk.settings[2], sk.settings[3], sk.settings[4], "--rounds", "1"};
             for (int i = 4; i < argc; ++i)
                 if (!std::strcmp(argv[i], "--gles")) args.push_back(argv[i]);
                 else if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = true, args.insert(args.end(), {argv[i], argv[i + 1]});
@@ -513,7 +513,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                      "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; in a game: pause it behind this menu, and back; profiles from <mod>/Settings, written there);\n"
                      "  a skirmish started there plays as <level> --play <team> --mode singleplayeraxis|singleplayerallied --skirmish ... (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--kit 0-4] [--shot out.ppm [--sim s]] [--gles]   play on an obf_server\n"
-                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%%] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
+                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes (driving: first / third person), esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -525,7 +525,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                      "  (default 10) of conquest and prints flag changes and tickets\n"
                      "  --maplist: game.addLevel <level> <GPM_CQ|GPM_CTF|GPM_TDM|GPM_COOP|GPM_OBJECTIVEMODE> <mod> lines (the original's maplist.con);\n"
                      "  10 s after a round ends the next entry loads, from the one naming <level> (else the first), wrapping\n"
-                     "  --skirmish: the skirmish screen's AI skill, bot ratio and lives (1 easy - 4 impossible) and percentage of bots (50-400)\n"
+                     "  --skirmish: the skirmish screen's AI skill, bot ratio and lives (1 easy - 4 impossible) and percentage of bots (50-400), then of CPU (20: how often bots look round)\n"
                      "  --friendly-fire: percent of damage dealt to your own team (game.server*FriendlyFire*; default 100)\n"
                      "  --max-players: players including you, the rest bots, both teams alike (game.serverMaxPlayers; 2-64, default 32)\n"
                      "  --rounds: rounds on each level before the next (game.serverNumberOfRounds; default 1, -1 the same level forever)\n");
@@ -538,7 +538,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     bool gles = false;       // --gles: OpenGL ES 3.0 instead of desktop GL 3.3
     bool look_demo = false;  // --shot vehicle demo: keep the gun straight ahead (--fire-ahead)
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
-    int skirmish[4] = {};    // --skirmish: skill, ratio, lives, percentage of bots
+    int skirmish[5] = {0, 0, 0, 0, 20};    // --skirmish: skill, ratio, lives, percentage of bots, of CPU (may be left out)
     int score_limit = 0;
     float time_limit = 0;  // --time-limit, minutes
     int max_players = 32;     // --max-players
@@ -568,7 +568,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         else if (!std::strcmp(argv[i], "--max-players") && i + 1 < argc) max_players = std::clamp(std::atoi(argv[++i]), 2, 64);
         else if (!std::strcmp(argv[i], "--friendly-fire") && i + 1 < argc) friendly_fire = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 200.0f) / 100;
         else if (!std::strcmp(argv[i], "--skirmish") && i + 4 < argc) {
-            for (int k = 0; k < 4; ++k) skirmish[k] = std::atoi(argv[++i]);
+            for (int k = 0; k < 5 && (k < 4 || (i + 1 < argc && argv[i + 1][0] != '-')); ++k) skirmish[k] = std::atoi(argv[++i]);
         }
         else if (!std::strcmp(argv[i], "--sim") && i + 1 < argc) sim_seconds = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 3600.0f);
         else if (!std::strcmp(argv[i], "--cam") && i + 5 < argc) {
@@ -618,7 +618,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     opt.drive = drive, opt.play = play, opt.kit = kit, opt.fire_ahead = look_demo, opt.shot = !shot.empty() && !online, opt.score_limit = score_limit, opt.time_limit = time_limit, opt.friendly_fire = friendly_fire, opt.max_players = max_players;
     if (online) opt.client = true, opt.bots = false, opt.max_players = 64, online->follow = {};  // its times are this window's
     opt.spawn_screen = shot.empty() && !play.empty();
-    if (skirmish[0]) opt.skirmish(std::atoi(play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3]);
+    if (skirmish[0]) opt.skirmish(std::atoi(play.c_str()), skirmish[0], skirmish[1], skirmish[2], skirmish[3], skirmish[4]);
     Game game(vfs, con, hm, info, scene, level.spawns, opt, Camera{cx, cy, cz, yaw, pitch}, objects);
     game.words = all_words(argv[1], argv[2]);  // its texts (radio menu and messages); without them keys are shown
     stage();

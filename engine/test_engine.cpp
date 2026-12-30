@@ -2022,9 +2022,11 @@ int main() {
         GameOptions o;
         o.skirmish(1, 1, 2, 4, 150);
         assert(o.ai_skill == 0.25f && o.team_ratio[0] == 3 && o.team_ratio[1] == 4 && o.death_cost == 20 && o.bot_share == 1.5f);
-        o.skirmish(2, 4, 4, 1, 1000);
+        assert(std::fabs(o.look_every - GameOptions().look_every) < 1e-6f);
+        o.skirmish(2, 4, 4, 1, 1000, 40);
+        assert(std::fabs(o.look_every - 0.15f) < 1e-6f);
         assert(o.ai_skill == 1 && o.team_ratio[0] == 3 && o.team_ratio[1] == 1 && o.death_cost == 1 && o.bot_share == 4);
-        assert(aim_scale(0.75f) == 1 && aim_scale(1) < 1 && aim_scale(0.25f) > 1);
+        assert(aim_error(1, 0) == 0 && aim_error(1, 0, 5, 10) == 2.5f && std::fabs(aim_error(0.5f, 0) - 3.125f) < 1e-5f && std::fabs(aim_error(0.5f, 9, 2) - 0.25f) < 1e-5f);
     }
 
     // TDM: no tickets lost (deaths or fewer flags); kill +3 to the killer's team, death -1; first at the score limit wins.

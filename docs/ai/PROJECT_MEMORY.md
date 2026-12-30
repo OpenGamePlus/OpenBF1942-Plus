@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Bots aim by the original's rule and man stationary guns
+
+- Their aim error is the original's: it shrinks the longer a target is kept, by the AI skill ([weapons.md](../formats/weapons.md#skirmish-single-player)). The menu's CPU percentage sets how often they look for targets, which is ours.
+- Bots man MG nests, AA and anti-tank guns that cover their target or an enemy flag. Gun crews swung past their target, correcting the elevation too hard, so MG nests hardly fired; probably why an earlier try had failed.
+- Over 8 levels of 90 s, 37 guns manned, one kill from them; flags as before on 6. How it feels has not been played.
+
 ## 2026-12-30 — Grenades, mines and packs are seen, alone and online
 
 - They were never drawn, not even one's own. They now are, and the server sends each as an object of its own, as the original's does ([network.md](../formats/network.md#ghost-updates)): clients, the original's too, had not been told of any.

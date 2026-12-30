@@ -140,7 +140,7 @@ Rules as read from those fields (the retail rules are not documented): soldiers 
 
 ### Skirmish (single player)
 
-An instant battle loads the level's `SinglePlayerAxis.con` or `SinglePlayerAllied.con`, by the player's team, in place of a game type (Mac client `Setup::startSinglePlayerGame`); 17 of bf1942's 21 levels have them. They set their own flags, spawns, tickets and player limit (`game.maxNrofPlayers`, 14–20; 16 without it). The rules are conquest's. `--mode singleplayeraxis` / `singleplayerallied` load them, with `--skirmish <skill> <ratio> <lives> <bots %>` for the screen's settings (`SingleplayerMenu::convertSinglePlayerSettings`):
+An instant battle loads the level's `SinglePlayerAxis.con` or `SinglePlayerAllied.con`, by the player's team, in place of a game type (Mac client `Setup::startSinglePlayerGame`); 17 of bf1942's 21 levels have them. They set their own flags, spawns, tickets and player limit (`game.maxNrofPlayers`, 14–20; 16 without it). The rules are conquest's. `--mode singleplayeraxis` / `singleplayerallied` load them, with `--skirmish <skill> <ratio> <lives> <bots %> [<CPU %>]` for the screen's settings (`SingleplayerMenu::convertSinglePlayerSettings`):
 
 | Setting | 1 easy | 2 normal | 3 hard | 4 impossible |
 |---|---|---|---|---|
@@ -148,7 +148,17 @@ An instant battle loads the level's `SinglePlayerAxis.con` or `SinglePlayerAllie
 | player's team : enemy | 1 : 1 | 3 : 4 | 1 : 2 | 1 : 3 |
 | tickets the player's death costs | 1 | 5 | 10 | 20 |
 
-The percentage of bots (50–400) multiplies the player limit, at most 64. The bleed is scaled by the limit in force when its line runs, so usually 16 × the percentage. All read from the decompilation, not checked on a running skirmish. **Ours:** the skill scales our guessed aim error by 1 − 0.75 × skill (the first term of `WeaponFireArm::setBotSkill`), 1 at a server's 0.75; the CPU percentage is not used; `game.timeToNextWave` is not read (waves every 20 s; the xpacks' levels set 10).
+The percentage of bots (50–400) multiplies the player limit, at most 64. The bleed is scaled by the limit in force when its line runs, so usually 16 × the percentage. All read from the decompilation, not checked on a running skirmish. 
+
+**How well bots aim** (Mac client `WeaponFireArm::setBotSkill`, called by `EntryTrigger::execute`). A bot's shot has its weapon's normal deviation plus, in the same unit (cm per metre):
+
+`from × (1 − 0.75 × skill) + (0.25 × (1 − skill) + max(0, (1 − skill) × T − t) / T) × D`
+
+`t` is the time since it took the target (our reading of the argument), `T` the AI weapon template's `deviationCorrectionTime` (10 s; no retail file sets it) and `D` its `deviation` (5; 2 for the snipers' rifles). `from` is 0 on foot and at vehicles; at soldiers, 10 or 30 from a vehicle, by a flag of its template we read as the driver's seat (unverified). So the aim settles the longer a target is kept, and at skill 1 only `from` is left.
+
+**Stationary guns.** Their AI templates say `setStrategicStrength 0 0` and `1 1` to `1 3` (of no use to attack, some to defend) and `setUseNoPathfindingToGetToObject 1`. `BBChange::calculateVehicleUrgency` weighs a gun's strength against the enemies its view covers and, with none known, whether it looks at an enemy area.
+
+**Ours:** a bot mans a gun within 10 m that turns to its target and does it more harm a second than its own weapon, or that looks to a flag its team does not hold; it leaves after 10 s without a shot (30 s when it began by watching). The CPU percentage is, in the original, the share of time the AI may use (`AIMain::setAISystemQuotient`); ours needs no limit, so it sets how often bots look for targets: every 0.3 s (guessed) at the retail 20 %, twice as often at 40 %. `game.timeToNextWave` is not read (waves every 20 s; the xpacks' levels set 10).
 
 ### Other game modes (TDM, CTF, co-op and objective mode implemented)
 

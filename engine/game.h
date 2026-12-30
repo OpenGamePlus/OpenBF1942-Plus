@@ -59,6 +59,7 @@ struct GameOptions {
     // A skirmish's settings (skirmish()); the defaults are a server's (serverCoopAiSkill 75, team ratios 1)
     float ai_skill = 0.75f;           // 0-1: how well bots aim
     float team_ratio[2] = {1, 1};     // axis : allied players
+    float look_every = 0.3f;          // seconds between a bot's looks for a target
     float bot_share = 1;              // times the single player script's player limit
     int death_cost = 1;               // tickets the player's death costs (a bot's: 1)
     std::string player_name = "Player";  // the profile's game.setPlayerName
@@ -70,13 +71,17 @@ struct GameOptions {
     bool client = false;
     bool spawn_screen = false;  // the player chooses where to appear and with which kit, from the start (Game::spawn); false: at once, anywhere
     // The skirmish screen's sliders (1 easy .. 4 impossible) and percentage of bots, for the player's team 1 / 2, as the
-    // Mac client's SingleplayerMenu::convertSinglePlayerSettings.
-    void skirmish(int team, int skill, int ratio, int lives, int bots_percent);
+    // Mac client's SingleplayerMenu::convertSinglePlayerSettings. cpu_percent: in the original the share of time the AI may
+    // use. shortcut: ours needs no limit, so it sets how often bots look for targets: 0.3 s (guessed) at the retail 20 %.
+    void skirmish(int team, int skill, int ratio, int lives, int bots_percent, int cpu_percent = 20);
 };
 
-// The bots' aim error against that at skill 0.75: 1 - 0.75 x skill, the first term of the original's
-// WeaponFireArm::setBotSkill (its others and the absolute error unread: ours are guessed).
-constexpr float aim_scale(float skill) { return (1 - 0.75f * skill) / (1 - 0.75f * 0.75f); }
+// What a bot's shots stray more than a person's, in cm per metre (WeaponFireArm::setBotSkill): `since` seconds after it
+// took that target; own: the weapon's (weaponTemplate.deviation); from: more against soldiers, by the seat it fires from.
+constexpr float aim_error(float skill, float since, float own = 5, float from = 0) {
+    const float wait = (1 - skill) * 10 - since;  // deviationCorrectionTime: 10 s in all retail data
+    return from * (1 - 0.75f * skill) + ((1 - skill) * 0.25f + (wait > 0 ? wait * 0.1f : 0.0f)) * own;
+}
 
 // The original's limit on radio messages: seven, then none until 4 s without trying
 struct RadioLimit {
@@ -545,6 +550,7 @@ private:
         Ammo wrench_charge;
         int patient = -1;  // the vehicle it goes to mend; a medic: the soldier (index in bots, their number: the player)
         float next_patient = 0, next_mend = 0;
+        float aimed_at = 0, manned_at = 0;  // when it took its target, a stationary gun
         float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
         bool was_reloading = false;
         int target = -2;  // -2 nobody, -1 the player, else a bot
@@ -716,6 +722,7 @@ private:
     int patient(const Bot& b) const;
     void lay_charges(Bot& b, size_t bi, float t);
     void board(Bot& b, float t);
+    bool man_gun(Bot& b, float t, const float target[3], int target_veh, bool watch = false);  // a stationary gun at hand better than its weapon; watch: nobody there yet
     void crew(Bot& b, float t, float step, const float* target, int target_veh);
     void leave(Bot& b);
     void fire_alt(float t);                         // the player's alternate trigger
@@ -725,7 +732,7 @@ private:
     bool runway_clear(size_t vi) const;  // nothing parked straight ahead of that aircraft
     void refresh_muzzles(Veh& v);
     void place_guns(Veh& v, const std::vector<Node>& nodes, const std::vector<DrawItem>& parts);
-    void volley(Veh& v, size_t s, bool alt, int tm, int number, const float* off = nullptr);  // one shot of all guns on a trigger; off: added to its direction
+    void volley(Veh& v, size_t s, bool alt, int tm, int number, float astray = 0);  // one shot of all guns on a trigger; astray: more deviation
     void seat_point(const Veh& v, size_t s, float out[3]) const;
     const Seat* shown_seat(int veh, int s) const;  // the seat if its soldier is drawn (seatFlags), else null
     static Mat4 seat_place(const Seat& st);         // the same, vehicle space
@@ -733,7 +740,7 @@ private:
     Mat4 seated(int veh, const Seat& st) const;     // where a seated soldier's model goes
     std::array<int, 3> deaths{0, 0, 0};
     int detours = 0;  // sidesteps taken by stuck bots
-    int grenades_thrown = 0, boardings = 0, wrecks = 0, mines_laid = 0, packs_laid = 0, bombs = 0;
+    int grenades_thrown = 0, boardings = 0, wrecks = 0, mines_laid = 0, packs_laid = 0, guns_manned = 0, bombs = 0;
     DamageTable damage;
     WeaponDef hand;  // the weapon in hand, and its ammunition
     Ammo hand_ammo;

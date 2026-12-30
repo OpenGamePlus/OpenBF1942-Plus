@@ -42,13 +42,14 @@ void Level::place() {
     scene = build_scene(con, vfs, skipped, hide_1p, &spawns);
 }
 
-void GameOptions::skirmish(int team, int skill, int ratio, int lives, int bots_percent) {
+void GameOptions::skirmish(int team, int skill, int ratio, int lives, int bots_percent, int cpu_percent) {
     static const int own[] = {1, 3, 1, 1}, enemy[] = {1, 4, 2, 3}, cost[] = {1, 5, 10, 20};
     const auto level = [](int v) { return static_cast<size_t>(std::clamp(v, 1, 4) - 1); };
     ai_skill = 0.25f * static_cast<float>(level(skill) + 1);
     team_ratio[team == 1 ? 0 : 1] = static_cast<float>(own[level(ratio)]), team_ratio[team == 1 ? 1 : 0] = static_cast<float>(enemy[level(ratio)]);
     death_cost = cost[level(lives)];
     bot_share = static_cast<float>(std::clamp(bots_percent, 50, 400)) / 100;
+    look_every = 6.0f / static_cast<float>(std::clamp(cpu_percent, 5, 100));
 }
 
 Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& info_, std::vector<DrawItem>& scene_,
@@ -1494,7 +1495,7 @@ bool Game::fire_seat(Veh& v, size_t s, int tm, float t, int number) {
 
 // FireArms::Fire and fireBarrel: all barrels at once, as many as there are rounds (the caller took the first), or one in
 // turn. shortcut: guns on one trigger share the first one's rounds, rate and spread; retail's are alike in all 78 levels.
-void Game::volley(Veh& v, size_t s, bool alt, int tm, int number, const float* off) {
+void Game::volley(Veh& v, size_t s, bool alt, int tm, int number, float astray) {
     Seat& st = v.seats[s];
     const WeaponDef& first = alt ? st.alt : st.weapon;
     Ammo& ammo = alt ? st.alt_ammo : st.ammo;
@@ -1520,12 +1521,12 @@ void Game::volley(Veh& v, size_t s, bool alt, int tm, int number, const float* o
             float pos[3], vel[3], d[3];
             for (int i = 0; i < 3; ++i) {
                 pos[i] = m.m[12 + i] + m.m[i] * p[0] + m.m[4 + i] * p[1] + m.m[8 + i] * p[2];
-                d[i] = m.m[8 + i] + (off ? off[i] : 0.0f);
+                d[i] = m.m[8 + i];
             }
             const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
             if (!(l > 1e-6f)) continue;
             for (int i = 0; i < 3; ++i) d[i] /= l, vel[i] = d[i] * w.velocity;
-            deviate(vel, dev.total, rng, number < 0 ? -1 : std::max(0, number + barrel), &m);
+            deviate(vel, dev.total + astray, rng, number < 0 ? -1 : std::max(0, number + barrel), &m);
             fire(w, pos, vel, v.id, -1, tm, static_cast<int>(s));
             effect(w.muzzle, pos, d, false);
             if (!any) std::copy(pos, pos + 3, heard), any = true;
@@ -2345,7 +2346,7 @@ void Game::board(Bot& b, float t) {
     for (size_t vi = 0; vi < vehicles.size(); ++vi) {
         Veh& v = vehicles[vi];
         bool boat = troop_boat(v), big = v.ship && !boat;
-        // shortcut: not stationary guns; bots boarded 450 of them in a sweep but scored one kill and ran for flags less
+        // A stationary gun only with someone to shoot at: man_gun()
         if (v.wrecked || v.fixed || (v.team && v.team != b.team)) continue;
         Mat4 m = phys.transform(v.id);
         float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
@@ -2381,6 +2382,49 @@ void Game::board(Bot& b, float t) {
             runway_clear(vi))
             b.want_veh = static_cast<int>(vi), b.want_until = t + 30;
     }
+}
+
+// The original's bots go straight to a stationary gun near them when its strength against the enemies its view reaches is
+// above their weapon's, and with no enemy known when it looks to where one of the enemy's areas is
+// (calculateVehicleUrgency, setUseNoPathfindingToGetToObject). shortcut: against its one target, by harm done a second in
+// place of the AI's own table (setStrength), and within 10 m; it watches for 30 s, guessed.
+bool Game::man_gun(Bot& b, float t, const float target[3], int target_veh, bool watch) {
+    if (t < b.board_at || game.carrying(static_cast<int>(&b - bots.data())) >= 0) return false;
+    if (!watch) b.board_at = t + 1;
+    int material = 41;  // a soldier's chest
+    for (const Veh& v : vehicles)
+        if (v.id == target_veh) material = v.material;
+    const auto worth = [&](const WeaponDef& w) {
+        return w.name.empty() ? 0.0f : (damage.damage(w.material, material) + (w.material2 >= 0 ? damage.damage(w.material2, material) : 0)) / std::max(w.interval, 0.02f);
+    };
+    for (size_t vi = 0; vi < vehicles.size(); ++vi) {
+        Veh& v = vehicles[vi];
+        if (!v.fixed || v.wrecked || v.seats.size() != 1 || v.seats[0].who != -2 || (v.team && v.team != b.team) || v.hp <= v.loss.critical) continue;
+        float q[3];
+        seat_point(v, 0, q);
+        const float near = std::hypot(q[0] - b.pos[0], q[1] - b.pos[1], q[2] - b.pos[2]);
+        const float d[3] = {target[0] - q[0], target[1] - q[1], target[2] - q[2]}, far = std::hypot(d[0], d[1], d[2]);
+        if (near > 10 || far < 10 || (!watch && far > 250) || worth(v.seats[0].weapon) <= worth(b.weapon)) continue;
+        // Whether it turns and tilts that far
+        const Mat4 m = phys.transform(v.id);
+        const float yaw = std::atan2(m.m[0] * d[0] + m.m[1] * d[1] + m.m[2] * d[2], m.m[8] * d[0] + m.m[9] * d[1] + m.m[10] * d[2]) * 57.29578f;
+        const float pitch = std::asin(std::clamp((m.m[4] * d[0] + m.m[5] * d[1] + m.m[6] * d[2]) / far, -1.0f, 1.0f)) * 57.29578f;
+        bool turns = false, tilts = false;
+        for (const auto& [part, j] : def_for(v.name)->joints)
+            for (int i = 0; i < 3; ++i) {
+                if (j.speed[i] == 0) continue;
+                const bool round = j.mx[i] <= j.mn[i];
+                if (j.input[i] == JointDef::LookX) turns |= round || (std::fabs(yaw) < std::max(-j.mn[i], j.mx[i]));
+                if (j.input[i] == JointDef::LookY) tilts |= round || (std::fabs(pitch) < std::max(-j.mn[i], j.mx[i]));
+            }
+        if (!turns || !tilts) continue;
+        v.seats[0].who = static_cast<int>(&b - bots.data()), v.team = b.team;
+        b.want_veh = -1, b.veh = static_cast<int>(vi), b.vseat = 0, b.path.clear(), b.path_goal = -1, b.manned_at = watch ? t + 20 : t, ++guns_manned;
+        phys.set_character_active(b.ch, false), phys.walk(b.ch, 0, 0, false);
+        if (phys.set_posture(b.ch, 0)) b.posture = 0;
+        return true;
+    }
+    return false;
 }
 
 // No other vehicle in the 60 m ahead of a parked aircraft's nose, as wide as both (aircraft parked in a row on a deck
@@ -2497,21 +2541,22 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             float yaw_err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(f[0], f[2]), 6.2831853f) * 57.29578f;
             float pitch_err = (std::atan2(d[1], std::sqrt(d[0] * d[0] + d[2] * d[2])) - std::asin(std::clamp(f[1] / fl, -1.0f, 1.0f))) * 57.29578f;
             // Mouse right turns right, mouse down lowers the gun (the player's mapping).
-            phys.look(v.id, std::clamp(yaw_err / 10, -1.0f, 1.0f), std::clamp(-pitch_err / 5, -1.0f, 1.0f), b.vseat);
+            phys.look(v.id, std::clamp(yaw_err / 10, -1.0f, 1.0f), std::clamp(-pitch_err / 10, -1.0f, 1.0f), b.vseat);  // the muzzle is up to 0.1 s old: a higher gain swings a 90 deg/s gun past its target
             float tol = v.plane && b.vseat == 0 ? 6.0f : 3.0f;  // a pilot's fixed guns: a wider cone (guessed)
             if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t, st.weapon)) {
                 st.next_fire = t + st.weapon.interval * (st.weapon.interval > 1 ? 1.0f : 2.0f);
-                std::normal_distribution<float> err(0.0f, 0.01f * aim_scale(opt.ai_skill));
-                const float off[3] = {err(rng), err(rng), err(rng)};
-                volley(v, static_cast<size_t>(b.vseat), false, b.team, -1, off);
+                // At soldiers the original's crews stray more, those of the other seats most (EntryTrigger::execute)
+                volley(v, static_cast<size_t>(b.vseat), false, b.team, -1, aim_error(opt.ai_skill, t - b.aimed_at, 5, target_veh >= 0 ? 0.0f : b.vseat == 0 ? 10.0f : 30.0f));
                 b.last_shot = t;
             }
         }
     } else {
         phys.look(v.id, 0, 0, b.vseat);
     }
-    (void)target_veh;
-    if (v.fixed) return;  // a stationary gun is only aimed (bots do not board them: see board())
+    if (v.fixed) {  // left when it has had nothing to shoot at for a while
+        if (t - std::max(b.last_shot, b.manned_at) > 10) leave(b), b.board_at = t + 60;
+        return;
+    }
     // Burning or on its side it is worth less to the original's bots than going on foot (Mac client BBChange), where a
     // soldier can walk (isBailAllowed: not at sea). shortcut: planes are flown to the end.
     if (!v.ship && !v.plane && (v.hp <= v.loss.critical || (m.m[5] < kTipped && phys.touching(v.id)))) return disembark(v, t);
@@ -2736,7 +2781,6 @@ void Game::think(float t, float step) {
         phys.character_position(player, ppos);
         ppos[1] += posture == 2 ? 0.3f : posture == 1 ? 0.8f : 1.2f;
     }
-    std::normal_distribution<float> err(0.0f, 0.035f * aim_scale(opt.ai_skill));
     for (size_t bi = 0; bi < bots.size(); ++bi) {
         Bot& b = bots[bi];
         if (b.dead) continue;
@@ -2784,7 +2828,8 @@ void Game::think(float t, float step) {
             out[0] = o.pos[0], out[1] = o.pos[1] + body_height(o.posture) * 0.65f, out[2] = o.pos[2], ch = o.ch, veh = -1;
         };
         if (t >= b.next_look) {  // nearest visible opponent; line of sight checked for the three nearest
-            b.next_look = t + 0.3f, b.target = -2;
+            b.next_look = t + opt.look_every;
+            const int was = std::exchange(b.target, -2);
             std::vector<std::pair<float, int>> cand;
             auto d2 = [&](const float* q) {
                 return (q[0] - b.pos[0]) * (q[0] - b.pos[0]) + (q[1] - b.pos[1]) * (q[1] - b.pos[1]) + (q[2] - b.pos[2]) * (q[2] - b.pos[2]);
@@ -2815,6 +2860,7 @@ void Game::think(float t, float step) {
                     break;
                 }
             }
+            if (b.target != was) b.aimed_at = t;
         }
         if (b.target == -1 && !palive) b.target = -2;
         if (b.target >= 0 && bots[static_cast<size_t>(b.target)].dead) b.target = -2;
@@ -2832,6 +2878,7 @@ void Game::think(float t, float step) {
             aim_point(b.target, q, ch, veh);
             float d[3] = {q[0] - eye[0], q[1] - eye[1], q[2] - eye[2]}, dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
             if (b.seen_at < 0) b.seen_at = t;
+            if (man_gun(b, t, q, veh)) continue;
             b.yaw = std::atan2(d[0], d[2]) * 57.29578f, b.moving = false;
             phys.walk(b.ch, 0, 0, false);
             // shortcut: in a fight scouts lie down and the others crouch (the original AI's choice is unread)
@@ -2849,8 +2896,9 @@ void Game::think(float t, float step) {
                 b.grenades.take(t)) {
                 b.next_grenade = t + 8;
                 float tan_a = (v * v - std::sqrt(disc)) / (gr * hd), ca = 1 / std::sqrt(1 + tan_a * tan_a), sa = tan_a * ca;
-                float dir[3] = {d[0] / hd * ca + err(rng), sa + err(rng), d[2] / hd * ca + err(rng)}, pos[3], vel[3];
+                float dir[3] = {d[0] / hd * ca, sa, d[2] / hd * ca}, pos[3], vel[3];
                 for (int i = 0; i < 3; ++i) pos[i] = eye[i] + dir[i] * 0.5f, vel[i] = dir[i] * v;
+                deviate(vel, aim_error(opt.ai_skill, t - b.aimed_at), rng);
                 fire(b.grenade, pos, vel, -1, b.ch, b.team);
                 sounds.push_back({b.grenade.name, {pos[0], pos[1], pos[2]}, static_cast<int>(bi)});
                 ++grenades_thrown;
@@ -2858,10 +2906,10 @@ void Game::think(float t, float step) {
             }
             if (dist > 0.5f && t - b.seen_at > 0.7f && t >= b.next_fire && !gun.name.empty() && gun_ammo.take(t, gun)) {
                 b.next_fire = t + 2 * gun.interval;
-                float dir[3] = {d[0] / dist + err(rng), d[1] / dist + err(rng), d[2] / dist + err(rng)};
-                float l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]), pos[3], vel[3];
-                for (int i = 0; i < 3; ++i) pos[i] = eye[i] + dir[i] / l * 0.6f, vel[i] = dir[i] / l * gun.velocity;
-                deviate(vel, b.dev.total, rng);  // the weapon's, on top of the aim error
+                float dir[3] = {d[0] / dist, d[1] / dist, d[2] / dist}, pos[3], vel[3];
+                for (int i = 0; i < 3; ++i) pos[i] = eye[i] + dir[i] * 0.6f, vel[i] = dir[i] * gun.velocity;
+                // weaponTemplate.deviation: 2 for the snipers' rifles, 5 for the rest
+                deviate(vel, b.dev.total + aim_error(opt.ai_skill, t - b.aimed_at, gun.scope.empty() ? 5.0f : 2.0f), rng);
                 b.dev.shot(gun);
                 fire(gun, pos, vel, -1, b.ch, b.team);
                 effect(gun.muzzle, pos, dir, false);
@@ -2876,7 +2924,9 @@ void Game::think(float t, float step) {
             b.wrench_charge.tick(t, b.wrench, step);
             if (t >= b.next_patient) b.patient = patient(b), b.next_patient = t + 1;
         }
-        if (b.patient < 0) board(b, t);
+        for (const ConquestFlag& f : game.flags)
+            if (f.team != b.team && b.veh < 0 && b.patient < 0) man_gun(b, t, f.pos, -1, true);
+        if (b.patient < 0 && b.veh < 0) board(b, t);
         if (b.veh >= 0) continue;
         // The flag it already runs for, while it can still take it; else the nearest one its team does not hold
         // (two flags at about the same distance would otherwise swap goals every step).
@@ -3474,10 +3524,10 @@ void Game::demo_play(float sim_seconds) {
     int alive = 0, running = 0;
     for (const Bot& b : bots) alive += !b.dead, running += !b.dead && b.moving;
     std::printf("after %.0f s: %d of %zu bots alive, %d running for a flag; flags held %d / %d; tickets %.1f / %.1f, score %d / %d, captures %d / %d%s; player %s; "
-                "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, wrecks %d, vehicles back %d\n",
+                "bot deaths %d / %d; stuck sidesteps %d; grenades %d, mines %d, packs %d, bombs %d; boardings %d, stationary guns %d, wrecks %d, vehicles back %d\n",
                 now, alive, bots.size(), running, game.owned(1), game.owned(2), game.tickets[1], game.tickets[2], game.score[1], game.score[2], game.captures[1], game.captures[2],
                 game.winner ? (game.winner == 1 ? ", team 1 won" : game.winner == 2 ? ", team 2 won" : ", draw") : "", player_dead ? "dead" : "alive", deaths[1], deaths[2],
-                detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, wrecks, respawned_vehicles);
+                detours, grenades_thrown, mines_laid, packs_laid, bombs, boardings, guns_manned, wrecks, respawned_vehicles);
     // Parked vehicles after 5 s: those pushed away (spawned inside something) or tipped over.
     int moved = 0, tipped = 0;
     for (size_t i = 0; i < vehicles.size(); ++i) {

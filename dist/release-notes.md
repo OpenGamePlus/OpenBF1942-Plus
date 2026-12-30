@@ -24,6 +24,7 @@
 - Falls hurt as in the original (8 m kill), machine guns overheat, and the parachute opens with 9.
 - Jeep drivers and the gunners on top of tanks can be shot: they are no longer safe in their seats.
 - The engineer's wrench and repair points mend vehicles; mines can be taken up again; medics heal.
+- Bots man machine gun nests and AA guns, and their aim settles the longer they keep a target. The skirmish screen's AI skill and CPU sliders both count.
 - Vehicles burn down, break up on their backs and drown. Those left alone go back to their base.
 
 **On the server:** a sniper's scope works, and deaths and captured flags are told in the original's words.
