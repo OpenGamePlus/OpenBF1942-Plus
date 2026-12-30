@@ -380,7 +380,7 @@ void GameServer::clear_round() {
     vehicles_.clear(), cameras_.clear(), thrown_.clear();
 }
 
-// shortcut: every round is on the level of the first; another one needs GameStatus 5 and the clients joining anew
+// Every round is on the level of the first: another level takes a new GameServer, and the clients joining it anew (leave())
 void GameServer::start(const Con& con, Game& game) {
     const float none[3] = {};
     if (con_) {  // players, cameras and flags stay, and so do the clients' numbers for them
@@ -429,6 +429,10 @@ void GameServer::start(const Con& con, Game& game) {
     broadcast(make(kTimerSync, {static_cast<uint32_t>(game.rules().time_limit), 0}));
 }
 
+void GameServer::leave(const std::string& reconnect, const std::string& next_mod) {
+    broadcast(make(kGameStatus, {5}, {}, {reconnect + '\0', next_mod}));
+}
+
 GameEvent GameServer::rules_event() const {
     return make(kGameRules, {1, 1, static_cast<uint32_t>(game_->rules().time_limit), tick_ / 30, 1}, {1.0f, 1.0f});
 }
@@ -446,7 +450,9 @@ void GameServer::welcome(Peer& p) {
     path += '\0';
     put(p, make(kSetLevel, {10, 50, 300, 211, base[1], base[2], 2, 300, play}, {}, {path, mode + ".con"}));
     put(p, make(kSessionId, {}, {}, {"_ClientID_" + std::to_string(p.link)}));
-    put(p, make(kMap, {1, play}, {}, {level, mod}));
+    static const std::map<std::string, uint32_t> modes = {{"ctf", 1}, {"conquest", 2}, {"tdm", 3}, {"coop", 4}, {"objectivemode", 5}};
+    if (maps.empty()) put(p, make(kMap, {1, play}, {}, {level, mod}));
+    for (const auto& m : maps) put(p, make(kMap, {1, modes.count(m[1]) ? modes.at(m[1]) : play}, {}, {lower(m[0]), lower(m[2])}));
     for (size_t i = 0; i < places_.size(); ++i) put(p, camera_event(i));
     for (const auto& [id, r] : roots_) put(p, created(id));
     for (size_t i = 0; i < places_.size(); ++i) {
@@ -1038,7 +1044,13 @@ void GameClient::handle(const GameEvent& e) {
             events_.push(make(kConnectionType, {5}));
             playing_ = true;
             break;
-        case kGameStatus: winner = e.n[0] == 2; break;
+        case kGameStatus:
+            if (e.n[0] == 5) {
+                reconnect = plain(e.s[0]), next_mod = lower(plain(e.s[1]));
+                if (next_mod.find_first_of("/\\") != std::string::npos || next_mod == "..") next_mod.clear();  // it names a folder
+            }
+            else winner = e.n[0] == 2;
+            break;
         case kScoreMsg: {
             const auto name = [&](size_t i) { auto p = players_.find(static_cast<int>(e.n[i])); return p == players_.end() ? std::string() : p->second.name; };
             if (const uint32_t kind = e.n[0]; kind == 3 || kind == 6) {

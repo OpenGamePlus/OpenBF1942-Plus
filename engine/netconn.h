@@ -24,6 +24,7 @@ constexpr uint32_t kTimeout = 30000;
 // shortcut: the client resends its request every second, a value of ours (one request was enough in the recordings)
 constexpr uint32_t kRequestInterval = 1000;
 constexpr uint32_t kQuitReason = 13;  // disconnect reason when the client quits, both ways (recorded)
+constexpr uint32_t kLevelReason = 25;  // the server goes on to another level: join again (Mac client, gameStatusEndGame)
 enum DeniedReason : uint32_t { kFull = 2, kNoFreeId = 7, kWrongPassword = 17, kVersionOld = 23, kVersionNew = 24 };
 
 struct Datagram {
@@ -89,7 +90,7 @@ public:
     std::vector<Datagram> out;
     std::vector<Event> events;
 
-    Client(const Address& server, const std::string& password, uint32_t now, uint32_t version = kTransportVersion);
+    Client(const Address& server, const std::string& password, uint32_t now, uint32_t version = kTransportVersion, const std::string& reconnect = "");
     void receive(const Packet& p, const Address& from, uint32_t now);
     void update(uint32_t now);  // request resends, pings, timeout
     bool send(const std::vector<uint8_t>& payload);

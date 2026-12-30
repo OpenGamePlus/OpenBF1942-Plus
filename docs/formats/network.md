@@ -80,6 +80,8 @@ Little-endian. Byte 0: `01` in the connection request; otherwise, per the receiv
 | 5 disconnect (524 bytes) | u8 padding, u32 reason (13 both ways when the client quits), 512 bytes of NUL-terminated message (empty; the client's copy carries junk after the NUL); sent three times each way |
 | 3 denied (16 bytes) | u32 reason at 8 (received spec: 2 full, 7 no free id, 17 wrong password, 22 banned, 23 / 24 version too old / new, 30 reserved slots); not seen |
 
+Types 9 and 10 (Mac client and Linux server, not seen): anybody asks with a bare header of type 9 whether a server is there; it answers with 136 bytes of type 10: byte 0 is 1, the server's name at 8.
+
 Connection request (type 1, 84 bytes): byte 0 is 1 and the header's type bits are 1; its sequence, acknowledgement and bitmask hold junk in the recording (`f8 13`, then `00 46 02 00`), and a client given id 1 is told apart by that type, since it sends no type-1 packet; u8 padding, u32 transport version `0x1002` at 8, a u32 at 12 (`0x64a`, meaning unknown), the server password at 16 (64 bytes, NUL-terminated; empty here, junk after the NUL), a 4-character reconnect password at 80 (empty). Layouts from the received spec, each field checked on the recording.
 
 **C++ (`engine/net.*`):** every packet type above parsed and written (sizes checked, paddings written as zero), the payload bit stream read and written, and the acknowledgement state (last sequence, 32-bit mask: a new sequence shifts the mask by the gap and sets bit 0; repeats and late packets leave it). Checked against `tools/bfnet.py` on synthetic packets and on the 2026-11-13 recording: all 41,561 packets parse, and every data, ping and pong packet (40,353 + 598 + 598) re-encodes byte for byte; the request, accepted and disconnect packets differ only in the junk the original leaves after NULs and in paddings. Datagrams go over the wire through `engine/udp.*`, a thin non-blocking IPv4 socket layer over POSIX / Winsock with no framing of its own ([ADR 0007](../architecture/adr/0007-udp-sockets.md)); used against the original client and server since 2026-12-24.
@@ -204,7 +206,7 @@ From the Mac client's `GameEvent::initEvents` (id → class) and each class's `d
 | 26 / 27 | ServerInfo / ServerInfo2 | three strings (game, mod, game) / server name | at join |
 | 30 | FlagHolder | flag, u8 | |
 | 35 | HandlePickup | u8 player, u16 networkable id | the kit at each spawn |
-| 36 | GameStatus | u8 status (5: 5 bytes and a string follow) | 3 before a round, 1 playing, 2 round over |
+| 36 | GameStatus | u8 status (5: 5 bytes and a string follow) | 3 before a round, 1 playing, 2 round over; 5 [on to another level](#another-level): the reconnect password (4 characters, NUL) and the next level's mod |
 | 37 | ControlPointCaptured | u8, u8 | |
 | 38 | ReqScoutCamera | u8 player, u16 camera | the client's code; it has already changed its view when it says so, and our server ignores it |
 | 39 | SpecialGame | range 0–3 | 0: the sound of ammunition taken on (bursts every half second at a depot); 1: mark the crosshair, a hit, which the original's server tells in the control object state instead (client and server code) |
@@ -270,6 +272,16 @@ Measured on the 2026-11-13 recording for it:
 - Rotations are the conjugate of the usual active quaternion: checked with soldiers' run directions and with the vehicles' `CreateObject` angles.
 - Speeds on foot: [vehicles.md](vehicles.md#measured-on-the-original).
 - Animation state numbers follow the order in which `AnimationStateMachine.createState`, `copyState` and `copyState2` make them. A copy takes a number only when its name is new and at least one of its animations exists. A state's animations are two, third and first person; one whose only file is a first-person one (its path holds `1p`) has an empty third-person place, so its copies look for their first-person file (server `copyState`, `addAnimation`). **Checked:** 1,395 states in bf1942, and in all 1,304 whole states of the recorded soldier the weapon in the state's name is the one in hand.
+
+### Another level
+
+The original's server plays each level of its map list `serverNumberOfRounds` times, then goes on to the next and round again (server `gameStatusEndGame`, `nextLevelInMaplist`; client `handleGameEventManagerEvent`, `reconnectToServerUpdate`; read, not recorded):
+
+1. It sends GameStatus 5 and closes every connection with reason 25.
+2. It starts its own program anew, with the same reconnect password and as many places kept for those who bring it, for 180 s.
+3. The client asks with type 9 packets until one of type 10 comes, for 180 s at most, starts its own program anew with that mod and joins with the reconnect password.
+
+Ours (`obf_server --maplist <file> --rounds n`) loads the next level while the score shows and does not start anew: it sends GameStatus 5, closes the connections a second later and takes them again at once. It keeps no places, and its type 10 answer is the bare header, all the client looks at. Our window joins again by itself, also on reason 25 alone. Checked with our own clients (Kursk to Berlin and back); **the original client has not been tried**.
 
 ## Next
 

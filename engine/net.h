@@ -9,7 +9,7 @@
 namespace obf::net {
 
 // Header types (bits 12-15 of the u16 at byte 1).
-enum Type : int { Accepted = 2, Denied = 3, Acknowledge = 4, Disconnect = 5, Ping = 7, Pong = 8, Data = 15 };
+enum Type : int { Accepted = 2, Denied = 3, Acknowledge = 4, Disconnect = 5, Ping = 7, Pong = 8, InfoRequest = 9, Info = 10, Data = 15 };
 
 // One datagram. A connection request (first byte 1) fills `request`; every other packet the header and its type's fields.
 struct Packet {
@@ -28,7 +28,7 @@ struct Packet {
     std::string message;      // Disconnect: up to 511 characters
     // Connection request fields
     uint32_t version = 0x1002, request_unknown = 0x64a;  // transport version; a u32 of unknown meaning (0x64a seen)
-    std::string password, reconnect;                      // server password (63 max), 4-character reconnect password
+    std::string password, reconnect;                      // server password (63 max), reconnect password: 4 characters, all used
 };
 
 // Parses one datagram; throws std::runtime_error when it is malformed (sizes are checked before every read).

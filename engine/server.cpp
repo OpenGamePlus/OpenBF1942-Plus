@@ -2,7 +2,7 @@
 // original's protocol; without them it only holds connections, for tests with the original client (it then waits for the
 // game's events). --connect is a test client: with a game it joins, spawns, walks about and logs what it is shown.
 // See docs/guides/test-original-client.md.
-// usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--port 14567] [--password p] [--seconds n]
+// usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--maplist file [--rounds n]] [--port 14567] [--password p] [--seconds n]
 //        obf_server [--port 14567] [--password p] [--seconds n]
 //        obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]
 #include <algorithm>
@@ -15,6 +15,7 @@
 #include <exception>
 #include <future>
 #include <memory>
+#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -72,7 +73,7 @@ struct Round {
 };
 
 static const char* const kUsage =
-    "usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--port 14567] [--password p] [--seconds n]\n"
+    "usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--maplist file [--rounds n]] [--port 14567] [--password p] [--seconds n]\n"
     "       obf_server [--port 14567] [--password p] [--seconds n]\n"
     "       obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]\n";
 
@@ -82,6 +83,8 @@ int main(int argc, char** argv) {
     std::vector<std::string> what;  // <BF1942_DIR> <mod> <level>
     GameOptions opt;
     opt.server = true;
+    std::string maplist;
+    int rounds = 1;  // on each level of the list; -1: for ever
     int team = 0;
     double seconds = 0;  // 0: until Ctrl+C
     for (int i = 1; i < argc; ++i) {
@@ -94,6 +97,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--team") && i + 1 < argc) team = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (!std::strcmp(argv[i], "--max-players") && i + 1 < argc) opt.max_players = std::clamp(std::atoi(argv[++i]), 2, 64);
         else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) opt.time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
+        else if (!std::strcmp(argv[i], "--maplist") && i + 1 < argc) maplist = argv[++i];
+        else if (!std::strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = std::max(-1, std::atoi(argv[++i])), rounds = rounds == 0 ? 1 : rounds;
         else if (!std::strcmp(argv[i], "--no-bots")) opt.bots = false;
         else if (argv[i][0] != '-' && what.size() < 3) what.push_back(argv[i]);
         else what.assign(4, "");  // not understood
@@ -121,17 +126,24 @@ int main(int argc, char** argv) {
             std::printf("connecting from %s to %s\n", s.local().str().c_str(), to.str().c_str());
             std::unique_ptr<Vfs> vfs;
             std::unique_ptr<Con> con;
-            GameClient g(name.empty() ? "Player" : name, team, [&](const std::string& level, const std::string& m) -> const Con* {
+            const GameClient::OnLevel load = [&](const std::string& level, const std::string& m) -> const Con* {
                 std::printf("[%8.3f] the server plays %s (%s)\n", clock() / 1000.0, level.c_str(), m.c_str());
                 con.reset(), vfs = std::make_unique<Vfs>();
                 vfs->mount_mod(what[0], what[1]);
                 con = std::make_unique<Con>(*vfs);
                 con->load_level(level, m);
                 return con.get();
-            });
+            };
+            const std::string called = name.empty() ? "Player" : name;
+            GameClient g(called, team, load);
             uint32_t next = 0, said = 0, asked = 0;
-            while (!over() && c.state() != Client::Closed) {
+            while (!over() && (c.state() != Client::Closed || !g.reconnect.empty())) {
                 uint32_t now = clock();
+                if (c.state() == Client::Closed) {  // on to the server's next level
+                    std::printf("[%8.3f] joining again\n", now / 1000.0);
+                    if (!g.next_mod.empty()) what[1] = g.next_mod;
+                    c = Client(to, password, now, kTransportVersion, g.reconnect), g = GameClient(called, team, load);
+                }
                 pump(s, c, now);
                 if (!what.empty())
                     for (const Event& e : c.events) g.receive(e);
@@ -172,32 +184,50 @@ int main(int argc, char** argv) {
         Server srv;
         srv.password = password;
         srv.max_clients = opt.max_players;
-        GameServer host;
-        if (!name.empty()) host.name = name;
+        std::vector<std::array<std::string, 3>> list;  // level, mode, mod; without a map list the level given, for ever
+        if (!maplist.empty()) list = read_maplist(maplist);
+        if (!maplist.empty() && list.empty()) throw std::runtime_error("the map list has no level");
+        if (list.empty() && !what.empty()) list = {{what[2], mode, what[1]}};
+        size_t at = 0;  // the entry in play; the next one follows it, round and round, as in the original's nextLevelInMaplist
+        while (at < list.size() && lower(list[at][0]) != lower(what[2])) ++at;
+        if (!list.empty() && at == list.size()) throw std::runtime_error(what[2] + " is not in the map list");
+        int left = rounds;
+        std::unique_ptr<GameServer> host;
+        const auto serve = [&] {
+            host = std::make_unique<GameServer>();
+            if (!name.empty()) host->name = name;
+            host->maps = list;
+            if (!list.empty()) host->level = lower(list[at][0]), host->mode = list[at][1], host->mod = lower(list[at][2]);
+        };
+        serve();
         std::unique_ptr<Round> round;
-        auto make = [&] { return std::make_unique<Round>(what[0], what[1], what[2], mode, opt); };
+        auto make = [&opt, &what](std::array<std::string, 3> entry) { return std::make_unique<Round>(what[0], entry[2], entry[0], entry[1], opt); };
+        size_t playing = at;
+        std::unique_ptr<Round> waiting;               // the next level, loaded, while people are told
+        std::string reconnect;                        // 4 letters, kept while the server runs
+        for (std::random_device any; reconnect.size() < 4;) reconnect += static_cast<char>('A' + any() % 26);
         std::future<std::unique_ptr<Round>> coming;  // the next round, loading: a server silent for that long loses its clients
         auto begin = [&](std::unique_ptr<Round> fresh) {
-            host.start(fresh->level.con, fresh->game);
+            host->start(fresh->level.con, fresh->game);
             round = std::move(fresh);
         };
         if (!what.empty()) {
-            host.level = lower(what[2]), host.mode = mode, host.mod = lower(what[1]);
-            begin(make());
+            begin(make(list[at]));
         }
-        std::printf("obf_server listening on %s (%s)\n", s.local().str().c_str(), what.empty() ? "transport only: no game data is sent" : (host.level + ", " + mode).c_str());
+        std::printf("obf_server listening on %s (%s)\n", s.local().str().c_str(), what.empty() ? "transport only: no game data is sent" : (host->level + ", " + host->mode).c_str());
         std::fflush(stdout);
         const float step = 1 / (2 * kTickRate);  // the game's steps: two a tick
         float t = 0;
-        uint32_t next = clock(), won = 0, slow = 0;
+        uint32_t next = clock(), won = 0, leaving = 0, slow = 0;
+        size_t failed = 0;
         while (!over()) {
             pump(s, srv, clock());
-            std::vector<Event> events = what.empty() ? std::exchange(srv.events, {}) : host.receive(srv);
+            std::vector<Event> events = what.empty() ? std::exchange(srv.events, {}) : host->receive(srv);
             flush(events, what.empty());
             if (round && clock() >= next) {
-                host.actions();
+                host->actions();
                 for (int i = 0; i < 2 && !won; ++i) t += step, round->game.serve(t, step);
-                host.send(srv);
+                host->send(srv);
                 const uint32_t now = clock();
                 next += next % 100 >= 66 ? 34 : 33;  // 30 a second: every three steps take 100 ms
                 if (now > next + 250) next = now, ++slow;  // it cannot keep up: time slows down rather than pile up
@@ -205,9 +235,31 @@ int main(int argc, char** argv) {
                 if (round->game.rules().winner && !won) {
                     won = std::max(now, 1u);
                     std::printf("[%8.3f] round over, winner %d; the next one in 10 s\n", now / 1000.0, round->game.rules().winner);
-                    coming = std::async(std::launch::async, make);
+                    if (rounds != -1 && --left <= 0) at = (at + 1) % list.size(), left = rounds;
+                    coming = std::async(std::launch::async, make, list[at]);
                 }
-                if (won && now - won >= 10000 && coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) begin(coming.get()), t = 0, won = 0, next = clock();
+                if (won && !leaving && now - won >= 10000 && coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                    try {
+                        std::unique_ptr<Round> fresh = coming.get();
+                        failed = 0;
+                        if (list[at] == list[playing]) begin(std::move(fresh)), t = 0, won = 0, next = clock();
+                        else waiting = std::move(fresh), leaving = now, host->leave(reconnect, lower(list[at][2]));
+                    } catch (const std::exception& e) {  // a level that does not load: on to the next, as long as one does
+                        std::fprintf(stderr, "obf_server: %s: %s\n", list[at][0].c_str(), e.what());
+                        if (++failed >= list.size()) throw;
+                        at = (at + 1) % list.size(), left = rounds;
+                        coming = std::async(std::launch::async, make, list[at]);
+                    }
+                }
+                // Another level: everybody was told, is put out a second later and joins again, as the original has it
+                if (leaving && now - leaving >= 1000) {
+                    while (!srv.links().empty()) srv.disconnect(srv.links().front().id, kLevelReason);
+                    pump(s, srv, clock());
+                    flush(srv.events, false);
+                    serve(), begin(std::move(waiting));
+                    playing = at, t = 0, won = leaving = 0, next = clock();
+                    std::printf("[%8.3f] now playing %s, %s (%s)\n", clock() / 1000.0, host->level.c_str(), host->mode.c_str(), host->mod.c_str());
+                }
             }
             rest();
         }

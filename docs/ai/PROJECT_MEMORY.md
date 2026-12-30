@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The server goes through a map list
+
+- `obf_server --maplist <file> --rounds n`: when a level's rounds are over it tells everybody, closes the connections with reason 25 and plays the next one, as the original's server does; our window and test client join again by themselves ([network.md](../formats/network.md#another-level)). A level that does not load is skipped.
+- Read in the decompiled client and server; tried with our own clients only, not the original's.
+
 ## 2026-12-30 — Bots no longer walk into the wall beside a door
 
 - One to three bots a level stood in one place all game: they took a waypoint behind a wall as reached. Now only if the way on is free; and off a stationary gun they are back where they boarded it ([pathfinding.md](../formats/pathfinding.md)).

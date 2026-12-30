@@ -361,6 +361,9 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
 
 // A game on a server (--connect): the connection outlives the levels and the window.
 struct Online {
+    std::string mod, password, name;
+    int side;
+    uint32_t moving = 0;       // since when it is to join again, as the server goes on to another level; 0: not
     static uint32_t clock() { return net::clock_ms(); }  // the raw clock, as the server's
     net::Socket socket;
     net::Client link;
@@ -368,18 +371,19 @@ struct Online {
     std::unique_ptr<Con> con;
     std::string level, mode, address;
     int round = 0;             // counts the levels the server began
+    net::GameClient::OnLevel load;
     net::GameClient view;
     net::Follower follow;
 
-    Online(const std::string& dir, const std::string& mod, const std::string& to, const std::string& password, const std::string& name, int team)
-        : link(net::Address::parse(to), password, clock()), view(name, team, [this, dir, mod](const std::string& l, const std::string& m) -> const Con* {
+    Online(const std::string& dir, const std::string& mod_, const std::string& to, const std::string& password_, const std::string& name_, int team)
+        : mod(mod_), password(password_), name(name_), side(team), link(net::Address::parse(to), password, clock()), load([this, dir](const std::string& l, const std::string& m) -> const Con* {
               con.reset(), vfs = std::make_unique<Vfs>();
               vfs->mount_mod(dir, mod);
               con = std::make_unique<Con>(*vfs);
               con->load_level(l, m);
               level = l, mode = m, ++round;
               return con.get();
-          }) { address = to; }
+          }), view(name, team, load) { address = to; }
     ~Online() {
         link.disconnect();
         pump(socket, link, clock());
@@ -388,9 +392,23 @@ struct Online {
         pump(socket, link, clock());
         for (const net::Event& e : link.events) {
             if (e.kind == net::Event::Denied) throw std::runtime_error("the server refuses: reason " + std::to_string(e.packet.reason));
+            // Joins again for the next level, for 180 s at most (the original's wait: its server starts anew for each)
+            // The reason alone says it as well: a window too slow to have had the notice before the end joins without its password
+            const bool put_out = e.kind == net::Event::Disconnected && e.packet.reason == net::kLevelReason, gone = put_out || e.kind == net::Event::TimedOut;
+            if (gone && !moving && (put_out || !view.reconnect.empty())) {
+                moving = std::max(clock(), 1u), mod = view.next_mod.empty() ? mod : view.next_mod, ++round;
+                std::printf("the server goes on to another level\n");
+            }
+            if (gone && moving && clock() - moving < 180000) {
+                const std::string key = view.reconnect;
+                link = net::Client(link.link().peer, password, clock(), net::kTransportVersion, key);
+                view = net::GameClient(name, side, load), view.reconnect = key;
+                return;
+            }
             if (e.kind == net::Event::TimedOut) throw std::runtime_error("the server does not answer");
             if (e.kind == net::Event::Disconnected) throw std::runtime_error("disconnected by the server" + (e.packet.message.empty() ? "" : ": " + e.packet.message));
             view.receive(e);
+            if (moving && view.playing()) moving = 0, view.reconnect.clear();
         }
         link.events.clear();
     }
@@ -908,26 +926,6 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     return closed ? kClosed : next ? kNext : 0;
 }
 
-// A map list (--maplist): game.addLevel <level> <mode> <mod> lines as the original's Settings/maplist.con; mode
-// GPM_CQ / GPM_CTF / GPM_TDM / GPM_COOP / GPM_OBJECTIVEMODE (or the plain names). Each entry is {level, mode, mod}.
-std::vector<std::array<std::string, 3>> read_maplist(const char* path) {
-    std::vector<std::array<std::string, 3>> list;
-    std::ifstream in(path);
-    if (!in) throw std::runtime_error(std::string("cannot read map list ") + path);
-    std::string cmd, line;
-    while (std::getline(in, line)) {
-        std::istringstream ws(line);
-        std::array<std::string, 3> e;
-        if (!(ws >> cmd >> e[0] >> e[1]) || lower(cmd) != "game.addlevel") continue;
-        if (!(ws >> e[2])) e[2] = "bf1942";
-        std::string m = lower(e[1]);
-        if (m.rfind("gpm_", 0) == 0) m = m.substr(4);
-        e[1] = m == "cq" ? "conquest" : m;
-        list.push_back(e);
-    }
-    return list;
-}
-
 // --connect: waits for the server's level, plays it, and again with the next.
 int play_online(int argc, char** argv) {
     const std::string dir = argv[1], mod = argv[2];
@@ -956,7 +954,7 @@ int play_online(int argc, char** argv) {
             SDL_Delay(33);
         }
         std::printf("the server plays %s (%s)\n", online.level.c_str(), online.mode.c_str());
-        std::vector<std::string> args = {argv[0], dir, mod, online.level, "--play", std::to_string(online.team()), "--mode", online.mode};
+        std::vector<std::string> args = {argv[0], dir, online.mod, online.level, "--play", std::to_string(online.team()), "--mode", online.mode};
         args.insert(args.end(), rest.begin(), rest.end());
         std::vector<char*> a;
         for (std::string& s : args) a.push_back(s.data());

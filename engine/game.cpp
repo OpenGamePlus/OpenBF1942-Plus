@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
@@ -40,6 +41,24 @@ Level::Level(const std::string& dir, const std::string& mod, const std::string& 
 void Level::place() {
     spawns.clear(), skipped.clear();
     scene = build_scene(con, vfs, skipped, hide_1p, &spawns);
+}
+
+std::vector<std::array<std::string, 3>> read_maplist(const std::string& path) {
+    std::vector<std::array<std::string, 3>> list;
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("cannot read map list " + path);
+    std::string cmd, line;
+    while (std::getline(in, line)) {
+        std::istringstream ws(line);
+        std::array<std::string, 3> e;
+        if (!(ws >> cmd >> e[0] >> e[1]) || lower(cmd) != "game.addlevel") continue;
+        if (!(ws >> e[2])) e[2] = "bf1942";
+        std::string m = lower(e[1]);
+        if (m.rfind("gpm_", 0) == 0) m = m.substr(4);
+        e[1] = m == "cq" ? "conquest" : m;
+        list.push_back(e);
+    }
+    return list;
 }
 
 void GameOptions::skirmish(int team, int skill, int ratio, int lives, int bots_percent, int cpu_percent) {

@@ -1616,7 +1616,12 @@ int main() {
         assert(encode(ping).size() == 13 && encode(pong).size() == 17 && encode(acc).size() == 13 && encode(bye).size() == 524 && encode(req).size() == 84);
         Packet ping2 = parse(encode(ping)), pong2 = parse(encode(pong)), acc2 = parse(encode(acc)), bye2 = parse(encode(bye)), req2 = parse(encode(req));
         assert(ping2.time == 12650 && ping2.flag == 1 && pong2.pad == 5 && pong2.echo == 12650 && pong2.time == 99 && acc2.given_id == 3 && acc2.time == 12650);
-        assert(bye2.reason == 13 && bye2.message == "quit" && req2.request && req2.version == 0x1002 && req2.password == "pw" && req2.reconnect == "abc");  // 3 + NUL
+        assert(bye2.reason == 13 && bye2.message == "quit" && req2.request && req2.version == 0x1002 && req2.password == "pw" && req2.reconnect == "abcd");
+        Packet ask;
+        ask.type = InfoRequest;
+        Server there;
+        there.receive(parse(encode(ask)), Address{1, 2}, 0);  // a stranger asking whether it is there
+        assert(there.out.size() == 1 && parse(there.out[0].data).type == Info && there.links().empty());
         bool threw = false;
         try {
             std::vector<uint8_t> cut = b;

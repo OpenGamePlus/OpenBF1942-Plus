@@ -80,6 +80,7 @@ Packet parse(const std::vector<uint8_t>& d) {
             if (d.size() != 16) throw std::runtime_error("denied: not 16 bytes");
             p.reason = le32(d, 8);
             break;
+        case InfoRequest: case Info: break;  // what follows the header is not looked at
         default:
             throw std::runtime_error("packet: unknown type " + std::to_string(p.type));
     }
@@ -92,7 +93,8 @@ std::vector<uint8_t> encode(const Packet& p) {
         d.assign(8, 0);
         d[0] = 1, d[2] = 0x10;  // header type 1
         put32(d, p.version), put32(d, p.request_unknown);
-        put_text(d, p.password, 64), put_text(d, p.reconnect, 4);
+        put_text(d, p.password, 64);
+        for (size_t i = 0; i < 4; ++i) d.push_back(i < p.reconnect.size() ? static_cast<uint8_t>(p.reconnect[i]) : 0);
         return d;
     }
     const unsigned h = static_cast<unsigned>(p.seq & 63) | static_cast<unsigned>(p.ack & 63) << 6 | static_cast<unsigned>(p.type & 15) << 12;
@@ -110,6 +112,7 @@ std::vector<uint8_t> encode(const Packet& p) {
         case Acknowledge: d.push_back(0); break;
         case Disconnect: d.push_back(0), put32(d, p.reason), put_text(d, p.message, 512); break;
         case Denied: d.push_back(0), put32(d, p.reason), put32(d, 0); break;
+        case InfoRequest: case Info: d.push_back(0); break;
         default: throw std::runtime_error("packet: unknown type " + std::to_string(p.type));
     }
     return d;

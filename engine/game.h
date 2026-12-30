@@ -27,6 +27,10 @@
 
 namespace obf {
 
+// A map list (--maplist): game.addLevel <level> <mode> <mod> lines as the original's Settings/maplist.con; mode
+// GPM_CQ / GPM_CTF / GPM_TDM / GPM_COOP / GPM_OBJECTIVEMODE (or the plain names). Each entry is {level, mode, mod}.
+std::vector<std::array<std::string, 3>> read_maplist(const std::string& path);
+
 // A level as every executable loads it before making a Game of it. The Game keeps references into it.
 struct Level {
     Vfs vfs;

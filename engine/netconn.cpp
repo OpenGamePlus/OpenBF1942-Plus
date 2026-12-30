@@ -108,6 +108,9 @@ void Server::drop(const Address& a) {
 }
 
 void Server::receive(const Packet& p, const Address& from, uint32_t now) {
+    // Anybody may ask whether the server is there: the original's client does before it joins again on another level.
+    // shortcut: the answer is the bare header, which is all that client looks at (WaitServer::update)
+    if (!p.request && p.type == InfoRequest) return out.push_back({from, encode(of(Info))});
     Link* l = find(from);
     if (p.request) {
         if (l && !l->open) {  // our Accepted was lost: say it again
@@ -182,10 +185,10 @@ void Server::disconnect(int id, uint32_t reason) {
         }
 }
 
-Client::Client(const Address& server, const std::string& password, uint32_t now, uint32_t version)
+Client::Client(const Address& server, const std::string& password, uint32_t now, uint32_t version, const std::string& reconnect)
     : started_(now), last_request_(now) {
     link_.peer = server, link_.last_heard = now;
-    request_.request = true, request_.version = version, request_.password = password;
+    request_.request = true, request_.version = version, request_.password = password, request_.reconnect = reconnect;
     out.push_back({server, encode(request_)});
 }
 

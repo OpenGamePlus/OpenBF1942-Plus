@@ -44,12 +44,17 @@ class GameServer {
 public:
     std::string name = "OpenBF1942-Plus server", level, mode = "conquest", mod = "bf1942";  // level: its folder; all but the name in lower case
 
+    std::vector<std::array<std::string, 3>> maps;  // the server's map list, for the clients: level, mode, mod; empty: only this one
+
     // A round begins in `game`, just built from `con`; both must live until the next one. People keep their places.
     void start(const Con& con, Game& game);
     // Takes every event of the connections, those that handling them adds too (a client thrown out); returns them, for a log
     std::vector<Event> receive(Server& link);
     void actions();             // hands the game each person's next action; once per tick, before the game moves on
     void send(Server& link);    // once per tick, after it: what changed, to every client
+    // Tells everybody to join again with that 4-character password, for another level, perhaps of another mod. They are to
+    // be disconnected (kLevelReason) once it had time to arrive, and a new GameServer to take over.
+    void leave(const std::string& reconnect, const std::string& next_mod);
     size_t people() const;
 
 private:
@@ -137,6 +142,7 @@ public:
     std::map<uint16_t, Thrown> thrown() const;     // by object
     Shown shown() const;                           // all of it, for Game::show
     int32_t sent() const { return sent_; }         // the number of the last action
+    std::string reconnect, next_mod;               // set once the server is about to go on to another level: join again with that password
     int winner = 0;                                // GameStatus 2 seen: 1 (who won is not told)
     int32_t applied = 0;                           // the last of our actions the server had applied
     size_t waiting() const { return unread_.size(); }  // actions sent and not yet applied
