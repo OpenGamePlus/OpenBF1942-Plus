@@ -380,6 +380,8 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "zoomfov") wd.zoom_fov = std::clamp(num(a), 0.0f, 1.0f);
         else if (k == "unzoombetweenfiretime") wd.unzoom = std::max(0.0f, num(a));
         else if (k == "setfirecamerashakeanimationstate") wd.shakes = true;
+        else if (k == "firedelay") wd.fire_delay = std::clamp(num(a), 0.0f, 10.0f);
+        else if (k == "hideduringfiretime") wd.hide = num(a);
         else if (k == "usescope") use_scope = num(a) != 0;
         else if (k == "setscopeicon") wd.scope = menu_texture(a[0]);
         else if (k == "roundoffire" && num(a) > 0) wd.interval = 1.0f / std::min(num(a), 50.0f);  // rounds per second
@@ -406,7 +408,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         } else if (k == "setposition" && muzzle_next) parse_vec3(a[0], wd.muzzle_pos);
     }
     wd.detonates = lower(name) == "detonator";  // by its name, as the original's BFSoldierTemplate::init
-    if (charge) wd.heat = 0;  // shortcut: thrown as if fully charged, whatever the key's time down
+    if (charge) wd.charge = std::exchange(wd.heat, 0.0f);
     if (wd.heals || wd.detonates || wd.looks) {  // no projectile
         if (!use_scope) wd.scope.clear();
         if (wd.looks) wd.projectile = lower(proj);

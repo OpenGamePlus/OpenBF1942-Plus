@@ -97,8 +97,9 @@ struct HudInfo {
     std::string health_empty, health_full;  // menu/texture/ingame/healthbar_*_<kit>_64x64 (the vehicle's on board)
     std::string ammo_empty, ammo_full;      // the weapon's setAmmoBar / setAmmoBarFill
     // setHudAmmoType ATIcon*: setAmmoIcon in place of the magazine, a bar beside the panel (1 ReloadBar and 2 HeatBar: the
-    // rounds left, 3 StrengthBar: a throw's strength, not filled), its rounds' and (setHasMag) magazines' numbers
+    // rounds left, 3 StrengthBar: a throw's strength), its rounds' and (setHasMag) magazines' numbers
     std::string ammo_icon;
+    float power = 0;     // the throw's strength, 0 to 1, for ammo_bar 3
     int ammo_bar = 0;
     bool ammo_number = true, ammo_mags = true;
     float ammo_rows = 0;                    // setAmmoBarSize: texels of the fill, from the bottom

@@ -1040,7 +1040,7 @@ void Game::select(size_t i) {
     loadout[slot].second = hand_ammo;
     hand_ammo.reload_until = -1;  // switching away cancels a reload
     slot = i, hand = loadout[i].first, hand_ammo = loadout[i].second, raised_ = now;  // hand_next: once the last shot is over
-    zoomed = false;
+    zoomed = false, windup_ = {};
     weapon_bar_.took(hand.item, now), menu_sound(2);
 }
 
@@ -1225,6 +1225,18 @@ bool Ammo::take(float t, const WeaponDef& w) {
     if (!take(t)) return false;
     heat += w.heat, cool_from = t + w.interval - 1 / 60.0f - 1e-3f;  // the original cools one of its 1/30 s steps between two shots
     return true;
+}
+
+bool Windup::step(const WeaponDef& w, const Ammo& a, bool pull, bool hold, float t, float dt, float next, bool& began) {
+    began = false;
+    if (w.fire_delay <= 0) return power = 1, pull;
+    if (leaves_at >= 0) return t >= leaves_at && (leaves_at = -1, gone_at = t, true);
+    if (t < next || a.reloading(t) || (!a.unlimited && a.rounds <= 0)) return power = 0, false;
+    if (pull) power = 1;
+    else if (hold && w.charge > 0) return power = std::min(1.0f, power + w.charge * dt * 30), false;
+    else if (power <= 0.01f) return power = 0, false;
+    leaves_at = t + w.fire_delay, began = true;
+    return false;
 }
 
 void Ammo::reload(float t, const WeaponDef& w) {
@@ -1556,7 +1568,7 @@ void Game::volley(Veh& v, size_t s, bool alt, int tm, int number, float astray) 
     if (any) sounds.push_back({first.name, {heard[0], heard[1], heard[2]}, 100000 + 16 * v.id + static_cast<int>(s)});
 }
 
-void Game::fire(float t) {
+void Game::fire(float t, float power) {
     if (cur >= 0) {
         fire_seat(vehicles[static_cast<size_t>(cur)], static_cast<size_t>(seat), team, t);
     } else if (player >= 0 && hand.heals) {
@@ -1569,12 +1581,12 @@ void Game::fire(float t) {
         if (hand.detonates) return last_shot = t, set_off(-1);
         float p[3], d[3] = {std::sin(cam.yaw) * std::cos(cam.pitch), std::sin(cam.pitch), std::cos(cam.yaw) * std::cos(cam.pitch)}, pos[3], vel[3];
         phys.character_position(player, p);
-        for (int i = 0; i < 3; ++i) pos[i] = p[i] + (i == 1 ? eye_height() : 0.0f) + d[i] * 0.6f, vel[i] = d[i] * hand.velocity;
+        for (int i = 0; i < 3; ++i) pos[i] = p[i] + (i == 1 ? eye_height() : 0.0f) + d[i] * 0.6f, vel[i] = d[i] * hand.velocity * power;
         deviate(vel, hand_dev.total, rng);
         hand_dev.shot(hand);
         if (hand.unzoom > 0) unzoomed_until_ = t + hand.unzoom;
         int id = fire(hand, pos, vel, -1, player, team);
-        last_shot = t;
+        if (hand.fire_delay <= 0) last_shot = t;  // else since the arm began to swing
         if (!first_person) effect(hand.muzzle, pos, d, false);  // shortcut: none in first person (the 1p gun is drawn apart)
         if (id >= 0 && hand.bounce && hand.ttl > 60) placed.push_back({id, hand.near, -1, hand.radius, t, hand.projectile});  // not a grenade: waits for a trigger
         sounds.push_back({hand.name, {pos[0], pos[1], pos[2]}, -1});
@@ -3415,7 +3427,8 @@ void Game::step(float t, float dt, const GameInput& keys) {
     if (player >= 0) {
         if (cur < 0 && !player_dead)
             hand_dev.update(hand, posture, in.forward != 0, in.right != 0, !phys.character_on_ground(player), dt * 30);
-        if (cur < 0 && !player_dead) {
+        if (cur >= 0 || player_dead) windup_ = {};
+        if (cur < 0 && !player_dead && windup_.leaves_at < 0) {
             const size_t next = charge_slot(loadout, slot, hand_ammo, in.alt_fire && !alt_held_, in.select);
             select(next != slot || in.select < 0 ? next : slot_of(loadout, in.select));
         }
@@ -3444,7 +3457,15 @@ void Game::step(float t, float dt, const GameInput& keys) {
     bool pull = in.fire && !(cur < 0 && hand.fire_once && fire_held);  // fireOnce: one round per click on foot
     fire_held = in.fire;
     const bool own_shots = !player_dead && !(opt.client && cur >= 0);  // a client's vehicle fires when the server says so
-    if (pull && own_shots) fire(t);
+    if (cur >= 0) {
+        if (pull && own_shots) fire(t);
+    } else if (own_shots) {
+        bool began;
+        const bool leaves = windup_.step(hand, hand_ammo, pull, in.alt_fire, t, dt, hand_next, began);
+        if (began) last_shot = t;
+        if (leaves) fire(t, windup_.power);
+        if (leaves && hand.fire_delay > 0) windup_.power = 0;
+    }
     if (in.alt_fire && own_shots) fire_alt(t);
     // On foot the alternate trigger (right mouse) toggles the weapon's zoom (zoomFov); a vehicle, death, a reload
     // or another weapon drops it. shortcut: toggled, not held (the original's behaviour unread).
@@ -3767,7 +3788,7 @@ void Game::pose() {
         me.first = sol_first, me.parts = sol_parts, me.lower = lower_state, me.upper = held.empty() ? "" : upper;
         if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture, raised_);
         if (!first_person) flinching(player, last_shot, me);  // the states have no first-person animation
-        if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
+        if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = windup_.empty_hand(hand, now) ? 0 : loadout_items[slot].second;
         if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
         else if (player_dead) death_view(player, strides_[player].dead_at, me);
         else if (cur < 0) motion_states(player, move_f, me);  // after the held weapon: swim / ladder / fall states hide it
@@ -3967,6 +3988,7 @@ HudInfo Game::hud_info() const {
     if (h.ammo_full.empty()) h.ammo_empty.clear();
     if (kind.rfind("aticon", 0) != 0) h.ammo_icon.clear();
     h.ammo_bar = kind == "aticonandreloadbar" ? 1 : kind == "aticonandheatbar" ? 2 : kind == "aticonandstrengthbar" ? 3 : 0;
+    h.power = windup_.power;
     h.ammo_number = h.ammo_bar != 1 && h.ammo_bar != 2 && kind != "aticonnotext";
     if (cur < 0 && h.ammo_icon.empty() && h.ammo_empty.empty()) h.weapon.clear();  // ATNone, a knife's: nothing is shown
     for (int t = 1; t <= 2; ++t)

@@ -10,7 +10,7 @@ namespace obf {
 void Game::equip(Bot& b) {
     b.weapon = weapon_def(con, primary(b.team, b.kit));
     b.grenade = b.mine = b.pack = b.wrench = b.sidearm = WeaponDef{};
-    b.loadout.clear();
+    b.loadout.clear(), b.windup = {};
     for (const std::string& w : kit_weapons(b.team, b.kit)) {
         WeaponDef g = weapon_def(con, w);
         if (b.human) b.loadout.push_back({g, Ammo::full(g)});
@@ -35,7 +35,7 @@ void Game::arm(Bot& b, size_t slot) {
     if (slot >= b.loadout.size() || slot == b.slot) return;
     b.loadout[b.slot].second = b.ammo;
     b.loadout[b.slot].second.reload_until = -1;  // as select(): switching away cancels a reload
-    b.slot = slot, b.weapon = b.loadout[slot].first, b.ammo = b.loadout[slot].second, b.raised = now;
+    b.windup = {}, b.slot = slot, b.weapon = b.loadout[slot].first, b.ammo = b.loadout[slot].second, b.raised = now;
 }
 
 void Game::enter(Bot& b, size_t bi) {
@@ -70,7 +70,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     }
     b.move_f = b.move_r = 0;
     if (b.veh >= 0) {
-        b.zoomed = b.alt_held = false, b.pace[0] = b.pace[1] = 0;
+        b.windup = {}, b.zoomed = b.alt_held = false, b.pace[0] = b.pace[1] = 0;
         Veh& v = vehicles[static_cast<size_t>(b.veh)];
         if (in.seat >= 0 && static_cast<size_t>(in.seat) < v.seats.size() && v.seats[static_cast<size_t>(in.seat)].who == -2) {
             if (b.vseat == 0) phys.drive(v.id, 0, 0);
@@ -92,7 +92,7 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (in.prone) b.lying = !b.lying;
     if (int want = b.lying ? 2 : in.crouch ? 1 : 0; want != b.posture && phys.set_posture(b.ch, want)) b.posture = want;
     const size_t next = charge_slot(b.loadout, b.slot, b.ammo, in.alt_fire && !b.alt_held, in.select);
-    arm(b, next != b.slot || in.select < 0 ? next : slot_of(b.loadout, in.select));
+    if (b.windup.leaves_at < 0) arm(b, next != b.slot || in.select < 0 ? next : slot_of(b.loadout, in.select));
     b.ammo.tick(t, b.weapon, step);
     if (in.reload) b.ammo.reload(t, b.weapon);
     b.move_f = in.forward, b.move_r = in.right, b.moving = in.forward != 0 || in.right != 0;
@@ -102,13 +102,18 @@ void Game::drive_human(Bot& b, size_t bi, float t, float step) {
     if (b.ammo.reloading(t) || in.select >= 0) b.zoomed = false;
     const bool pull = in.fire && !(b.weapon.fire_once && b.fire_held);
     b.fire_held = in.fire;
-    if (!pull || b.weapon.name.empty()) return;
+    if (b.weapon.name.empty()) return;
+    bool began;
+    const bool leaves = b.windup.step(b.weapon, b.ammo, pull, in.alt_fire, t, step, b.next_fire, began);
+    if (began) b.last_shot = t;
+    if (!leaves) return;
     if (b.weapon.looks) return place_scout_camera(b, bi);
     if (b.weapon.heals) return heal(t, b.pos, b.team, b.tmpl, b.hp, b.weapon, b.ammo, b.next_fire, b.last_shot, static_cast<int>(bi));
     if (t < b.next_fire || !b.ammo.take(t, b.weapon)) return;
     b.next_fire = t + b.weapon.interval;
     if (b.weapon.detonates) return b.last_shot = t, set_off(static_cast<int>(bi));
-    shoot(b, bi);
+    shoot(b, bi, b.windup.power);
+    if (b.weapon.fire_delay > 0) b.windup.power = 0;
 }
 
 // The original's FireArms::placeScoutCamera: 30 m over the soldier, looking at what the binoculars look at
@@ -127,13 +132,13 @@ void Game::place_scout_camera(const Bot& b, size_t bi) {
     scout_cameras_[static_cast<int>(bi)] = c;
 }
 
-void Game::shoot(Bot& b, size_t bi) {
-    b.last_shot = now;
+void Game::shoot(Bot& b, size_t bi, float power) {
+    if (opt.client || b.weapon.fire_delay <= 0) b.last_shot = now;  // else since the arm began to swing; a client only hears of the throw
     if (b.weapon.unzoom > 0) b.unzoomed_until = now + b.weapon.unzoom;  // this weapon's: a pistol fired before does not close the scope
     const float yaw = b.yaw / 57.29578f, pitch = b.pitch / 57.29578f;
     const float d[3] = {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
     float pos[3], vel[3];
-    for (int i = 0; i < 3; ++i) pos[i] = b.pos[i] + d[i] * 0.6f, vel[i] = d[i] * b.weapon.velocity;
+    for (int i = 0; i < 3; ++i) pos[i] = b.pos[i] + d[i] * 0.6f, vel[i] = d[i] * b.weapon.velocity * power;
     pos[1] += eye_height(b.posture);
     deviate(vel, b.dev.total, rng, b.in.number > 0 ? b.in.number - 1 : b.in.number);
     b.dev.shot(b.weapon);

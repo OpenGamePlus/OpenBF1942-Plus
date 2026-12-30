@@ -225,7 +225,7 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         V(694, 552, 64, 32, in.ammo_icon, 0, 0, 1, 1);
         if (in.ammo_bar) {
             const std::string bar = in.ammo_bar == 1 ? "menu/texture/ingame/reloadtimebar_" : "menu/texture/ingame/heatbar_";
-            const float rows = in.ammo_bar == 3 || in.mag <= 0 ? 0 : 42 * std::clamp(static_cast<float>(in.rounds) / static_cast<float>(in.mag), 0.0f, 1.0f);
+            const float rows = in.ammo_bar == 3 ? 42 * std::clamp(in.power, 0.0f, 1.0f) : in.mag <= 0 ? 0 : 42 * std::clamp(static_cast<float>(in.rounds) / static_cast<float>(in.mag), 0.0f, 1.0f);
             V(736, 527, 32, 64, bar + "empty_32x64", 0, 0, 1, 1);
             if (rows > 0) V(736, 527 + 42 - rows, 32, rows, bar + "full_32x64", 0, (42 - rows) / 64, 1, 42 / 64.0f);
         }

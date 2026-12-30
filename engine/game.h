@@ -205,6 +205,17 @@ struct Ammo {
     bool supply(float rounds, const WeaponDef& w);  // adds rounds, as spare magazines up to numOfMag; true: one more
 };
 
+// A weapon with a fireDelay on its way out of the hand (FireArms::handleMessage, handleUpdate, Fire): the trigger throws
+// a grenade as hard as it goes, the alternate one the harder the longer it was held; it leaves the hand after the delay.
+struct Windup {
+    float power = 0;       // of the velocity, 0 to 1
+    float leaves_at = -1;  // let go, still in the hand until then
+    float gone_at = -10;
+    // A step; true: it leaves now, with `power`. began: the arm swings from now. next: when the weapon can fire again
+    bool step(const WeaponDef& w, const Ammo& a, bool pull, bool hold, float t, float dt, float next, bool& began);
+    bool empty_hand(const WeaponDef& w, float t) const { return t - gone_at < w.hide; }
+};
+
 // A soldier's weapon deviation, as the dedicated server's HandFireArms::updateDeviation (once per 30 Hz input tick):
 // accumulators for shots, movement, turning and the air, each growing to its max and decaying; the pose's setDevMod m
 // scales movement, turn and air additions by m^2 and decays by 1/m. Total = shots + setMinDev + the three.
@@ -564,6 +575,7 @@ private:
         float next_patient = 0, next_mend = 0;
         float aimed_at = 0, manned_at = 0;  // when it took its target, a stationary gun
         float manned_from[3] = {};          // where it stood then
+        Windup windup;
         float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
         bool was_reloading = false;
         int target = -2;  // -2 nobody, -1 the player, else a bot
@@ -615,7 +627,7 @@ private:
     void show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int seat);
     void show_vehicle(Veh& v, const VehicleState& s, const VehicleState* before, bool fresh);
     void wreck(Veh& v);                                     // it is destroyed: from now a wreck, with the explosion
-    void shoot(Bot& b, size_t bi);                          // one round of the weapon in hand, where it looks
+    void shoot(Bot& b, size_t bi, float power = 1);         // one round of the weapon in hand, where it looks
     void equip(Bot& b);                                     // its kit's weapons, full
     std::vector<Struck> struck_;
     std::vector<int> marks_;
@@ -658,7 +670,7 @@ private:
     void get_in_out();
     void walk(float forward, float right, bool jump, bool slow, float dt = 1 / 60.0f);
     void walk(int ch, float (&pace)[2], float yaw, int pose, float forward, float right, bool jump, bool slow, float dt);
-    void fire(float t);
+    void fire(float t, float power = 1);  // power: of the hand weapon's velocity
     float game_time() const { return now; }
     // Respawn waves (the dedicated server's gameStatusPlaying, game.serverSpawnTime 20 / serverSpawnDelay 3, the retail
     // ServerSettings): the dead come back at the first wave, every 20 s from the start, at least 3 s after dying.
@@ -759,6 +771,7 @@ private:
     WeaponDef hand;  // the weapon in hand, and its ammunition
     Ammo hand_ammo;
     Deviation hand_dev;
+    Windup windup_;
     // The player's view shakes with the lower and upper body's states and with what happens (hit, killed, explosions,
     // the seat's gun): BFSoldier::updateCameraShake. In a vehicle only the last.
     void shake(const std::string& lower, const std::string& upper);  // once a frame

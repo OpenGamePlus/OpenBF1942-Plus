@@ -2940,6 +2940,33 @@ int main() {
         menu_layout(track, si, 800, 600);
         assert(std::fmod(skill->num("value"), 5) == 0 && skill->num("value") > 190 && skill->num("value") < 210);
     }
+    {  // a thrown weapon: full strength on the trigger, by the time held on the alternate one, out of the hand after its delay
+        WeaponDef w;
+        w.fire_delay = 1, w.charge = 0.03f, w.hide = 0.4f;
+        Ammo a;
+        a.unlimited = false, a.rounds = 3;
+        Windup u;
+        bool began;
+        float t = 0;
+        const float dt = 1.0f / 60;
+        const auto run = [&](bool pull, bool hold) { return t += dt, u.step(w, a, pull, hold, t, dt, 0, began); };
+        assert(!run(true, false) && began && u.power == 1);
+        int n = 0;
+        while (!run(true, false)) assert(!began && ++n < 100);
+        assert(n >= 58 && n <= 61 && u.power == 1 && u.empty_hand(w, t + 0.3f) && !u.empty_hand(w, t + 0.5f));
+        u = {};
+        for (int i = 0; i < 30; ++i) assert(!run(false, true) && !began);  // half a second: 15 of the original's steps
+        assert(std::fabs(u.power - 0.45f) < 1e-3f && !run(false, false) && began);
+        for (n = 0; !run(false, true);) assert(++n < 100);
+        assert(std::fabs(u.power - 0.45f) < 1e-3f);
+        u = {};
+        for (int i = 0; i < 200; ++i) run(false, true);
+        assert(u.power == 1);
+        a.rounds = 0;
+        assert(!run(true, false) && !began && u.power == 0);
+        w.fire_delay = w.charge = 0;
+        assert(u.step(w, a, true, false, t, dt, 0, began) && u.power == 1 && !u.step(w, a, false, true, t, dt, 0, began));
+    }
     {  // camera shake: read from the states' calls, played by one state machine
         const auto st = shake_states({{"createstate", {"HitShake"}}, {"setcamerashakeroll", {"0", "4.0", "50"}}, {"setcamerashakefadeout", {"0", "5"}},
                                       {"createstate", {"Gun"}}, {"setcamerashaketimetoshake", {"0", "0.1"}}, {"setcamerashakepitch", {"0", "2", "900"}},

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Grenades are thrown as hard as one likes
+
+- The trigger throws at full strength, the alternate one by how long it is held, with the HUD's strength bar; what is thrown leaves the hand after its `fireDelay` ([weapons.md](../formats/weapons.md)). On a server too.
+- Read in the Mac client; not tried by the maintainer yet. Bots still throw at once and at full strength.
+
 ## 2026-12-30 — The view shakes
 
 - `engine/shake.*`: hits, death, explosions, firing and walking shake the view as the animation states' scripts say, with the original's formula ([anim.md](../formats/anim.md#camera-shake)); shots keep to the still camera, as there.
