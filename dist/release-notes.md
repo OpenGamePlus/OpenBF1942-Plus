@@ -1,6 +1,6 @@
 **Test build of OpenBF1942-Plus for Windows and Linux (64-bit).** An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
-**The news: it looks and hits like the original, and there is a Linux package.** Light, water, fog, shadows and damage now follow the original's own rules.
+**The news: it looks, sounds and hits like the original, and there is a Linux package.** Light, water, fog, shadows and damage now follow the original's own rules, and the classic theme plays in the menu.
 
 **Play on Windows:** unzip, run `play.bat`: SINGLEPLAY → INSTANT BATTLE → a level → START. The first start can take a minute or two with nothing on screen: the programs are not signed, and some antivirus programs check them first.
 
@@ -32,7 +32,7 @@
 
 **In the menu:** sound volume and mouse sensitivity can be set (they are the original's own settings, kept in your profile). MULTIPLAY → LOCAL lists the servers on your network, and INTERNET → ADD SERVER joins one by its address, with its password if it has one.
 
-**In sound:** the original's theme plays in the menu, and its music while a level loads (OPTIONS → SOUND sets it). steps, ricochets and explosions vary instead of repeating or piling up, and engines and shells passing by change pitch. Engines sound by their revolutions: you hear the gears change, and aircraft whine only when they dive.
+**In sound:** the original's theme plays in the menu, and its music while a level loads (OPTIONS → SOUND sets it). Steps, ricochets and explosions vary instead of repeating or piling up, and engines and shells passing by change pitch. Engines sound by their revolutions: you hear the gears change, and aircraft whine only when they dive.
 
 **On the server:** a sniper's scope works, and deaths and captured flags are told in the original's words.
 
@@ -44,12 +44,12 @@ BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
 
 From another PC, use the server PC's address.
 
-**We need your reports.** One person has played this: skirmishes, and the original game on our server on Berlin, El Alamein and Midway. What we most want to know:
+**We need your reports.** One person has played this: skirmishes, and the original game on our server on Berlin, El Alamein, Midway and Kursk. What we most want to know:
 - Other levels, and two or more people on the same server.
 - Any crash: what you were doing just before.
 
 Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `play.log` or `server.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
 
-**Known gaps:** the server does not show in the game's server list; the scoreboard, landing gear and spawn choice have not been tried with the original game on our server; the menu's campaign, multiplayer and options screens do nothing yet; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign, the internet list, CREATE GAME, video and key settings do nothing yet; no music at the end of a round; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
 
 Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the Windows zip; on Linux, SDL2 and libepoxy come from your distribution.
