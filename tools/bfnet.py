@@ -388,7 +388,7 @@ def player(r, base):
             e[name] = r.u(byte)
     if m & 0x800:
         e["score"] = r.s(16)
-    for bit, name in ((0x1000, "0x1000"), (0x4000, "firing"), (0x8000, "0x8000")):
+    for bit, name in ((0x1000, "0x1000"), (0x4000, "firing"), (0x8000, "alt_firing")):
         if m & bit:
             e[name] = r.u(1)
     if m & 0x10000:

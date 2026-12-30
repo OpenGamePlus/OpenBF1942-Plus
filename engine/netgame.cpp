@@ -37,11 +37,11 @@ uint32_t used(const Component& c) {
         case Component::Firearm: return 0x3;
         case Component::Kit: return 0xe;
         case Component::ControlPoint: return 0x3;
-        case Component::Player: return 1u << 1 | 1u << 3 | 1u << 4 | 1u << 11 | 1u << 13 | 1u << 16 | 1u << 23;
+        case Component::Player: return 1u << 1 | 1u << 3 | 1u << 4 | 1u << 11 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 16 | 1u << 23;
         case Component::Score: return 0x3 | 1u << 8 | 1u << 9 | 0x3u << 11 | 1u << 19 | 1u << 20;
         case Component::Spawns: return c.a >= 32 ? 0xffffffffu : (1u << std::max(c.a, 0)) - 1;
         case Component::Camera: return 0x3;
-        case Component::Projectile: return 0xf7;
+        case Component::Projectile: return 0xff;
         default: return 0;
     }
 }
@@ -78,6 +78,8 @@ uint32_t changed(const Component& c, const State& a, const State& b) {
         bit(2, apart(a.velocity, b.velocity, 0.02f)), bit(3, apart(a.spin, b.spin, 0.01f));
     } else if (c.kind == Component::Soldier) {
         bit(0, apart(a.position, b.position, 0.005f)), bit(1, apart(a.velocity, b.velocity, 0.02f)), bit(2, apart(a.rotation, b.rotation, 0.0005f));
+    } else if (c.kind == Component::Projectile) {
+        bit(0, apart(a.rotation, b.rotation, 0.001f)), bit(1, apart(a.position, b.position, 0.01f));
     } else if (c.kind == Component::Spawns) {
         for (const auto& [i, g] : a.groups) {
             auto o = b.groups.find(i);
@@ -94,7 +96,7 @@ void keep(const Component& c, State& sent, const State& now, uint32_t mask) {
     const auto bit = [&](int i) { return (mask >> i & 1) != 0; };
     for (size_t i = 0; i < sent.f.size(); ++i)
         if (!bit(static_cast<int>(i))) sent.f[i] = old.f[i];
-    const bool body = c.kind == Component::Body;
+    const bool body = c.kind == Component::Body || c.kind == Component::Projectile;
     if (!body && c.kind != Component::Soldier) return;
     if (!bit(body ? 1 : 0)) sent.position = old.position;
     if (!bit(body ? 0 : 2)) sent.rotation = old.rotation;
@@ -375,7 +377,7 @@ void GameServer::clear_round() {
     }
     while (!roots_.empty() && roots_.rbegin()->first >= kept_) destroy(roots_.rbegin()->first);
     for (Place& s : places_) s.soldier = s.kit = s.aboard = 0;
-    vehicles_.clear(), cameras_.clear();
+    vehicles_.clear(), cameras_.clear(), thrown_.clear();
 }
 
 // shortcut: every round is on the level of the first; another one needs GameStatus 5 and the clients joining anew
@@ -706,6 +708,7 @@ void GameServer::update() {
         State& p = things_.at(player_net(who)).o.states[0];
         p.flag = true, p.n[1] = b.spawn_group, p.n[3] = std::min(b.tally.deaths, 255), p.n[4] = std::min(b.tally.kills, 255), p.n[11] = std::clamp(b.tally.score, -32768, 32767), p.n[13] = static_cast<int>(std::ceil(b.spawn_in)), p.n[23] = b.kit;
         State& cam = things_.at(player_camera(who)).o.states[0];
+        p.n[14] = b.fire, p.n[15] = b.alt_fire;
         if (s.soldier) cam.position = {b.pos[0], b.pos[1] + 2, b.pos[2]}, cam.rotation = to_quat(rotation_ypr(b.yaw, 0, 0));  // else where it waits
         if (!s.soldier) continue;
         set(things_.at(s.soldier), Component::Soldier, [&](const Component& c, State& t) {
@@ -743,6 +746,23 @@ void GameServer::update() {
         if (id) set(things_.at(id), Component::Projectile, [&, w = who, &c = c](const Component&, State& s) {
             s.position = {c.at.m[12], c.at.m[13], c.at.m[14]}, s.rotation = to_quat(c.at), s.target = {c.target[0], c.target[1], c.target[2]};
             s.n[6] = w, s.n[7] = c.team;
+        });
+    }
+    // One object a throw. The original keeps a few ready for each soldier instead; its client only sees them move
+    const auto& throws = game_->thrown();
+    for (auto i = thrown_.begin(); i != thrown_.end();)
+        if (throws.count(i->first)) ++i;
+        else destroy(i->second), i = thrown_.erase(i);
+    for (const auto& [shot, th] : throws) {
+        auto i = thrown_.find(shot);
+        if (i == thrown_.end()) {
+            if (th.over) continue;
+            const float level[3] = {};
+            i = thrown_.emplace(shot, create(th.tmpl, th.at.m + 12, level)).first;
+        }
+        if (i->second) set(things_.at(i->second), Component::Projectile, [&, &th = th](const Component&, State& s) {
+            s.position = {th.at.m[12], th.at.m[13], th.at.m[14]}, s.rotation = to_quat(th.at);
+            s.n[2] = th.over, s.n[3] = th.exploded, s.n[5] = 1, s.n[7] = th.team;
         });
     }
     const Conquest& q = game_->rules();
@@ -856,7 +876,7 @@ void GameServer::send(Server& link, Peer& p, const std::vector<SoldierState>& so
             }
             if (!any) continue;
             float far = 0;
-            if (const Component::Kind k = t.o.parts[0].kind; k == Component::Body || k == Component::Soldier) {
+            if (const Component::Kind k = t.o.parts[0].kind; k == Component::Body || k == Component::Soldier || k == Component::Projectile) {
                 const Vec& at = t.o.states[0].position;
                 far = std::hypot(at[0] - s.pos[0], at[2] - s.pos[2]);
             }
@@ -1140,7 +1160,7 @@ std::map<int, SoldierState> GameClient::soldiers() const {
     for (const auto& [n, p] : players_) {
         SoldierState b;
         b.name = p.name, b.team = p.team, b.human = p.human;
-        if (const State* s = state(p.net, Component::Player)) b.tally = {s->n[11], s->n[4], s->n[3]}, b.ping = s->n[16], b.spawn_in = static_cast<float>(s->n[13]), b.kit = s->n[23];
+        if (const State* s = state(p.net, Component::Player)) b.tally = {s->n[11], s->n[4], s->n[3]}, b.ping = s->n[16], b.fire = s->n[14], b.alt_fire = s->n[15], b.spawn_in = static_cast<float>(s->n[13]), b.kit = s->n[23];
         if (const State* s = state(p.soldier, Component::Soldier)) {
             b.life = p.soldier, b.tmpl = things_.at(p.soldier).tmpl, b.dead = p.controls == p.camera || s->n[7] <= 0;
             std::copy(s->position.begin(), s->position.end(), b.pos), b.pos[1] -= kAboveFeet, std::copy(s->velocity.begin(), s->velocity.end(), b.vel);
@@ -1175,10 +1195,30 @@ std::vector<int> GameClient::flag_teams() const {
     return out;
 }
 
+// A scout's camera among the projectiles, as the original's client tells it: by damageType
+static bool scouts(const Con& con, const std::string& tmpl) {
+    if (const ConObject* t = find_template(con, tmpl))
+        for (const auto& [k, a] : t->props)
+            if (k == "damagetype" && !a.empty()) return std::atoi(a[0].c_str()) == 3;
+    return false;
+}
+
 std::map<int, State> GameClient::scout_cameras() const {
     std::map<int, State> out;
     for (const auto& [id, t] : things_)
-        if (!t.o.parts.empty() && t.o.parts[0].kind == Component::Projectile && t.told) out[t.o.states[0].n[6]] = t.o.states[0];
+        if (!t.o.parts.empty() && t.o.parts[0].kind == Component::Projectile && t.told && scouts(*con_, t.tmpl)) out[t.o.states[0].n[6]] = t.o.states[0];
+    return out;
+}
+
+std::map<uint16_t, Thrown> GameClient::thrown() const {
+    std::map<uint16_t, Thrown> out;
+    for (const auto& [id, t] : things_) {
+        if (t.o.parts.empty() || t.o.parts[0].kind != Component::Projectile || !(t.told & 0x2) || !(t.told & 0x4) || scouts(*con_, t.tmpl)) continue;
+        const State& s = t.o.states[0];
+        Thrown& th = out[id];
+        th.tmpl = t.tmpl, th.team = s.n[7], th.at = from_quat(s.rotation), th.over = s.n[2], th.exploded = s.n[3];
+        std::copy(s.position.begin(), s.position.end(), th.at.m + 12);
+    }
     return out;
 }
 
@@ -1189,7 +1229,7 @@ float GameClient::tickets(int team) const {
 
 Shown GameClient::shown() const {
     Shown s;
-    s.me = me_, s.soldiers = soldiers(), s.vehicles = vehicles(), s.flags = flag_teams(), s.over = winner != 0;
+    s.me = me_, s.soldiers = soldiers(), s.vehicles = vehicles(), s.thrown = thrown(), s.flags = flag_teams(), s.over = winner != 0;
     for (int t = 1; t <= 2; ++t) s.tickets[t] = tickets(t);
     if (const State* q = state(score_, Component::Score)) s.score[1] = q->n[8], s.score[2] = q->n[19];
     return s;

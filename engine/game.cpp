@@ -609,6 +609,11 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
     for (int i = 0; i < 3; ++i) vel[i] += carried[i];
     vel[1] += shot_lift(w, ignore_vehicle >= 0);
     int id = phys.fire(pos, vel, w.material, w.material2, w.ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce, w.gravity);
+    if (w.networked && id >= 0) {
+        Throw& th = thrown_[id];
+        th.tmpl = w.projectile, th.team = tag, th.mesh = w.mesh, th.own = ignore_character >= 0 && ignore_character == player, th.flat = w.ttl > 60;
+        th.at = translate(pos[0], pos[1], pos[2]);
+    }
     if (w.tracer_every > 0 && ++tracer_rounds_[w.name] % w.tracer_every == 0) tracers_.insert(id);
     {  // who fired it, for the kill message: a soldier by its character, a vehicle's weapon by the seat holding it
         Killer k;
@@ -1398,9 +1403,40 @@ int Game::nearest_depot(const float pos[3], int tm, const WeaponDef& w) const {
     return best;
 }
 
+// Where what was thrown is now. shortcut: a grenade tumbles by the way it goes, and what is laid lies level
+void Game::follow_thrown() {
+    for (auto i = thrown_.begin(); i != thrown_.end();) {
+        Throw& th = i->second;
+        float p[3];
+        if (th.over && now > th.until) {
+            i = thrown_.erase(i);
+            continue;
+        }
+        if (!th.over && phys.shot_position(i->first, p)) {
+            float* was = th.at.m + 12;
+            if (!th.flat && !opt.client) {
+                th.turned = std::remainder(th.turned + 60 * std::hypot(p[0] - was[0], p[1] - was[1], p[2] - was[2]), 360.0f);
+                th.at = rotation_ypr(0, th.turned, 0);
+            }
+            std::copy(p, p + 3, th.at.m + 12);
+        } else if (!th.over) {
+            th.over = true, th.until = now + 2;
+        }
+        ++i;
+    }
+}
+
+std::vector<MeshParticle> Game::effect_meshes() const {
+    std::vector<MeshParticle> out = effects.meshes();
+    for (const auto& [id, th] : thrown_)
+        if (!th.over && !th.mesh.empty()) out.push_back({th.at, &th.mesh, {1, 1, 1, 1}});
+    return out;
+}
+
 // Mines go off when a vehicle comes within explodeNearEnemyDistance (any vehicle: friendly ones too); bots' packs once
 // they are clear of them, people's by the detonator (set_off).
 void Game::placed_charges() {
+    follow_thrown();
     for (size_t i = 0; i < placed.size();) {
         float p[3];
         if (!phys.shot_position(placed[i].shot, p)) {
@@ -1997,6 +2033,7 @@ void Game::apply_hits() {
         phys.drive(v.id, 0, 0);
     };
     for (const Physics::Hit& h : phys.take_hits()) {
+        if (auto th = thrown_.find(h.shot); th != thrown_.end()) th->second.exploded = true;
         if (auto fx = end_effects.find(h.shot); fx != end_effects.end()) {
             effect(fx->second, h.pos);
             end_effects.erase(fx);

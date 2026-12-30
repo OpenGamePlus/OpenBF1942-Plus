@@ -89,6 +89,7 @@ private:
     std::vector<std::pair<uint16_t, int>> vehicles_;  // its object and life
     std::map<int, uint16_t> flags_;
     std::map<int, std::pair<int, uint16_t>> cameras_;  // scouts' (Game::ScoutCamera): number and object
+    std::map<int, uint16_t> thrown_;  // Game::thrown: the shot and its object
     std::map<std::string, int> states_;                              // animation state numbers by name
     std::map<std::string, std::vector<Components>> parts_;           // component lists by template
     uint16_t next_ = 0, kept_ = 0;  // the next object id; the first that is not a flag's, which outlive a round
@@ -133,6 +134,7 @@ public:
     std::vector<int> flag_teams() const;
     float tickets(int team) const;
     std::map<int, State> scout_cameras() const;    // by the player who placed it
+    std::map<uint16_t, Thrown> thrown() const;     // by object
     Shown shown() const;                           // all of it, for Game::show
     int32_t sent() const { return sent_; }         // the number of the last action
     int winner = 0;                                // GameStatus 2 seen: 1 (who won is not told)

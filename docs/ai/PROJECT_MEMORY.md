@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Grenades, mines and packs are seen, alone and online
+
+- They were never drawn, not even one's own. They now are, and the server sends each as an object of its own, as the original's does ([network.md](../formats/network.md#ghost-updates)): clients, the original's too, had not been told of any.
+- Triggers are sent, so that guns without a limit of rounds are seen firing. Checked by the network check on 6 levels; the original's client has not been tried with either.
+
 ## 2026-12-30 — Hits show, and who is thrown gets up
 
 - A wounded soldier's upper body flinches for a second, by posture and by the side he was hit from; one an explosion throws lies, gets up in three seconds and meanwhile neither walks nor shoots ([weapons.md](../formats/weapons.md#damage)).

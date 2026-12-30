@@ -337,6 +337,16 @@ void columns(const std::vector<CollisionMesh>& meshes, const Mat4& world, Vehicl
 
 }  // namespace
 
+static std::string mesh_file(const Con& con, const std::string& geometry) {
+    const auto all = con.templates.find("geometrytemplate");
+    if (all == con.templates.end()) return "";
+    const auto g = all->second.find(lower(geometry));
+    if (g != all->second.end() && lower(g->second.type) == "standardmesh")
+        for (const auto& [k, a] : g->second.props)
+            if (k == "file" && !a.empty()) return "standardmesh/" + lower(a[0]) + ".sm";
+    return "";
+}
+
 WeaponDef weapon_def(const Con& con, const std::string& name) {
     WeaponDef wd;
     const ConObject* t = find(con, name);
@@ -403,7 +413,9 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     bool die_after = true, collision_effect = true, sized = false;
     for (auto& [k, a] : p->props) {
         if (a.empty()) continue;
-        if (k == "material") wd.material = std::atoi(a[0].c_str());
+        if (k == "networkableinfo" || k == "setnetworkableinfo") wd.networked = true;
+        else if (k == "geometry") wd.mesh = mesh_file(con, a[0]);
+        else if (k == "material") wd.material = std::atoi(a[0].c_str());
         else if (k == "material2") wd.material2 = std::atoi(a[0].c_str());
         else if (k == "gravitymodifier") wd.gravity = std::clamp(num(a), -10.0f, 10.0f);
         else if (k == "radius") wd.radius = std::clamp(num(a), 0.0f, 100.0f), sized = true;
@@ -610,6 +622,8 @@ struct Physics::Impl {
         int id;
         float gravity;
         bool resting = false;
+        bool led = false;    // Physics::lead
+        float lead = 0;      // seconds it still moves by itself
     };
     int next_shot = 1;
     std::vector<Shot> shots;
@@ -1362,6 +1376,11 @@ void Physics::Impl::projectiles() {
     Vec3 g = sys.GetGravity();
     for (size_t i = 0; i < shots.size();) {
         Shot& s = shots[i];
+        if (s.led && s.ttl > 0) {
+            if (s.lead > 0) s.p += s.v * std::min(kStep, s.lead), s.lead -= kStep;
+            ++i;
+            continue;
+        }
         s.ttl -= kStep;
         Vec3 v1 = s.v + g * (s.gravity * kStep), step = (s.v + v1) * (0.5f * kStep);
         bool done = s.ttl <= 0;
@@ -1470,6 +1489,15 @@ bool Physics::shot_position(int id, float out[3]) const {
             return true;
         }
     return false;
+}
+
+void Physics::lead(int id, const float pos[3], float time) {
+    const Vec3 to(pos[0], pos[1], pos[2]);
+    for (auto& s : p_->shots) {
+        if (s.id != id || s.ttl <= 0 || to.IsNaN() || !(time > 0)) continue;
+        s.v = (to - s.p) / time, s.lead = time, s.led = true, s.resting = false;
+        if ((to - s.p).Length() > 5) s.p = to, s.v = Vec3::sZero();
+    }
 }
 
 void Physics::explode(int id, bool blast) {

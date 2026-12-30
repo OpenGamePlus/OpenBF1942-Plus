@@ -97,6 +97,8 @@ struct WeaponDef {
     std::string end_effect;             // projectile endEffectTemplate (an EffectBundle: explosion sound, later visuals)
     std::string projectile;             // lower-case projectile template (its sound script plays in flight)
     bool bounce = false;                // dieAfterColl 0 with hasCollisionEffect 0 (grenades, mines, explosive packs)
+    std::string mesh;                   // that template's drawn mesh (standardmesh/<file>.sm)
+    bool networked = false;             // it names a networkable info: the server alone moves it (grenades, mines, packs)
     float near = 0;                     // explodeNearEnemyDistance (mines), 0: none
     bool heals = false;                 // magType 1: a medic pack ("healing type"), fires no projectile
     bool alt = false;                   // setInputFire c_PIAltFire: on the alternate trigger (bombs)
@@ -251,6 +253,8 @@ public:
     // time runs out or explode(); no hit on contact.
     int fire(const float pos[3], const float vel[3], int material, int material2, float ttl, int ignore_vehicle = -1,
              int ignore_character = -1, int tag = 0, float radius = 0, bool bounce = false, float gravity = 1);
+    // Another's shot, moved by what the server tells: on its way to `pos` over `time`, meeting nothing, until explode()
+    void lead(int id, const float pos[3], float time);
     bool shot_position(int id, float out[3]) const;  // false once it is gone
     void explode(int id, bool blast = true);         // ends it at the next step (a hit there if it has a radius); no blast: gone
     // Crews in seats that show them can be shot, where their vehicle's armour does not cover them: who sits where, told

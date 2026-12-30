@@ -136,6 +136,7 @@ struct SoldierState {
     std::string killed_with;
     float forward = 0, right = 0;  // the way it steps, -1 to 1
     bool on_ground = false, zoomed = false, alt_held = false;
+    bool fire = false, alt_fire = false;  // the triggers
 };
 // Where a hit came from, seen by who faces along `at`, in eighths of a turn: 0 ahead, 2 right, 4 behind, 6 left
 int hit_side(const Mat4& at, const float from[3]);
@@ -206,11 +207,20 @@ struct Deviation {
     float update(const WeaponDef& w, int pose, bool forward, bool side, bool airborne, float ticks);
 };
 
+// A grenade, mine or explosive pack thrown (WeaponDef::networked). Over: gone; else it lies or flies at `at`.
+struct Thrown {
+    std::string tmpl;          // the projectile's, lower case
+    int team = 0;
+    Mat4 at;
+    bool over = false, exploded = false;
+};
+
 // What a client was last shown (net::GameClient): soldiers by player number, vehicles by object id.
 struct Shown {
     int me = -1;
     std::map<int, SoldierState> soldiers;
     std::map<uint16_t, VehicleState> vehicles;
+    std::map<uint16_t, Thrown> thrown;
     std::vector<int> flags;    // the owners
     float tickets[3] = {};
     int score[3] = {};
@@ -242,7 +252,7 @@ public:
     void demo(float sim_seconds);                        // --shot: the scripted run for --play or --drive
     void pose();                                         // scene matrices, soldier views, camera
     std::vector<Sprite> effect_sprites() const { return effects.sprites(); }
-    std::vector<MeshParticle> effect_meshes() const { return effects.meshes(); }
+    std::vector<MeshParticle> effect_meshes() const;       // and what was thrown
     void tracers(std::vector<float>& out);  // live tracer rounds: position, velocity (6 floats each)
     bool controls_camera() const { return cur >= 0 || player >= 0; }
     // The ControlMap that applies: on foot, in a land or sea vehicle, in an aircraft
@@ -271,6 +281,8 @@ public:
     // What artillery crews see through: placed with binoculars, one for each person, for 2 minutes
     struct ScoutCamera { int number = 0, team = 0; float until = 0; std::string tmpl; Mat4 at; float target[3] = {}; };
     const std::map<int, ScoutCamera>& scout_cameras() const { return scout_cameras_; }  // by person (index)
+    struct Throw : Thrown { std::string mesh; bool own = false, flat = false; float until = 0, turned = 0; };  // own: the player's; flat: lies as laid
+    const std::map<int, Throw>& thrown() const { return thrown_; }  // by shot id; those over for 2 s more, for the network
     const Conquest& rules() const { return game; }
     struct RadioLine {
         std::string text, extra, shown;  // lexicon RADIO_HEADING_<text> / RADIO_<text>; extra: a control point's name
@@ -589,6 +601,11 @@ private:
     std::vector<Struck> struck_;
     std::vector<int> marks_;
     std::map<int, ScoutCamera> scout_cameras_;
+    std::map<int, Throw> thrown_;
+    std::map<uint16_t, int> shown_thrown_;                  // client: the server's object -> our shot
+    std::map<std::string, WeaponDef> throwers_;             // the weapon of a projectile template
+    void follow_thrown();
+    void show_thrown(const std::map<uint16_t, Thrown>& all);
     int scout_camera_ = 0;                                  // the number of the last one
     void place_scout_camera(const Bot& b, size_t bi);
     void arm(Bot& b, size_t slot);                          // a person's weapon in hand

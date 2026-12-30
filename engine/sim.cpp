@@ -97,7 +97,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             if (!dead && tick < moving) {
                 if (!on_foot) ++rode;
                 in.forward = 1, in.throttle = 1, in.yaw = 0.3f, in.look_x = 0.2f, in.fire = beat % 60 < 20, in.jump = beat % 90 == 0;
-                in.use = beat % 30 == 0 && (on_foot || beat == 0), in.crouch = beat > 240, in.select = beat == 100 ? 1 : beat == 200 ? 2 : scout && beat == 110 ? 4 : -1;  // 4: its binoculars, used at 120
+                in.use = beat % 30 == 0 && (on_foot || beat == 0), in.crouch = beat > 240, in.select = beat == 100 ? 1 : beat == 200 ? 2 : scout ? (beat == 110 ? 4 : -1) : beat == 140 ? 3 : -1;  // 4: its binocular; 3: grenadess, used at 120
                 in.alt_fire = beat == 215;  // the sniper's scope: the view turns at a tenth
             }
             if (tick == moving + 2 || tick == moving + 3) in.radio = 0;  // the first one's keys: F1, F1, "roger"
@@ -177,6 +177,15 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             check(k, "scout camera looks at its target", along / std::hypot(to[0], to[1], to[2]), 1, 0.001);
             check(k, "scout camera's team", s->second.n[7], r.team, 0);
             for (size_t i = 0; i < 3; ++i) check(k, "scout camera", s->second.position[i], r.at.m[12 + i], 0.05), check(k, "scout camera's target", s->second.target[i], r.target[i], 0.05), check(k, "scout camera's view", at.m[8 + i], r.at.m[8 + i], 0.01);
+        }
+        const auto thrown = c.thrown();
+        check(k, "grenades and mines", static_cast<double>(std::count_if(thrown.begin(), thrown.end(), [](const auto& x) { return !x.second.over; })),
+              static_cast<double>(std::count_if(game.thrown().begin(), game.thrown().end(), [](const auto& x) { return !x.second.over; })), 0);
+        for (const auto& [id, th] : thrown) {
+            double near = th.over ? 0 : 1e9;
+            for (const auto& [shot, r] : game.thrown())
+                if (r.tmpl == th.tmpl && r.team == th.team) near = std::min(near, static_cast<double>(std::hypot(r.at.m[12] - th.at.m[12], r.at.m[13] - th.at.m[13], r.at.m[14] - th.at.m[14])));
+            check(k, th.tmpl + " in its place", near, 0, 0.05);
         }
         std::map<uint16_t, size_t> number;  // the client's vehicle -> the server's: made in the same order, but those that came back
         for (const auto& [id, v] : cars) {
@@ -289,6 +298,13 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             // A ship aground slides along the bottom at up to 4 m/s, which its velocity does not tell
             const double slack = vehicles[i].springs.empty() ? 0.7 : 0.3;
             for (int k = 12; k < 15; ++k) check(0, what + "position", car.at.m[k], vehicles[i].at.m[k], slack + 0.12 * std::hypot(vehicles[i].vel[0], vehicles[i].vel[1], vehicles[i].vel[2]));
+        }
+        // Each of the server's lies in the window's game too
+        for (const auto& [shot, r] : game.thrown()) {
+            double near = r.over ? 0 : 1e9;
+            for (const auto& [ours, th] : shown->thrown())
+                if (!th.over && th.tmpl == r.tmpl) near = std::min(near, static_cast<double>(std::hypot(r.at.m[12] - th.at.m[12], r.at.m[13] - th.at.m[13], r.at.m[14] - th.at.m[14])));
+            check(0, "shown " + r.tmpl, near, 0, 0.3);
         }
         std::printf("own soldier ahead of the server: %.3f m off on average, %.2f at worst (%zu)\n", follow.compared ? follow.off_sum / static_cast<double>(follow.compared) : 0.0,
                     static_cast<double>(follow.worst), follow.compared);

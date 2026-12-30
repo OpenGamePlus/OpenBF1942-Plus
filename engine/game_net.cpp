@@ -137,6 +137,7 @@ void Game::shoot(Bot& b, size_t bi) {
     pos[1] += eye_height(b.posture);
     deviate(vel, b.dev.total, rng, b.in.number > 0 ? b.in.number - 1 : b.in.number);
     b.dev.shot(b.weapon);
+    if (opt.client && b.weapon.networked) return;  // the server's own object shows it
     const int id = fire(b.weapon, pos, vel, -1, b.ch, b.team);
     if (id >= 0 && b.weapon.bounce && b.weapon.ttl > 60) placed.push_back({id, b.weapon.near, static_cast<int>(bi), b.weapon.radius, now, b.weapon.projectile});
     effect(b.weapon.muzzle, pos, d, false);
@@ -249,6 +250,11 @@ std::vector<SoldierState> Game::soldier_states() const {
             s.forward = b.human ? b.pace[0] / 127 : b.moving ? 1.0f : 0.0f, s.right = b.human ? b.pace[1] / 127 : 0;
             s.zoomed = b.zoomed && now >= b.unzoomed_until, s.alt_held = b.alt_held;
         }
+        // A bot has no trigger: it is held for a moment with each shot
+        if (!b.dead) s.fire = b.human ? b.in.fire : now - b.last_shot < 0.1f;
+        if (!b.dead && b.human) s.alt_fire = b.in.alt_fire;
+        else if (!b.dead && b.veh >= 0)
+            if (const Seat& st = vehicles[static_cast<size_t>(b.veh)].seats[static_cast<size_t>(b.vseat)]; !st.alt.name.empty() && st.next_alt > 0) s.alt_fire = now - (st.next_alt - st.alt.interval) < 0.1f;
         if (b.dead && b.life && b.ch >= 0) phys.character_velocity(b.ch, s.vel);  // its body, falling
         SoldierView v;
         soldier_view(b, v);
@@ -379,14 +385,61 @@ void Game::show(const Shown& s) {
             taken[k] = 1, i = shown_places_.emplace(n, k).first;
         }
         show_soldier(bots[i->second], i->second, p, veh, at);
-        if (veh >= 0) vehicles[static_cast<size_t>(veh)].seats[static_cast<size_t>(at)].who = static_cast<int>(i->second);
+        if (veh < 0) continue;
+        Veh& v = vehicles[static_cast<size_t>(veh)];
+        Seat& st = v.seats[static_cast<size_t>(at)];
+        st.who = static_cast<int>(i->second);
+        // No rounds tell of the shots of a gun without a limit: its trigger does
+        if (p.fire && !p.dead && st.ammo.unlimited) refresh_muzzles(v), fire_seat(v, static_cast<size_t>(at), p.team, now);
     }
+    show_thrown(s.thrown);
     for (size_t i = 0; i < s.flags.size() && i < game.flags.size(); ++i)
         if (const int was = std::exchange(game.flags[i].team, s.flags[i]); was != s.flags[i] && flags_shown_) flag_line(game.flags[i], was);
     flags_shown_ = flags_shown_ || !s.flags.empty();
     for (int t = 1; t <= 2; ++t) game.tickets[static_cast<size_t>(t)] = s.tickets[t], game.score[static_cast<size_t>(t)] = s.score[t];
     // shortcut: the server does not say who won: the side with tickets left
     game.winner = !s.over ? 0 : s.tickets[1] >= s.tickets[2] ? 1 : 2;
+}
+
+// The server moves and ends what is thrown. The player's own has flown here since the click: the first object of its kind
+// near it takes it over.
+void Game::show_thrown(const std::map<uint16_t, Thrown>& all) {
+    for (auto i = shown_thrown_.begin(); i != shown_thrown_.end();)
+        if (all.count(i->first)) ++i;
+        else phys.explode(i->second, false), i = shown_thrown_.erase(i);
+    for (const auto& [id, s] : all) {
+        const float* to = s.at.m + 12;
+        auto have = shown_thrown_.find(id);
+        if (s.over) {
+            if (have == shown_thrown_.end()) continue;
+            phys.lead(have->second, to, 0.01f), phys.explode(have->second, s.exploded);
+            shown_thrown_.erase(have);
+            continue;
+        }
+        if (have == shown_thrown_.end()) {
+            int ours = -1;
+            float near = 15;
+            for (const auto& [shot, th] : thrown_) {
+                const float far = std::hypot(th.at.m[12] - to[0], th.at.m[13] - to[1], th.at.m[14] - to[2]);
+                if (th.own && !th.over && th.tmpl == s.tmpl && far < near &&
+                    std::none_of(shown_thrown_.begin(), shown_thrown_.end(), [&, n = shot](const auto& x) { return x.second == n; })) near = far, ours = shot;
+            }
+            if (ours < 0) {
+                auto w = throwers_.find(s.tmpl);
+                if (w == throwers_.end()) {
+                    w = throwers_.emplace(s.tmpl, WeaponDef{}).first;
+                    for (const auto& [name, t] : con.templates["objecttemplate"])
+                        for (const auto& [k, a] : t.props)
+                            if (w->second.name.empty() && k == "projectiletemplate" && !a.empty() && lower(a[0]) == s.tmpl) w->second = weapon_def(con, name);
+                }
+                const float still[3] = {};
+                if (w->second.name.empty() || (ours = fire(w->second, to, still, -1, -1, s.team)) < 0) continue;
+            }
+            have = shown_thrown_.emplace(id, ours).first;
+        }
+        phys.lead(have->second, to, 0.05f);  // a little over a tick, so that it does not stop between two
+        if (auto th = thrown_.find(have->second); th != thrown_.end()) std::copy(s.at.m, s.at.m + 12, th->second.at.m);
+    }
 }
 
 void Game::hear_death(int kind, const std::string& killer, int side, const std::string& weapon, const std::string& victim) {
@@ -438,7 +491,7 @@ void Game::show_vehicle(Veh& v, const VehicleState& s, const VehicleState* befor
         const bool main = lower(st.weapon.name) == part.second;
         if (!main && lower(st.alt.name) != part.second) continue;
         Ammo& ammo = main ? st.ammo : st.alt_ammo;
-        if (before && !fresh)  // rounds gone since the last update: shots. shortcut: a weapon without a limit shows none
+        if (before && !fresh)  // rounds gone since the last update: shots
             if (auto was = before->ammo.find(part); was != before->ammo.end() && was->second[0] > a[0])
                 for (int each = (main ? st.weapon : st.alt).rounds_a_shot(), n = std::min((was->second[0] - a[0] + each - 1) / each, 4); n > 0; --n) {
                     ammo.rounds = std::max(ammo.rounds, each), ammo.reload_until = -1, ammo.heat = 0, st.next_fire = st.next_alt = 0;

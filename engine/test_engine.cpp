@@ -1260,6 +1260,17 @@ int main() {
         for (int i = 0; i < 40; ++i) phys.step(1.0f / 60);
         hits = phys.take_hits();
         assert(hits.size() == 1 && hits[0].radius == 15 && hits[0].material2 == 205 && hits[0].tag == 2 && hits[0].pos[1] > 35);
+        {  // another's grenade goes where the server says, through its fuse, and ends at its word
+            const int led = phys.fire(high, still, 70, 205, 0.5f, -1, -1, 2, 15, true);
+            const float to[3] = {21, 40, 20};
+            float at[3];
+            phys.lead(led, to, 0.05f);
+            for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
+            assert(phys.shot_position(led, at) && std::fabs(at[0] - 21) < 0.01f && std::fabs(at[1] - 40) < 0.01f && phys.take_hits().empty());
+            phys.explode(led), phys.step(1.0f / 60);
+            hits = phys.take_hits();
+            assert(hits.size() == 1 && hits[0].shot == led && !phys.shot_position(led, at));
+        }
         float toss[3] = {30, 3, 30}, fwd[3] = {4, 2, 0};
         int g = phys.fire(toss, fwd, 70, 205, 300, -1, -1, 2, 15, true);  // bounces, comes to rest, waits
         for (int i = 0; i < 300; ++i) phys.step(1.0f / 60);
