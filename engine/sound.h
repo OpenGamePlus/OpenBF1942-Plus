@@ -19,8 +19,7 @@ public:
     void shot(const std::string& tmpl, const float pos[3], int source, float now);
     void reload(const std::string& tmpl, const float pos[3]);  // patch 1
     void effect(const std::string& tmpl, const float pos[3]);  // an EffectBundle's script: every patch, once
-    // A soldier sound (script file of SoldierSound.inc, e.g. "soldierrun.ssc") of the soldier template tmpl: one layer
-    // of the patch, the next variant each time; voices in tmpl's radio language.
+    // A soldier sound (script file of SoldierSound.inc, e.g. "soldierrun.ssc") of the soldier template tmpl; voices in tmpl's radio language.
     void soldier(const std::string& script, int patch, const float pos[3], const std::string& tmpl);
     void tick(float now);  // ends automatic fire that stopped (no shot for 0.25 s)
     // Reads every weapon's, effect's and vehicle part's script and .wav files now: loaded on first use, a weapon's
@@ -34,6 +33,7 @@ public:
         float pos[3];
         float control, speed, accel;  // curve sources Default, Speed (m/s), Acceleration (m/s2)
         int patch = -1;  // only that patch of the script (landing gear: 0 down, 1 up); -1 all
+        float vel[3] = {};  // m/s, for the Doppler effect
         std::string script{};  // a soldier's SoldierSound.inc script ("soldierfallinghigh.ssc"), tmpl the soldier
     };
     void loops(const std::vector<Running>& running);
@@ -63,7 +63,7 @@ private:
     };
     std::map<int, Burst> bursts_;  // automatic fire by source
     std::map<long long, int> loops_;  // part key -> mixer handle (-1: no script)
-    unsigned variant_ = 0;            // rotates through a patch's variants
+    std::minstd_rand rng_{1};
 };
 
 }  // namespace obf

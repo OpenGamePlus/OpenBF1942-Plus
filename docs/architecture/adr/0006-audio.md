@@ -15,4 +15,4 @@ Roadmap step C1 needs sound. Retail sounds are plain RIFF PCM `.wav` (8/16-bit, 
 ## Consequences
 
 - No new dependency. The mixer runs headless, so tests can check it.
-- No HRTF, reverb or Doppler. If those are needed later, a library can replace the mixer behind `Mixer`.
+- No HRTF or reverb (Doppler was added to our own mixer on 2026-12-30). If those are needed later, a library can replace the mixer behind `Mixer`.

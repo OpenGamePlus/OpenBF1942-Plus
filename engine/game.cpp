@@ -1682,6 +1682,12 @@ bool Game::mend(const float p[3], int tm, const std::string& tmpl, int source) {
     return true;
 }
 
+void Game::ear_velocity(float out[3]) const {
+    std::fill(out, out + 3, 0.0f);
+    if (cur >= 0) phys.velocity(vehicles[static_cast<size_t>(cur)].id, out);
+    else if (player >= 0 && !player_dead) phys.character_velocity(player, out);
+}
+
 std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
     std::vector<LoopSound> out;
     std::vector<int> done;
@@ -1712,6 +1718,9 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
         float speed = std::fabs(phys.speed(v.id)), prev = part_speed_.count(v.id) ? part_speed_[v.id] : speed;
         float accel = dt > 0 ? (speed - prev) / dt : 0.0f;
         part_speed_[v.id] = speed;
+        float vel[3];
+        phys.velocity(v.id, vel);
+        const size_t first = out.size();
         for (size_t i = 0; i < parts.size(); ++i) {
             const SoundPart& p = parts[i];
             if (p.tmpl.empty()) continue;
@@ -1737,6 +1746,7 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
             }
             out.push_back({key, p.tmpl, {m.m[12], m.m[13], m.m[14]}, control, speed, accel});
         }
+        for (size_t i = first; i < out.size(); ++i) std::copy(vel, vel + 3, out[i].vel);
     };
     if (cur >= 0 && seat == 0) add(static_cast<size_t>(cur));
     for (auto& [ch, s] : strides_)  // falling soldiers: the wind (patch 0) and a scream (patch 1, from 3.3 s)
@@ -1782,6 +1792,7 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
             const float* q = &pv[6 * i];
             float sp = std::sqrt(q[3] * q[3] + q[4] * q[4] + q[5] * q[5]);
             out.push_back({(1LL << 40) + ids[i], f->second, {q[0], q[1], q[2]}, 0, sp, 0});
+            std::copy(q + 3, q + 6, out.back().vel);
             live.insert(*f);
         }
         flying_ = std::move(live);  // forget shots that ended

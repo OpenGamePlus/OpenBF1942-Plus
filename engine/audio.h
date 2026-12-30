@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -35,11 +36,15 @@ struct SoundLayer {
     bool on_release = false;            // trigger Release: starts when the patch is released (gear stops)
     float volume = 1, min_distance = 1;
     std::vector<SoundEffect> effects;
+    bool doppler = true;                    // dopplerOff clears it; heard on loops only
+    float pitch_below = 0, pitch_above = 0;  // randomStartPitch a / b: each start adds between -a and b to the pitch
+    int variant = 0;                        // randomPlay: of the layers sharing a number above 0, one plays
 };
 
 struct SoundPatch {
     std::vector<SoundLayer> layers;
 };
+SoundPatch one_variant(const SoundPatch& p, std::minstd_rand& rng);  // drops all but one of each randomPlay patch's layers
 
 // Parses one template level (HIGH / MEDIUM / LOW) of a script; read(path) returns a file's text or "" if missing.
 // #include paths are relative to the including file.
@@ -50,7 +55,7 @@ std::vector<SoundPatch> ssc_patches(const std::string& path, const std::function
                                     const std::string& level = "HIGH");
 
 struct Listener {
-    float pos[3] = {}, right[3] = {1, 0, 0};
+    float pos[3] = {}, right[3] = {1, 0, 0}, vel[3] = {};
 };
 
 // Mixes playing patches into interleaved stereo float. Thread-safe: the game thread adds and moves voices while the
@@ -60,7 +65,7 @@ public:
     explicit Mixer(int rate) : rate_(rate) {}
     // wavs: one per layer (null skips the layer). Returns a handle for update / release.
     int play(const SoundPatch& patch, const std::vector<std::shared_ptr<const Wav>>& wavs, const float pos[3], float control = 0);
-    void update(int handle, const float pos[3], float control, float speed = 0, float accel = 0);
+    void update(int handle, const float pos[3], float control, float speed = 0, float accel = 0, const float* vel = nullptr);
     void release(int handle);  // loops fade by their TimeRelease effects (or stop), one-shots finish
     void mix(float* out, int frames, const Listener& l);  // adds into out (2 * frames)
     void listen(const Listener& l);                       // the listener mix(out, frames) uses
@@ -75,7 +80,7 @@ private:
         int handle;
         SoundLayer layer;
         std::shared_ptr<const Wav> wav;
-        float pos[3], control = 0, time = 0, release_time = -1, speed = 0, accel = 0;
+        float pos[3], vel[3] = {}, detune = 0, control = 0, time = 0, release_time = -1, speed = 0, accel = 0;
         double phase = 0;
         bool started = false;  // a trigger layer that has begun
     };
@@ -83,6 +88,7 @@ private:
     int rate_, next_ = 1;
     std::vector<Voice> voices_;
     Listener listener_;
+    std::minstd_rand rng_{1};
     mutable std::mutex m_;
 };
 

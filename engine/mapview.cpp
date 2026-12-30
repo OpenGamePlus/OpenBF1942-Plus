@@ -846,7 +846,9 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             }
         }
         if (audio) {
-            sounds.mixer.listen(Listener{{cam.x, cam.y, cam.z}, {std::cos(cam.yaw), 0, -std::sin(cam.yaw)}});
+            Listener ear{{cam.x, cam.y, cam.z}, {std::cos(cam.yaw), 0, -std::sin(cam.yaw)}, {}};
+            game.ear_velocity(ear.vel);
+            sounds.mixer.listen(ear);
             float now_s = static_cast<float>(SDL_GetTicks() - start) / 1000.0f;
             for (auto& e : game.sounds) {
                 if (!e.script.empty()) sounds.soldier(e.script, e.patch, e.pos, e.tmpl);
@@ -857,7 +859,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             sounds.tick(now_s);
             std::vector<Sounds::Running> running;
             for (const Game::LoopSound& e : game.loop_sounds(dt))
-                running.push_back({e.key, e.tmpl, {e.pos[0], e.pos[1], e.pos[2]}, e.control, e.speed, e.accel, e.patch, e.script});
+                running.push_back({e.key, e.tmpl, {e.pos[0], e.pos[1], e.pos[2]}, e.control, e.speed, e.accel, e.patch, {e.vel[0], e.vel[1], e.vel[2]}, e.script});
             sounds.loops(running);
         }
 

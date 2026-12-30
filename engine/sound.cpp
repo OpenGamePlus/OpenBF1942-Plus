@@ -97,7 +97,7 @@ const SoundPatch* Sounds::weapon_patch(const std::string& tmpl, size_t index) {
 }
 
 int Sounds::play_patch(const SoundPatch& p, const float pos[3], float control, bool once) {
-    SoundPatch q = p;
+    SoundPatch q = one_variant(p, rng_);
     std::vector<std::shared_ptr<const Wav>> w;
     for (auto& l : q.layers) {
         if (once) l.loop = false;
@@ -159,12 +159,7 @@ SoundPatch Sounds::soldier_patch(const std::string& script, int patch, const std
     }
     SoundPatch one;
     if (patch < 0 || static_cast<size_t>(patch) >= it->second.size() || it->second[static_cast<size_t>(patch)].layers.empty()) return one;
-    const SoundPatch& all = it->second[static_cast<size_t>(patch)];
-    // A patch mixing triggered and untriggered layers is a chain (posture changes, the fall's wind): it plays whole.
-    // Otherwise its layers are variants (footsteps; the fall's screams, all triggered at 3.3 s): the next one plays.
-    auto triggered = std::count_if(all.layers.begin(), all.layers.end(), [](const SoundLayer& l) { return l.trigger; });
-    if (triggered > 0 && static_cast<size_t>(triggered) < all.layers.size()) one = all;
-    else one.layers.push_back(all.layers[variant_++ % all.layers.size()]);
+    one = it->second[static_cast<size_t>(patch)];
     // Voices: @Language is the soldier's radio language folder; one the archives lack (Canadian) falls back to English.
     for (SoundLayer& l : one.layers)
         if (auto at = l.wav.find("@language"); at != std::string::npos) {
@@ -188,10 +183,7 @@ void Sounds::tick(float now) {
 
 int Sounds::play(const std::string& path, const float pos[3], float control) {
     const SoundPatch* p = path.empty() ? nullptr : patch(path);
-    if (!p) return -1;
-    std::vector<std::shared_ptr<const Wav>> w;
-    for (auto& l : p->layers) w.push_back(wavs_[l.wav]);
-    return mixer.play(*p, w, pos, control);
+    return p ? play_patch(*p, pos, control, false) : -1;
 }
 
 
@@ -212,10 +204,10 @@ void Sounds::loops(const std::vector<Running>& running) {
             } else {
                 h = play(sc->second, r.pos, r.control);
             }
-            if (h >= 0) mixer.update(h, r.pos, r.control, r.speed, r.accel);
+            if (h >= 0) mixer.update(h, r.pos, r.control, r.speed, r.accel, r.vel);
             next[r.key] = h;
         } else {
-            if (it->second >= 0) mixer.update(it->second, r.pos, r.control, r.speed, r.accel);
+            if (it->second >= 0) mixer.update(it->second, r.pos, r.control, r.speed, r.accel, r.vel);
             next[r.key] = it->second;
             loops_.erase(it);
         }

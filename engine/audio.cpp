@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 
@@ -122,13 +123,17 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
         if (patches.empty()) patches.emplace_back();  // layers before any newPatch
         SoundPatch& patch = patches.back();
         SoundLayer* layer = patch.layers.empty() ? nullptr : &patch.layers.back();
-        if (k == "load") {
+        if (k == "randomplay") {
+            for (SoundLayer& l : patch.layers) l.variant = v > 0 ? static_cast<int>(patches.size()) : 0;
+        } else if (k == "load") {
             // @ROOT/Sound/@RTD/x.wav -> sound/44khz/x.wav (@RTD: the sample-rate folder; 44 kHz chosen)
             std::string p = lowered(arg);
             if (p.rfind("@root/", 0) == 0) p = p.substr(6);
             else p = join(dir_of(path), p);
             for (size_t r; (r = p.find("@rtd")) != std::string::npos;) p.replace(r, 4, "44khz");
-            patch.layers.push_back({p, false, false, false, false, false, 1, 1, {}});
+            const int variant = layer ? layer->variant : 0;  // randomPlay counts for the whole patch, wherever it stands
+            patch.layers.push_back({});
+            patch.layers.back().wav = p, patch.layers.back().variant = variant;
             fx = nullptr;
         } else if (!layer) {
             continue;
@@ -136,6 +141,13 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
             layer->loop = true;
         } else if (k == "stop") {
             layer->finish = lowered(arg) == "finishsample";
+        } else if (k == "doppleroff") {
+            layer->doppler = false;
+        } else if (k == "randomstartpitch") {  // "a / b", with or without spaces
+            const std::string rest = line.substr(lowered(line).find(k) + k.size());
+            const auto slash = rest.find('/');
+            const float b = slash == std::string::npos ? 0.0f : static_cast<float>(std::atof(rest.c_str() + slash + 1));
+            layer->pitch_below = v, layer->pitch_above = std::isfinite(b) ? b : 0.0f;
         } else if (k == "stereo") {
             layer->stereo = true;
         } else if (k == "trigger") {
@@ -179,6 +191,16 @@ SoundPatch ssc_parse(const std::string& path, const std::function<std::string(co
     return all;
 }
 
+SoundPatch one_variant(const SoundPatch& p, std::minstd_rand& rng) {
+    std::map<int, unsigned> left;  // variant number -> which of its layers plays
+    for (const SoundLayer& l : p.layers) ++left[l.variant];
+    for (auto& [v, n] : left) n = std::uniform_int_distribution<unsigned>(0, n - 1)(rng);
+    SoundPatch out;
+    for (const SoundLayer& l : p.layers)
+        if (l.variant == 0 || left[l.variant]-- == 0) out.layers.push_back(l);
+    return out;
+}
+
 // DirectSound-style roll-off beyond minDistance.
 static float rolloff(const SoundLayer& l, float dist) { return l.stereo ? 1.0f : std::min(1.0f, l.min_distance / std::max(dist, 1e-3f)); }
 
@@ -187,7 +209,8 @@ int Mixer::play(const SoundPatch& patch, const std::vector<std::shared_ptr<const
     int h = next_++;
     for (size_t i = 0; i < patch.layers.size() && i < wavs.size(); ++i) {
         if (!wavs[i] || !wavs[i]->frames()) continue;
-        Voice v{h, patch.layers[i], wavs[i], {pos[0], pos[1], pos[2]}, control, 0, -1, 0};
+        Voice v{h, patch.layers[i], wavs[i], {pos[0], pos[1], pos[2]}, {}, 0, control};
+        v.detune = std::uniform_real_distribution<float>(0, 1)(rng_) * (v.layer.pitch_below + v.layer.pitch_above) - v.layer.pitch_below;
         voices_.push_back(std::move(v));
     }
     // Past the cap the one-shots least heard from here go. Loops stay and do not count: a battle has some 200 of them,
@@ -211,10 +234,13 @@ int Mixer::play(const SoundPatch& patch, const std::vector<std::shared_ptr<const
     return h;
 }
 
-void Mixer::update(int handle, const float pos[3], float control, float speed, float accel) {
+void Mixer::update(int handle, const float pos[3], float control, float speed, float accel, const float* vel) {
     std::lock_guard<std::mutex> g(m_);
     for (auto& v : voices_)
-        if (v.handle == handle) std::copy(pos, pos + 3, v.pos), v.control = control, v.speed = speed, v.accel = accel;
+        if (v.handle == handle) {
+            std::copy(pos, pos + 3, v.pos), v.control = control, v.speed = speed, v.accel = accel;
+            if (vel) std::copy(vel, vel + 3, v.vel);
+        }
 }
 
 void Mixer::release(int handle) {
@@ -273,6 +299,14 @@ void Mixer::mix(float* out, int frames, const Listener& l) {
                 continue;
             }
             v.started = true;
+        }
+        pitch = std::max(0.05f, pitch + v.detune);
+        if (v.layer.doppler && v.layer.loop && !v.layer.stereo && dist > 0.1f) {
+            // c + the listener's speed toward it over c + its speed away, at 343 m/s. shortcut: from half to twice the
+            // pitch, for shells near or above the speed of sound (what DirectSound does with those is unread)
+            float to = 0, away = 0;
+            for (int i = 0; i < 3; ++i) to += l.vel[i] * d[i] / dist, away += v.vel[i] * d[i] / dist;
+            pitch *= std::clamp((343 + to) / std::max(343 + away, 1.0f), 0.5f, 2.0f);
         }
         const Wav& w = *v.wav;
         double step = static_cast<double>(w.rate) / rate_ * pitch;

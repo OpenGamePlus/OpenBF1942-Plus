@@ -336,11 +336,13 @@ public:
         float speed, accel;  // the vehicle's, m/s and m/s2
         int patch = -1;      // one patch of the script (LandingGear: 0 going down, 1 going up); -1 all of it
         std::string script{};  // set: a soldier sound script ("soldierfallinghigh.ssc"), tmpl the soldier
+        float vel[3] = {};     // m/s: what makes it, for the Doppler effect
     };
     // Engine, track, turret and wing loops of every intact vehicle with someone in the driver's seat (the player or a
     // bot), and the in-flight loop of every live projectile whose template has a script; dt: time since the last call
     // (turning and acceleration rates).
     std::vector<LoopSound> loop_sounds(float dt);
+    void ear_velocity(float out[3]) const;  // the player's vehicle's, or his own, m/s (as the Mac client's ListenerBF)
     struct SoundPart {
         std::string tmpl, type;  // lower case
         int occurrence;          // Physics::joint's: the how-many-th part of that name in the vehicle

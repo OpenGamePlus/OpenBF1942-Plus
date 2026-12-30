@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Sounds vary, and engines passing by change pitch
+
+- `randomPlay` plays one variant where all played at once (ricochets, debris, explosions), `randomStartPitch` shifts each start a little, and loops have the Doppler effect unless `dopplerOff` ([sound.md](../formats/sound.md)). Rules from the Mac client; DirectSound's own formula is unread.
+- The rule we had guessed for soldiers' sounds (one variant unless triggers mix) is gone: the scripts say it with `randomPlay`.
+- Checked by tests, not by ear.
+
 ## 2026-12-30 — Bots aim by the original's rule and man stationary guns
 
 - Their aim error is the original's: it shrinks the longer a target is kept, by the AI skill ([weapons.md](../formats/weapons.md#skirmish-single-player)). The menu's CPU percentage sets how often they look for targets, which is ours.

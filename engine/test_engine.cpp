@@ -2323,6 +2323,38 @@ int main() {
             m3.mix(o.data(), 64, Listener{});
             assert(o[0] > 0.4f);
         }
+        {  // randomPlay: one of the patch's layers, each in its turn; randomStartPitch and dopplerOff read
+            files["objects/step/step.ssc"] = "newPatch\nload @ROOT/Sound/@RTD/a.wav\nrandomStartPitch 0.1 / 0.2\ndopplerOff\nload @ROOT/Sound/@RTD/b.wav\n"
+                                             "randomPlay 1\nrandomStartPitch .05/.0\nload @ROOT/Sound/@RTD/c.wav\nnewPatch\nload @ROOT/Sound/@RTD/d.wav\nload @ROOT/Sound/@RTD/e.wav\n";
+            const SoundPatch all = ssc_parse("objects/step/step.ssc", read);
+            assert(all.layers.size() == 5 && all.layers[0].pitch_below == 0.1f && all.layers[0].pitch_above == 0.2f && all.layers[1].pitch_below == 0.05f);
+            assert(!all.layers[0].doppler && all.layers[1].doppler);
+            std::minstd_rand rng;
+            std::set<std::string> heard;
+            for (int i = 0; i < 100; ++i) {
+                const SoundPatch p = one_variant(all, rng);
+                assert(p.layers.size() == 3 && p.layers[1].wav == "sound/44khz/d.wav");
+                heard.insert(p.layers[0].wav);
+            }
+            assert(heard.size() == 3);
+        }
+        {  // Doppler: a loop coming at a tenth of the speed of sound is read 1 / 0.9 times as fast; pitch added at the start
+            auto ramp = std::make_shared<Wav>();
+            ramp->rate = 44100;
+            for (int i = 0; i < 30000; ++i) ramp->samples.push_back(static_cast<int16_t>(i));
+            const auto read_after = [&](bool doppler, float detune) {  // samples read in 1,000 frames
+                SoundPatch engine;
+                engine.layers.push_back({"x", true, false, false, false, false, 1, 100, {}});
+                engine.layers[0].doppler = doppler, engine.layers[0].pitch_below = -detune, engine.layers[0].pitch_above = detune;
+                Mixer m(44100);
+                const float ahead[3] = {0, 0, 50}, vel[3] = {0, 0, -34.3f};
+                m.update(m.play(engine, {ramp}, ahead), ahead, 0, 0, 0, vel);
+                std::vector<float> o(2 * 1000, 0.0f), last(2, 0.0f);
+                m.mix(o.data(), 1000, Listener{}), m.mix(last.data(), 1, Listener{});
+                return last[0] * 32768;
+            };
+            assert(std::fabs(read_after(false, 0) - 1000) < 1 && std::fabs(read_after(true, 0) - 1111) < 1 && std::fabs(read_after(false, 0.5f) - 1500) < 1);
+        }
         SoundPatch loop;
         loop.layers.push_back(sp.layers[1]);
         int h = mixer.play(loop, {tone}, right_of_listener);
