@@ -479,6 +479,7 @@ void Game::show_vehicle(Veh& v, const VehicleState& s, const VehicleState* befor
         for (int i = 0; i < 15; ++i) at.m[i] += (s.at.m[i] - at.m[i]) * part;
         phys.set_motion(v.id, at, s.vel, s.spin);
     }
+    v.revs = s.engine.state;
     if (v.plane) phys.set_propellers(v.id, s.engine);  // its sound and landing gear go by them
     std::vector<std::string> names;
     for (const Seat& st : v.seats) names.push_back(lower(st.pco));

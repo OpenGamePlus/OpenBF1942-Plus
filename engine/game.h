@@ -336,11 +336,12 @@ public:
         long long key;
         std::string tmpl;  // the part's template (it has its own sound script)
         float pos[3];
-        float control;     // Engine: load 0..1; RotationalBundle: turning speed, degrees / s
+        float control;     // Engine: its revolutions (EngineState::state), 0..1.2; RotationalBundle: turning speed, degrees / s
         float speed, accel;  // the vehicle's, m/s and m/s2
         int patch = -1;      // one patch of the script (LandingGear: 0 going down, 1 going up); -1 all of it
         std::string script{};  // set: a soldier sound script ("soldierfallinghigh.ssc"), tmpl the soldier
         float vel[3] = {};     // m/s: what makes it, for the Doppler effect
+        float dive = 0;        // Engine: how far its nose points down, 0 level .. 1 straight down
     };
     // Engine, track, turret and wing loops of every intact vehicle with someone in the driver's seat (the player or a
     // bot), and the in-flight loop of every live projectile whose template has a script; dt: time since the last call
@@ -465,6 +466,8 @@ private:
         bool wreck_shown = true;                  // its items stand somewhere: until pose() first hides them, too
         std::vector<Seat> seats;                  // [0] the driver
         Mat4 start;  // where it was placed
+        float revs = 0;         // its engine's state on the server (client games), and as heard
+        float revs_heard = 0;
         bool gear_down = true;  // aircraft landing gear
         float gear_moving = 0;  // seconds of gear travel left
         struct ArmorFx {  // addArmorEffect <hp> <effect> <pos>: running while hp is below <hp>; 0: on destruction

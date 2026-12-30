@@ -204,10 +204,10 @@ void Sounds::loops(const std::vector<Running>& running) {
             } else {
                 h = play(sc->second, r.pos, r.control);
             }
-            if (h >= 0) mixer.update(h, r.pos, r.control, r.speed, r.accel, r.vel);
+            if (h >= 0) mixer.update(h, r.pos, r.control, r.speed, r.accel, r.vel, r.dive);
             next[r.key] = h;
         } else {
-            if (it->second >= 0) mixer.update(it->second, r.pos, r.control, r.speed, r.accel, r.vel);
+            if (it->second >= 0) mixer.update(it->second, r.pos, r.control, r.speed, r.accel, r.vel, r.dive);
             next[r.key] = it->second;
             loops_.erase(it);
         }

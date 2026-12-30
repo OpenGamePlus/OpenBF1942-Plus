@@ -35,6 +35,7 @@ public:
         int patch = -1;  // only that patch of the script (landing gear: 0 down, 1 up); -1 all
         float vel[3] = {};  // m/s, for the Doppler effect
         std::string script{};  // a soldier's SoldierSound.inc script ("soldierfallinghigh.ssc"), tmpl the soldier
+        float dive = 0;  // curve source Engine::DiveAngle
     };
     void loops(const std::vector<Running>& running);
     // Script path of a template, or (children) of its first child (addTemplate, depth-first) of the given type; "" if none.

@@ -987,7 +987,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             sounds.tick(now_s);
             std::vector<Sounds::Running> running;
             for (const Game::LoopSound& e : game.loop_sounds(dt))
-                running.push_back({e.key, e.tmpl, {e.pos[0], e.pos[1], e.pos[2]}, e.control, e.speed, e.accel, e.patch, {e.vel[0], e.vel[1], e.vel[2]}, e.script});
+                running.push_back({e.key, e.tmpl, {e.pos[0], e.pos[1], e.pos[2]}, e.control, e.speed, e.accel, e.patch, {e.vel[0], e.vel[1], e.vel[2]}, e.script, e.dive});
             sounds.loops(running);
         }
 

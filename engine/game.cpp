@@ -1711,7 +1711,7 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
     std::vector<LoopSound> out;
     std::vector<int> done;
     auto add = [&](size_t vi) {
-        const Veh& v = vehicles[vi];
+        Veh& v = vehicles[vi];
         if (v.wrecked || std::find(done.begin(), done.end(), v.id) != done.end()) return;
         done.push_back(v.id);
         auto& parts = sound_parts_[v.name];
@@ -1740,6 +1740,12 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
         float vel[3];
         phys.velocity(v.id, vel);
         const size_t first = out.size();
+        // Mac client Engine::updateSound: the state's size, and the angle of the nose below the horizon over 90 degrees.
+        // The state's jumps at a gear change are evened out over about 0.1 s (ours: the original's state is integrated).
+        float steer;
+        const float state = std::fabs(opt.client ? v.revs : phys.engine(v.id, steer).state);
+        v.revs_heard += (state - v.revs_heard) * std::min(1.0f, dt * 10);
+        const float dive = std::asin(std::clamp(-m.m[9], 0.0f, 1.0f)) / 1.5707963f;
         for (size_t i = 0; i < parts.size(); ++i) {
             const SoundPart& p = parts[i];
             if (p.tmpl.empty()) continue;
@@ -1750,8 +1756,7 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
             }
             float control = 0;
             if (p.type == "engine") {
-                // shortcut: engine load from speed (30 m/s = full; aircraft 80), until engines expose their rpm
-                control = std::clamp(speed / (v.plane ? 80.0f : 30.0f), 0.0f, 1.0f);
+                control = v.revs_heard;
             } else if (p.type == "rotationalbundle") {  // turning rate from the joint's rotation since the last call
                 Mat4 j = phys.joint(v.id, p.tmpl, p.occurrence);
                 auto last = part_turn_.find(key);
@@ -1765,7 +1770,7 @@ std::vector<Game::LoopSound> Game::loop_sounds(float dt) {
             }
             out.push_back({key, p.tmpl, {m.m[12], m.m[13], m.m[14]}, control, speed, accel});
         }
-        for (size_t i = first; i < out.size(); ++i) std::copy(vel, vel + 3, out[i].vel);
+        for (size_t i = first; i < out.size(); ++i) std::copy(vel, vel + 3, out[i].vel), out[i].dive = dive;
     };
     if (cur >= 0 && seat == 0) add(static_cast<size_t>(cur));
     for (auto& [ch, s] : strides_)  // falling soldiers: the wind (patch 0) and a scream (patch 1, from 3.3 s)

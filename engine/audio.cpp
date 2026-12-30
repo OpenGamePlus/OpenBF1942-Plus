@@ -49,10 +49,12 @@ Wav wav_parse(const std::vector<uint8_t>& d) {
 float SoundEffect::eval(float x) const {
     if (shape == Linear) return params.size() >= 2 ? params[0] + params[1] * x : 1.0f;
     if (params.size() < 4) return 1.0f;
-    // shortcut: ramps with more than four params (two segments?) use the first four.
-    float x0 = params[0], x1 = params[1], y0 = params[2], dy = params[3];
+    // Mac client Ramp::getModulation: the fifth param shapes the way up (1 quick, 2 slow) by the power in the sixth.
+    const float x0 = params[0], x1 = std::max(x0, params[1]), y0 = params[2], dy = params[3];
     if (x1 == x0) return x < x0 ? y0 : y0 + dy;
-    return y0 + dy * std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f);
+    const float t = std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f), power = params.size() > 5 ? std::max(0.0f, params[5]) : 1.0f;
+    const int curve = params.size() > 4 ? static_cast<int>(std::clamp(params[4], 0.0f, 9.0f)) : 0;
+    return y0 + dy * (t <= 0 || t >= 1 ? t : curve == 1 ? 1 - std::pow(1 - t, power) : curve == 2 ? std::pow(t, power) : t);
 }
 
 namespace {
@@ -168,6 +170,10 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
             fx->source = s == "distance" ? SoundEffect::Distance : s == "time" ? SoundEffect::Time : s == "timerelease" ? SoundEffect::TimeRelease
                        : s == "default" ? SoundEffect::Control : s == "speed" ? SoundEffect::Speed
                        : s == "acceleration" ? SoundEffect::Acceleration : SoundEffect::Unknown;
+            if (s == "extern" && ls >> s) {  // a value by its name in an included map; shortcut: only the engines' two are fed
+                s = lowered(s);
+                fx->source = s == "#map<engine::rpm>" ? SoundEffect::Control : s == "#map<engine::diveangle>" ? SoundEffect::Dive : SoundEffect::Unknown;
+            }
         } else if (fx && k == "envelope") {
             fx->shape = lowered(arg) == "linear" ? SoundEffect::Linear : SoundEffect::Ramp;
         } else if (fx && k == "param" && !arg.empty()) {
@@ -234,11 +240,11 @@ int Mixer::play(const SoundPatch& patch, const std::vector<std::shared_ptr<const
     return h;
 }
 
-void Mixer::update(int handle, const float pos[3], float control, float speed, float accel, const float* vel) {
+void Mixer::update(int handle, const float pos[3], float control, float speed, float accel, const float* vel, float dive) {
     std::lock_guard<std::mutex> g(m_);
     for (auto& v : voices_)
         if (v.handle == handle) {
-            std::copy(pos, pos + 3, v.pos), v.control = control, v.speed = speed, v.accel = accel;
+            std::copy(pos, pos + 3, v.pos), v.control = control, v.speed = speed, v.accel = accel, v.dive = dive;
             if (vel) std::copy(vel, vel + 3, v.vel);
         }
 }
@@ -279,7 +285,7 @@ void Mixer::mix(float* out, int frames, const Listener& l) {
             float x = e.source == SoundEffect::Distance ? dist : e.source == SoundEffect::Time ? v.time
                     : e.source == SoundEffect::TimeRelease ? (v.release_time < 0 ? 0.0f : v.time - v.release_time)
                     : e.source == SoundEffect::Control ? v.control : e.source == SoundEffect::Speed ? v.speed
-                    : e.source == SoundEffect::Acceleration ? v.accel : 0.0f;
+                    : e.source == SoundEffect::Acceleration ? v.accel : e.source == SoundEffect::Dive ? v.dive : 0.0f;
             if (e.source == SoundEffect::Unknown) continue;
             has_release |= e.source == SoundEffect::TimeRelease;
             float y = e.eval(x);

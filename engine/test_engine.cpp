@@ -2254,6 +2254,18 @@ int main() {
         const SoundEffect& fx = sp.layers[0].effects[0];
         assert(fx.source == SoundEffect::Distance && fx.eval(50) == 1 && fx.eval(150) == 0.5f && fx.eval(300) == 0);
         assert(ssc_parse("objects/gun/sounds/gun.ssc", read, "LOW").layers.size() == 1);
+        // six params: a quick or slow way up by a power; an engine's values by name, others not fed
+        SoundEffect ramp;
+        ramp.params = {0, 10, 1, 2, 2, 2};
+        assert(ramp.eval(-1) == 1 && ramp.eval(5) == 1.5f && ramp.eval(10) == 3);
+        ramp.params[4] = 1;
+        assert(ramp.eval(0) == 1 && ramp.eval(5) == 2.5f && ramp.eval(11) == 3);
+        ramp.params[4] = 0;
+        assert(ramp.eval(5) == 2);
+        files["e.ssc"] = "load a.wav\nbeginEffect\ncontrolSource Extern #map<Engine::RPM>\nendEffect\nbeginEffect\ncontrolSource Extern #map<Engine::DiveAngle> \n"
+                         "endEffect\nbeginEffect\ncontrolSource Extern #map<Effect::Speed>\nendEffect\n";
+        const auto named = ssc_parse("e.ssc", read).layers[0].effects;
+        assert(named[0].source == SoundEffect::Control && named[1].source == SoundEffect::Dive && named[2].source == SoundEffect::Unknown);
         files["objects/mg/mg.ssc"] = "newPatch\nload @ROOT/Sound/@RTD/Single.wav\nnewPatch\nload @ROOT/Sound/@RTD/Reload.wav\n"
                                      "newPatch\nnewPatch\nnewPatch\nnewPatch\nload @ROOT/Sound/@RTD/Burst.wav\nloop\nstop FinishSample\n";
         auto ps = ssc_patches("objects/mg/mg.ssc", read);

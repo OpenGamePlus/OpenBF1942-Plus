@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Engines sound by their revolutions
+
+- The engine curves follow the gearbox's state instead of the speed, aircraft engines get their `Extern` values (ignored before, so the dive whine played in level flight), and six-param ramps have their real shape ([sound.md](../formats/sound.md)).
+- Read in the Mac client and traced on bots in four levels (a Kübelwagen climbs to 0.94 and drops to about 0.75 at each change); nobody has listened yet.
+
 ## 2026-12-30 — Sound, mouse and joining from the menu
 
 - The original's sound and mouse screens load and save the profile's files, MULTIPLAY → LOCAL lists servers on the network, ADD SERVER joins an address, and the password and error dialogs show ([meme.md](../formats/meme.md#drawing-the-menus-c-engine), [profiles.md](../formats/profiles.md#sound-and-mouse-options)).
