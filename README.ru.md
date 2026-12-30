@@ -23,7 +23,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/aircraft.jpg" alt="«Спитфайр» над Эль-Аламейном с убранным шасси"></td>
-    <td><img src="docs/images/tanks.jpg" alt="Танки «Шерман» и джип у Эль-Аламейна, в небе самолёты"></td>
+    <td><img src="docs/images/tanks.jpg" alt="«Тигр» под Курском, экипаж — боты"></td>
   </tr>
   <tr>
     <td><img src="docs/images/stalingrad.jpg" alt="Т-34 с экипажем из ботов в Сталинграде"></td>

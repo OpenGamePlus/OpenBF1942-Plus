@@ -23,7 +23,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/aircraft.jpg" alt="Un Spitfire sobre El Alamein con el tren de aterrizaje recogido"></td>
-    <td><img src="docs/images/tanks.jpg" alt="Tanques Sherman y un jeep en El Alamein, con aviones en el cielo"></td>
+    <td><img src="docs/images/tanks.jpg" alt="Un Tiger en Kursk, tripulado por bots"></td>
   </tr>
   <tr>
     <td><img src="docs/images/stalingrad.jpg" alt="Un T-34 tripulado por bots en Stalingrado"></td>

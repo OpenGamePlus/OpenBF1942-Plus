@@ -23,7 +23,7 @@
   </tr>
   <tr>
     <td><img src="docs/images/aircraft.jpg" alt="A Spitfire over El Alamein with its landing gear up"></td>
-    <td><img src="docs/images/tanks.jpg" alt="Shermans and a jeep at El Alamein, aircraft overhead"></td>
+    <td><img src="docs/images/tanks.jpg" alt="A Tiger at Kursk, crewed by bots"></td>
   </tr>
   <tr>
     <td><img src="docs/images/stalingrad.jpg" alt="A T-34 crewed by bots at Stalingrad"></td>
