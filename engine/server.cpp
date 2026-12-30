@@ -184,6 +184,17 @@ int main(int argc, char** argv) {
         Server srv;
         srv.password = password;
         srv.max_clients = opt.max_players;
+        // The game's server lists ask here: the local network's on 22000 to 22010 (the client asks them all), others on 23000
+        std::vector<std::unique_ptr<Socket>> lists;
+        if (!what.empty())
+            for (const auto& [first, last] : {std::pair(22000, 22010), std::pair(23000, 23099)})
+                for (int at = first; at <= last; ++at) try {
+                        lists.push_back(std::make_unique<Socket>(Address{0, static_cast<uint16_t>(at)}));
+                        break;
+                    } catch (const std::runtime_error&) {  // taken, by another server: the next one, as the original
+                    }
+        float asked = 0;  // queries answered lately
+        uint32_t asked_at = 0;
         std::vector<std::array<std::string, 3>> list;  // level, mode, mod; without a map list the level given, for ever
         if (!maplist.empty()) list = read_maplist(maplist);
         if (!maplist.empty() && list.empty()) throw std::runtime_error("the map list has no level");
@@ -224,6 +235,16 @@ int main(int argc, char** argv) {
             pump(s, srv, clock());
             std::vector<Event> events = what.empty() ? std::exchange(srv.events, {}) : host->receive(srv);
             flush(events, what.empty());
+            const uint32_t query_at = clock();
+            asked = std::max(0.0f, asked - static_cast<float>(query_at - std::exchange(asked_at, query_at)) * 0.015f);
+            std::vector<uint8_t> query;
+            Address from;
+            for (const auto& l : lists)
+                while (l->receive(query, from)) {
+                    if (asked >= 250) continue;  // at most 250 at once and 15 a second, as the original: answers outweigh questions
+                    ++asked;
+                    for (const std::string& a : host->answer(std::string(query.begin(), query.end()), srv, s.local().port)) l->send(from, {a.begin(), a.end()});
+                }
             if (round && clock() >= next) {
                 host->actions();
                 for (int i = 0; i < 2 && !won; ++i) t += step, round->game.serve(t, step);

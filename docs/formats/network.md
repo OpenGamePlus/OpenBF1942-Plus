@@ -36,6 +36,13 @@ How it was captured:
 | `\status\` | `gamename bfield1942`, `gamever v1.61`, `hostname`, `hostport`, `mapname`, `gametype conquest`, `numplayers`, `maxplayers`, `tickets1/2`, `password`, `dedicated`, server options (`spawn_wave_time`, `soldier_friendly_fire`, …) |
 | `\players\` | per player N: `playername_N`, `keyhash_N`, `team_N`, `score_N`, `kills_N`, `deaths_N`, `ping_N`; `teamname_0/1`; ends with `\final\\queryid\<n>.1` |
 
+**Who asks and who answers** (Mac client and Linux server, read; ours checked against a script of ours, **not yet against the original's menu**):
+
+- The LAN page asks UDP 22000 to 22010 by broadcast (`GameSpyLanJoin::serverListFullUpdate`) and takes answers with `gamename bfield1942`; the address joined is the answer's sender with its `hostport`. A server binds 22000 for them and 23000 for the others, or the next free port above (`BfMultiplayerLobby::host`, `qr_init`).
+- A query may name parts: `\basic\`, `\info\`, `\rules\`, `\players\`; `\status\` is all of them. An answer over about 1,400 bytes is split: every datagram ends in `\queryid\<n>.<part>`, the last one with `\final\` before it. About 250 queries at once and 15 a second are answered (`qr_parse_query`).
+- `gamemode` is `openplaying`, `closedplaying` (full), `pre`, `end` or `pause`; `status` how fast the server runs, 1 to 4 (over 50 frames a second); `mapname` the level with spaces for `_`; `numplayers` people without bots.
+- `obf_server` with a level answers all of it (`GameServer::answer`) but the options under `\rules\` and `keyhash_N`. `dedicated 1` is ours: the original tells 1 and 2 apart by a setting we have not read.
+
 **Master server (internet server list).** GameSpy 2002 SDK. **Unverified:** taken from keowu's reverse engineering of BF1942 v1.61 ([references.md](../references.md)), not yet seen in our captures. GameSpy's own master (`master.gamespy.com`) is gone. That is why the original client's internet list is empty, while servers joined by address still work.
 
 1. The client opens TCP port 28900 on the master. The master speaks first: `\basic\\secure\<challenge>`.

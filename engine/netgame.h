@@ -40,6 +40,9 @@ struct Thing {  // one networked object on either side
 // The level's spawn groups in the spawn manager's order, which is by number and not as the scripts make them
 std::set<int> spawn_group_numbers(const Con& con);
 
+// Keys and values as the datagrams of a GameSpy answer, numbered: \\key\\value..., each ending in \\queryid\\<number>.<part>
+std::vector<std::string> query_packets(const std::vector<std::pair<std::string, std::string>>& pairs, uint32_t number);
+
 class GameServer {
 public:
     std::string name = "OpenBF1942-Plus server", level, mode = "conquest", mod = "bf1942";  // level: its folder; all but the name in lower case
@@ -55,6 +58,8 @@ public:
     // Tells everybody to join again with that 4-character password, for another level, perhaps of another mod. They are to
     // be disconnected (kLevelReason) once it had time to arrive, and a new GameServer to take over.
     void leave(const std::string& reconnect, const std::string& next_mod);
+    // The datagrams that answer a query of the server lists (GameSpy's: \\status\\ and its parts); none: not one of them
+    std::vector<std::string> answer(const std::string& query, const Server& link, uint16_t port);
     size_t people() const;
 
 private:
@@ -98,7 +103,7 @@ private:
     std::map<std::string, int> states_;                              // animation state numbers by name
     std::map<std::string, std::vector<Components>> parts_;           // component lists by template
     uint16_t next_ = 0, kept_ = 0;  // the next object id; the first that is not a flag's, which outlive a round
-    uint32_t tick_ = 0;
+    uint32_t tick_ = 0, queries_ = 0;
     int winner_ = 0;
 
     int number(const std::string& tmpl) const;

@@ -27,7 +27,7 @@
 - Bots man machine gun nests and AA guns, and their aim settles the longer they keep a target. The skirmish screen's AI skill and CPU sliders both count.
 - Vehicles burn down, break up on their backs and drown. Those left alone go back to their base.
 
-**Servers:** `server.bat Kursk --maplist maplist.con` (or `./server.sh`) plays through a map list, `--rounds` times each level, and whoever is playing goes along. The original's own `maplist.con` works.
+**Servers:** `server.bat Kursk --maplist maplist.con` (or `./server.sh`) plays through a map list, `--rounds` times each level, and whoever is playing goes along. The original's own `maplist.con` works. On your local network the server should show in the original game's LAN list.
 
 **In sound:** steps, ricochets and explosions vary instead of repeating or piling up, and engines and shells passing by change pitch.
 

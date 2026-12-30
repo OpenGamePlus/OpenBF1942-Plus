@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The server answers the game's LAN list
+
+- `obf_server` answers the GameSpy queries of the original's LAN page (UDP 22000 to 22010) and of query programs (23000): name, level, mode, people, tickets, players ([network.md](../formats/network.md#third-attempt-2026-11-10-maintainer-present)). Checked with a script that asks as the client's code does; not yet with the original's menu.
+- The internet list is left out: it needs a master server run by others, and the way to register is unread.
+
 ## 2026-12-30 — The server goes through a map list
 
 - `obf_server --maplist <file> --rounds n`: when a level's rounds are over it tells everybody, closes the connections with reason 25 and plays the next one, as the original's server does; our window and test client join again by themselves ([network.md](../formats/network.md#another-level)). A level that does not load is skipped.

@@ -1887,6 +1887,13 @@ int main() {
         ss.send({lo, 0}, {1});  // the system refuses port 0: lost like any datagram, the server goes on
     }
 
+    {  // an answer to a server list: numbered parts, and no value that reads as a key
+        using namespace obf::net;
+        assert((query_packets({{"hostname", "a\\b"}, {"final", ""}}, 3) == std::vector<std::string>{"\\hostname\\a/b\\final\\\\queryid\\3.1"}));
+        const auto two = query_packets({{"a", std::string(1000, 'x')}, {"b", std::string(1000, 'y')}}, 1);
+        assert(two.size() == 2 && two[1].rfind("\\b\\y", 0) == 0 && two[1].substr(two[1].size() - 4) == "\\1.2");
+    }
+
     // A client thrown out for a payload that makes no sense: the server is told as of any other that leaves
     for (int queued = 1; queued <= 8; ++queued) {  // whatever room the event list has left
         using namespace obf::net;

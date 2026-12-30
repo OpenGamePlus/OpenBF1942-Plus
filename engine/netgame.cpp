@@ -19,6 +19,7 @@ constexpr size_t kEventBits = 250 * 8;    // of them for events, as the original
 // Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
 // look field by 1 / 38 of its range; that range as +-85 degrees is ours (unverified).
 constexpr float kTurn = 5.99f, kUpRange = 85.0f, kUp = kUpRange / 38;
+const char* const kGameVersion = "v1.61";  // the original's lists leave out servers of another
 const char* const kCamera = "multiplayerfreecamera";
 
 // CreatePlayer's integers, in order
@@ -431,6 +432,67 @@ void GameServer::start(const Con& con, Game& game) {
 
 void GameServer::leave(const std::string& reconnect, const std::string& next_mod) {
     broadcast(make(kGameStatus, {5}, {}, {reconnect + '\0', next_mod}));
+}
+
+std::vector<std::string> query_packets(const std::vector<std::pair<std::string, std::string>>& pairs, uint32_t number) {
+    std::vector<std::string> out{""};
+    for (auto [key, value] : pairs) {
+        std::replace(value.begin(), value.end(), '\\', '/');  // it parts keys from values
+        const std::string pair = "\\" + key + "\\" + value;
+        if (!out.back().empty() && out.back().size() + pair.size() > 1300) out.emplace_back();  // a datagram that is not split on its way
+        out.back() += pair;
+    }
+    for (size_t i = 0; i < out.size(); ++i) out[i] += "\\queryid\\" + std::to_string(number) + "." + std::to_string(i + 1);
+    return out;
+}
+
+std::vector<std::string> GameServer::answer(const std::string& query, const Server& link, uint16_t port) {
+    if (!game_) return {};
+    const auto asked = [&](const char* key) { return query.find(std::string("\\") + key + "\\") != std::string::npos; };
+    const bool all = asked("status");
+    std::vector<std::pair<std::string, std::string>> out;
+    const auto add = [&](const std::string& key, const std::string& value) { out.emplace_back(key, value); };
+    const auto whole = [&](const std::string& key, float v) { add(key, std::to_string(static_cast<int>(v))); };
+    const Conquest& q = game_->rules();
+    const std::vector<SoldierState> soldiers = game_->soldier_states();
+    bool known = false;
+    if (all || asked("basic")) add("gamename", "bfield1942"), add("gamever", kGameVersion), known = true;
+    if (all || asked("info")) {
+        const auto here = static_cast<int>(people());
+        const bool higher = !q.tickets_count();  // flags or kills: the score
+        known = true;
+        add("hostname", name), whole("hostport", port);
+        std::string map = level;
+        std::replace(map.begin(), map.end(), '_', ' ');
+        add("mapname", map), add("gametype", mode);
+        add("numplayers", std::to_string(here)), add("maxplayers", std::to_string(link.max_clients));
+        add("gamemode", q.winner ? "end" : here >= link.max_clients ? "closedplaying" : "openplaying");
+        add("password", link.password.empty() ? "0" : "1");
+        add("dedicated", "1");
+        add("status", "4"), add("version", kGameVersion);  // status: how fast it runs, 1 to 4
+        add("gameId", mod), add("mapId", mod);
+        whole("tickets1", higher ? static_cast<float>(q.score[1]) : q.tickets[1]), whole("tickets2", higher ? static_cast<float>(q.score[2]) : q.tickets[2]);
+        whole("roundTime", q.time_limit > 0 ? q.time_limit : -1), whole("roundTimeRemain", q.time_limit > 0 ? std::max(q.time_limit - q.elapsed, 0.0f) : -1);
+        add("reservedslots", "0"), add("active_mods", mod), add("content_check", "0"), add("sv_punkbuster", "0");
+    }
+    if (asked("rules")) known = true;  // shortcut: no server options: most of the original's are not ours to set
+    if (all || asked("players")) {
+        known = true;
+        int n = 0;
+        for (const Peer& p : peers_) {  // people only, as the original
+            if (p.who < 0 || p.who >= static_cast<int>(soldiers.size())) continue;
+            const SoldierState& s = soldiers[static_cast<size_t>(p.who)];
+            const std::string k = "_" + std::to_string(n++);
+            add("playername" + k, p.name), add("kills" + k, std::to_string(s.tally.kills)), add("deaths" + k, std::to_string(s.tally.deaths));
+            add("score" + k, std::to_string(s.tally.score)), add("team" + k, std::to_string(s.team));
+            const auto l = std::find_if(link.links().begin(), link.links().end(), [&](const Link& o) { return o.id == p.link; });
+            add("ping" + k, std::to_string(l == link.links().end() ? 0 : std::max(l->rtt, 0)));
+        }
+        add("teamname_0", "axis"), add("teamname_1", "allied");
+    }
+    if (!known) return {};
+    add("final", "");
+    return query_packets(out, ++queries_);
 }
 
 GameEvent GameServer::rules_event() const {

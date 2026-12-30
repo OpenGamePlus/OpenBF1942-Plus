@@ -46,7 +46,9 @@ Joining our server with the original game (please test)
         BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
 
       From another PC, put the server PC's address instead of 127.0.0.1.
-   It does not show in the game's server list. Played by one person, on
+   On your local network it should also show in the game's own list
+   (MULTIPLAYER, LAN; please tell us), with your player names in it, as any
+   server's. Not in the internet list. Played by one person, on
    Berlin, El Alamein, Midway and Kursk: on foot, tanks, aircraft, ships.
    Other levels and several people at once are what we most need tried.
    It is a test server: use it at home or with people you trust, not as a
