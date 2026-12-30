@@ -553,6 +553,7 @@ private:
         int patient = -1;  // the vehicle it goes to mend; a medic: the soldier (index in bots, their number: the player)
         float next_patient = 0, next_mend = 0;
         float aimed_at = 0, manned_at = 0;  // when it took its target, a stationary gun
+        float manned_from[3] = {};          // where it stood then
         float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
         bool was_reloading = false;
         int target = -2;  // -2 nobody, -1 the player, else a bot
@@ -724,6 +725,7 @@ private:
     int patient(const Bot& b) const;
     void lay_charges(Bot& b, size_t bi, float t);
     void board(Bot& b, float t);
+    bool walkable(const Bot& b, float x, float z) const;  // straight on, no wall between
     bool man_gun(Bot& b, float t, const float target[3], int target_veh, bool watch = false);  // a stationary gun at hand better than its weapon; watch: nobody there yet
     void crew(Bot& b, float t, float step, const float* target, int target_veh);
     void leave(Bot& b);

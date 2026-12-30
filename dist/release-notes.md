@@ -45,6 +45,6 @@ From another PC, use the server PC's address.
 
 Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `play.log` or `server.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
 
-**Known gaps:** the server does not show in the game's server list; the scoreboard, landing gear and spawn choice have not been tried with the original game on our server; the menu's campaign, multiplayer and options screens do nothing yet; cars are not calibrated; bots get stuck in places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+**Known gaps:** the server does not show in the game's server list; the scoreboard, landing gear and spawn choice have not been tried with the original game on our server; the menu's campaign, multiplayer and options screens do nothing yet; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
 
 Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the Windows zip; on Linux, SDL2 and libepoxy come from your distribution.

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Bots no longer walk into the wall beside a door
+
+- One to three bots a level stood in one place all game: they took a waypoint behind a wall as reached. Now only if the way on is free; and off a stationary gun they are back where they boarded it ([pathfinding.md](../formats/pathfinding.md)).
+- 36 levels, 2 minutes, one seed: stuck sidesteps 1,341 → 789.
+
 ## 2026-12-30 — Sounds vary, and engines passing by change pitch
 
 - `randomPlay` plays one variant where all played at once (ricochets, debris, explosions), `randomStartPitch` shifts each start a little, and loops have the Doppler effect unless `dopplerOff` ([sound.md](../formats/sound.md)). Rules from the Mac client; DirectSound's own formula is unread.

@@ -2395,6 +2395,21 @@ void Game::board(Bot& b, float t) {
     }
 }
 
+// At both shoulders, over what a step climbs. shortcut: 5 m ahead at most, enough past a corner.
+bool Game::walkable(const Bot& b, float x, float z) const {
+    float dx = x - b.pos[0], dz = z - b.pos[2];
+    const float l = std::hypot(dx, dz);
+    if (l < 0.1f) return true;
+    dx /= l, dz /= l;
+    const float far = std::min(l, 5.0f), ex = b.pos[0] + dx * far, ez = b.pos[2] + dz * far;
+    for (float side : {-0.35f, 0.35f}) {
+        const float a[3] = {b.pos[0] + dz * side, b.pos[1] + 0.6f, b.pos[2] - dx * side};
+        const float to[3] = {ex + dz * side, std::max(ground(ex, ez), b.pos[1]) + 0.6f, ez - dx * side};
+        if (!phys.line_of_sight(a, to, b.ch, -1, -1)) return false;
+    }
+    return true;
+}
+
 // The original's bots go straight to a stationary gun near them when its strength against the enemies its view reaches is
 // above their weapon's, and with no enemy known when it looks to where one of the enemy's areas is
 // (calculateVehicleUrgency, setUseNoPathfindingToGetToObject). shortcut: against its one target, by harm done a second in
@@ -2431,6 +2446,7 @@ bool Game::man_gun(Bot& b, float t, const float target[3], int target_veh, bool 
         if (!turns || !tilts) continue;
         v.seats[0].who = static_cast<int>(&b - bots.data()), v.team = b.team;
         b.want_veh = -1, b.veh = static_cast<int>(vi), b.vseat = 0, b.path.clear(), b.path_goal = -1, b.manned_at = watch ? t + 20 : t, ++guns_manned;
+        std::copy(b.pos, b.pos + 3, b.manned_from);
         phys.set_character_active(b.ch, false), phys.walk(b.ch, 0, 0, false);
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
         return true;
@@ -2470,7 +2486,10 @@ void Game::leave(Bot& b) {
     Mat4 m = phys.transform(v.id);
     float e[3];
     for (int i = 0; i < 3; ++i) e[i] = m.m[i] * st.exit[0] + m.m[4 + i] * st.exit[1] + m.m[8 + i] * st.exit[2] + m.m[12 + i];
-    phys.place_character(b.ch, e[0], e[1] + 0.5f, e[2]);
+    e[1] += 0.5f;
+    // Off a stationary gun a bot is back where it came from: many stand on towers and bunkers the path map does not cover.
+    if (v.fixed) std::copy(b.manned_from, b.manned_from + 3, e);
+    phys.place_character(b.ch, e[0], e[1], e[2]);
     phys.set_character_active(b.ch, true);
     run_over_at_[b.ch] = now + 1;  // as the player's exit: not run over by the vehicle it just left
     bool empty = true;
@@ -3096,7 +3115,10 @@ void Game::think(float t, float step) {
         float tx = gpos[0], tz = gpos[2];
         while (b.waypoint * 2 + 1 < b.path.size()) {
             float wx = b.path[b.waypoint * 2], wz = b.path[b.waypoint * 2 + 1];
-            if ((wx - b.pos[0]) * (wx - b.pos[0]) + (wz - b.pos[2]) * (wz - b.pos[2]) > 2.5f * 2.5f) {
+            // Reached at 2.5 m only if the way on from here is free: else it cut corners into the wall beside a door
+            const float left = std::hypot(wx - b.pos[0], wz - b.pos[2]);
+            const bool last = b.waypoint * 2 + 3 >= b.path.size();
+            if (left > 2.5f || (left > 0.6f && !walkable(b, last ? gpos[0] : b.path[b.waypoint * 2 + 2], last ? gpos[2] : b.path[b.waypoint * 2 + 3]))) {
                 tx = wx, tz = wz;
                 break;
             }
