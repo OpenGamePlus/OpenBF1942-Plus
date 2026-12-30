@@ -346,6 +346,10 @@ public:
         bool active = false;   // stepped this frame (alive, on foot)
         std::string tmpl;      // its soldier template
         float voiced = -10;  // time of its last hit voice
+        float thrown = -10;  // time an explosion last pushed it
+        int flight = 0;      // flying from one: 1 the way it faces, -1 backwards
+        std::string death = "diecheststand";  // the states it lies in, without Lb_ / Ub_
+        float dead_at = -1;                   // they play from; below 0: over already
     };
     std::map<int, Stride> strides_;  // by character: footsteps
     void footsteps(float t, float dt);
@@ -616,7 +620,7 @@ private:
     static float next_wave(float died) { return std::ceil((died + 3) / 20) * 20; }
     Tally own_tally_;
     int own_ping_ = 0;
-    void player_dies(int tag = 0, const Killer* k = nullptr);  // tag: the side of who did it, 0 nobody
+    void player_dies(int tag = 0, const Killer* k = nullptr, const float* from = nullptr, bool head = false);  // tag: the side of who did it, 0 nobody
     void score_death(Tally& victim, int victim_team, const Killer* k);
     Tally* tally_of(int who) { return who < 0 ? &own_tally_ : &bots[static_cast<size_t>(who)].tally; }
     void apply_hits();
@@ -771,7 +775,11 @@ private:
     void announce(int patch);  // a GamePlay.ssc announcement to the player, in its language
     // A medic pack or wrench in use by the soldier at p (source: as in SoundEvent)
     void heal(float t, const float p[3], int tm, const std::string& tmpl, float& hp, const WeaponDef& pack, Ammo& ammo, float& next, float& shot, int source);
-    void hurt(Bot& b, float d, int tag, const Killer* k = nullptr, const float* from = nullptr);  // from: where it came from
+    void hurt(Bot& b, float d, int tag, const Killer* k = nullptr, const float* from = nullptr, bool head = false);
+    void falls(int ch, const float pos[3], float yaw, int pose, const float* from, bool head);  // dies: picks how, lets the body fall
+    void bodies();                                    // where those fall, and who an explosion throws through the air
+    void show_fall(int ch, const SoldierState& s);    // the same, as the server tells it
+    void death_view(int ch, float at, SoldierView& v) const;  // from: where it came from
     void parachute_of(const std::string& tmpl);  // chute_k and hands from a soldier template
     bool mend(const float p[3], int tm, const std::string& tmpl, int source);
     float healed_sound_ = -10;

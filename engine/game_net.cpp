@@ -154,7 +154,7 @@ void Game::serve(float t, float dt) {
     placed_charges();
     for (auto c = scout_cameras_.begin(); c != scout_cameras_.end();) c = c->second.until <= t ? scout_cameras_.erase(c) : std::next(c);
     think(t, dt);
-    seat_crews();
+    seat_crews(), bodies();
     phys.step(dt);
     apply_hits();
     footsteps(t, dt);  // also what motion_states() goes by: falling, swimming, jumping
@@ -217,7 +217,7 @@ void Game::human_spawn(int who, int group, int kit) {
 
 void Game::soldier_view(const Bot& b, SoldierView& v) const {
     if (b.dead) {
-        v.lower = "lb_diecheststand", v.upper = "ub_diecheststand";
+        death_view(b.ch, 0, v);
         return;
     }
     const bool side = on_sidearm(b, now);
@@ -253,6 +253,7 @@ std::vector<SoldierState> Game::soldier_states() const {
             s.forward = b.human ? b.pace[0] / 127 : b.moving ? 1.0f : 0.0f, s.right = b.human ? b.pace[1] / 127 : 0;
             s.zoomed = b.zoomed && now >= b.unzoomed_until, s.alt_held = b.alt_held;
         }
+        if (b.dead && b.life && b.ch >= 0) phys.character_velocity(b.ch, s.vel);  // its body, falling
         SoldierView v;
         soldier_view(b, v);
         s.lower = v.lower, s.upper = v.upper;
@@ -462,6 +463,14 @@ static bool reloads(const std::string& upper_state) {
     return upper_state.rfind("ub_standreload", 0) == 0 || upper_state.rfind("ub_liereload", 0) == 0;
 }
 
+void Game::show_fall(int ch, const SoldierState& s) {
+    Stride& st = strides_[ch];
+    st.flight = s.lower == "lb_explosionforward" ? 1 : s.lower == "lb_explosionbackward" ? -1 : 0;
+    if (!s.dead) return st.death.clear();
+    const std::string how = s.lower.rfind("lb_", 0) == 0 ? s.lower.substr(3) : "diecheststand";
+    if (!st.flight && how != st.death) st.death = how, st.dead_at = now;
+}
+
 void Game::show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int seat) {
     b.human = true;  // moved by what comes over the network, not by our AI
     b.name = s.name, b.tally = s.tally, b.ping = s.ping, b.person = s.human, b.kit = s.kit;
@@ -472,10 +481,14 @@ void Game::show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int s
     b.hp = s.hp;
     if (s.dead) {
         if (!b.dead || fresh) phys.kill_character(b.ch), b.died_at = fresh ? -1000.0f : now;
-        if (fresh || b.veh >= 0) std::copy(s.pos, s.pos + 3, b.pos);
+        const float part = fresh || b.veh >= 0 ? 1.0f : 0.3f;
+        for (int i = 0; i < 3; ++i) b.pos[i] += (s.pos[i] - b.pos[i]) * part;
+        show_fall(b.ch, s);
+        if (fresh) strides_[b.ch].dead_at = -1;
         b.dead = true, b.veh = b.vseat = -1;
         return;
     }
+    show_fall(b.ch, s);
     const bool was_dead = b.dead || fresh, on_foot = veh < 0;
     b.dead = false, b.yaw = s.yaw, b.pitch = s.pitch;
     if (fresh || lower(b.weapon.name) != lower(s.weapon)) {
@@ -522,7 +535,11 @@ void Game::show_player(const SoldierState& s, int veh, int at) {
     }
     respawn_at = now + s.spawn_in, own_tally_ = s.tally, own_ping_ = s.ping, opt.player_name = s.name;
     if (s.dead) {
-        if (player_dead) return;
+        if (s.life != 0) show_fall(player, s);
+        if (player_dead) {
+            for (int i = 0; i < 3 && s.life != 0; ++i) player_died[i] += (s.pos[i] - player_died[i]) * 0.3f;
+            return;
+        }
         player_dead = true, player_died_at = now, player_hp = 0, cur = -1;
         std::copy(s.pos, s.pos + 3, player_died);
         voice(player, player_died, soldier_tmpl, -1, true);
@@ -531,6 +548,7 @@ void Game::show_player(const SoldierState& s, int veh, int at) {
         return;
     }
     if (player_dead) return;
+    show_fall(player, s);
     if (s.hp < player_hp) {
         const auto p = player_position();
         voice(player, p.data(), soldier_tmpl, -1, false);

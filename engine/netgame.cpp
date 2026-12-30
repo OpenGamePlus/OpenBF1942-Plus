@@ -712,8 +712,8 @@ void GameServer::update() {
             t.n[7] = b.dead ? 0 : std::clamp(static_cast<int>(std::ceil(b.hp)), 0, std::max(c.a, 0));
             for (auto [bit, name] : {std::pair<size_t, const std::string&>{5, b.lower}, {6, b.upper}})
                 if (auto a = states_.find(name); a != states_.end()) t.n[bit] = a->second;
-            if (b.dead) return;
             t.position = {b.pos[0], b.pos[1] + kAboveFeet, b.pos[2]}, std::copy(b.vel, b.vel + 3, t.velocity.begin());
+            if (b.dead) return;
             t.rotation = to_quat(rotation_ypr(b.yaw, 0, 0)), t.f[4] = b.pitch / kUpRange;
             t.n[8] = item_index(*con_, b.weapon), t.n[11] = soldier_bits(b);
             t.n[12] = static_cast<int32_t>((std::lround(b.right * 127) & 0xff) | (std::lround(b.forward * 127) & 0xff) << 8);

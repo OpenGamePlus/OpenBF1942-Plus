@@ -1043,6 +1043,28 @@ int main() {
         phys.fire(from, at, 220, -1, 2);
         for (int i = 0; i < 20; ++i) phys.step(1.0f / 60);
         for (auto& h : phys.take_hits()) assert(h.character < 0);
+        {  // killed in the air and thrown: the body flies on, lands and stays, and stops no shot nor who comes back there
+            const int man = phys.add_character(80, 6, 90);
+            const float push[3] = {4, 5, 0};
+            phys.push_character(man, push), phys.drop_body(man);
+            float body[3], v[3], top = 0;
+            for (int i = 0; i < 240; ++i) phys.step(1.0f / 60), phys.character_position(man, body), top = std::max(top, body[1]);
+            phys.character_velocity(man, v);
+            assert(top > 6.6f && top < 7 && std::fabs(body[1]) < 0.1f && body[0] > 84 && body[0] < 90 && std::hypot(v[0], v[1], v[2]) == 0);
+            const float gun[3] = {body[0] - 5, 1, 90}, go[3] = {200, 0, 0}, there[3] = {body[0], body[1], body[2]};
+            float free[3];
+            phys.take_hits(), phys.fire(gun, go, 220, -1, 0.2f);
+            for (int i = 0; i < 20; ++i) phys.step(1.0f / 60);
+            for (const auto& h : phys.take_hits()) assert(h.character != man);
+            phys.free_place(there, false, free);
+            assert(free[0] == there[0] && free[2] == there[2]);
+            phys.place_character(man, 100, 3, 90), phys.set_character_active(man, true);
+            assert(phys.take_landing(man) == 0);
+            for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
+            phys.character_position(man, body);
+            assert(std::fabs(body[1]) < 0.1f);
+            phys.kill_character(man);
+        }
         Physics sea(hm, 128, 10);  // ground 10 m under the surface
         int sw = sea.add_character(64, 12, 64);
         for (int i = 0; i < 300; ++i) sea.step(1.0f / 60);

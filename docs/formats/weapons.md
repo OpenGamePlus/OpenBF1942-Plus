@@ -86,7 +86,8 @@ The original's `GameServer::handleExplosion`, `handleExplosionOnObject` and `che
 
 - **Crews:** a soldier in a vehicle can be hit like one on foot, by shots and explosions, when his place has a `SeatObject`; without one (a tank's driver) he is hidden and safe (`PlayerControlObject::enter`, `handleExplosion`). The vehicle's own armour covers him; `c_SeatIsOutside` only changes the sound. He is not pushed. Ours: seats that show their soldier ([vehicles.md](vehicles.md)), a capsule for his body, the hull's armour triangles as his cover. Bots on foot fire at a crew member who shows when their weapon barely hurts the vehicle, as the original's AI data suggests (`setHasExposedSoldier`: Willys, Sherman, Hanomag and others).
 
-Not implemented: bodies thrown.
+- **Deaths** (`BFSoldier::handleDamage`, `handleUpdate`, `handleCollision`; implemented, seen only in tests): the state played depends on how he stood and what hit him: `DieLie`; `DieChestCrouch` or `DieBackCrouch`; standing `DieHead` for the head, else `DieSlow` one time in four, else `DieChestStand` or `DieBackStand`; `DieSwim`, `ParachuteDie`, `DieHitGround` after a free fall. The body keeps its speed and the explosion's push, falls and lies where it lands.
+- **Flying:** who moves above 8 m/s within 0.2 s of an explosion's push plays `ExplosionForward` or `ExplosionBackward` until he lands, dead in `ExplosionLandFront` / `Back`. A shell pushes a man at 5 m/s at most, so mostly runners fly. Not implemented: survivors lying and getting up (`…Survive`, `…StandUp`), and bouncing off walls. Ours: a body stops for good after lying still for a second.
 
 ### Collisions
 

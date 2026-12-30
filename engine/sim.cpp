@@ -255,8 +255,8 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 check(0, who + "view off the server's, degrees", follow.worst_turn, 0, 5);  // Omaha: 4 for a moment
                 check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0 || r.lower.find("fall") != std::string::npos, 1, 0);
                 const auto p = shown->player_position();
-                // Falling (it spawned as the server stopped), ours lands. Swimming against something, the frozen server's stroke stays held while ours still glides to a stop (Omaha, 0.22 m)
-                const double glide = r.lower.find("swim") != std::string::npos ? 0.3 : 0.1;
+                // Just crouched, ours is ahead by what it ran (Berlin, 0.87 m). Falling (it spawned as the server stopped), ours lands. Swimming against something, the frozen server's stroke stays held while ours still glides to a stop (Omaha, 0.22 m)
+                const double glide = r.lower.find("swim") != std::string::npos || r.lower.find("crouch") != std::string::npos ? 0.3 : 0.1;
                 for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && r.vel[1] < -0.1f ? (r.lower.find("fall") != std::string::npos ? 3 : 0.5) : glide) + 0.36 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear (0.2 s, and a lost packet's tick) and the 0.12 s' worth it takes to stop, all the way down if it was falling (0.5: off a kerb)
                 continue;
             }

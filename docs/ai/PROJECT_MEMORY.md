@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The dead fall
+
+- Bodies froze where they were hit, in mid-air too. They now fall on with their speed and the explosion's push, and the death played depends on posture, side and head, by the original's rules ([weapons.md](../formats/weapons.md#damage)).
+- The server sends a body's place, speed and states, so clients show the same. Checked by tests, not by play nor against the original.
+
 ## 2026-12-30 — Crews in sight can be shot
 
 - Until now nobody in a vehicle could be hit: a jeep's driver or the gunner on a tank was safe until the vehicle broke. Shots and explosions reach whoever has a visible seat, behind no armour, as in the original's code ([weapons.md](../formats/weapons.md#damage)); bots use it.

@@ -576,7 +576,8 @@ struct Physics::Impl {
         Ref<CharacterVirtual> ch;
         Vec3 want = Vec3::sZero();
         Vec3 carry = Vec3::sZero();  // horizontal velocity of what it last stood on: kept in the air
-        bool jump = false, active = true;
+        bool jump = false, active = true, body = false;  // body: dead, falling
+        float rest = 0;  // a body: seconds it has lain still
         int posture = 0;
         float chute = 0;    // parachute drag per mass; 0 closed
         float fall = 0;     // downward speed last step in the air
@@ -591,6 +592,7 @@ struct Physics::Impl {
     };
     std::vector<Ladder> ladders;
     void soldier(Soldier& s);
+    void park(const Soldier& s);
     struct Shot {
         Vec3 p, v;
         int material, material2, ignore, ignore_character;
@@ -1532,6 +1534,7 @@ void Physics::Impl::soldier(Soldier& s) {
         Vec3 pos = ch.GetPosition();
         float px = static_cast<float>(pos.GetX()), pz = static_cast<float>(pos.GetZ());
         for (const Ladder& l : ladders) {
+            if (s.body) break;
             if (feet < l.lo[1] - 0.5f || feet > l.hi[1]) continue;
             float cx = std::clamp(px, l.lo[0], l.hi[0]), cz = std::clamp(pz, l.lo[2], l.hi[2]);
             if ((px - cx) * (px - cx) + (pz - cz) * (pz - cz) > 0.36f) continue;
@@ -1557,6 +1560,17 @@ void Physics::Impl::soldier(Soldier& s) {
     ch.SetLinearVelocity(v + move);
     CharacterVirtual::ExtendedUpdateSettings es;
     ch.ExtendedUpdate(kStep, g, es, sys.GetDefaultBroadPhaseLayerFilter(kMoving), sys.GetDefaultLayerFilter(kMoving), {}, {}, temp);
+    if (!s.body) return;
+    park(s);
+    // shortcut: once it has lain still for a second it stays there, even on a ship that sails on
+    s.rest = s.swimming || (ch.IsSupported() && ch.GetLinearVelocity().Length() < 0.2f) ? s.rest + kStep : 0;
+    if (s.rest >= 1) ch.SetLinearVelocity(Vec3::sZero());
+}
+
+// A soldier's body in the broad phase, which stops shots and vehicles, goes far below the world
+void Physics::Impl::park(const Soldier& s) {
+    const RVec3 p = s.ch->GetPosition();
+    sys.GetBodyInterface().SetPosition(s.ch->GetInnerBodyID(), RVec3(p.GetX(), -10000, p.GetZ()), EActivation::DontActivate);
 }
 
 namespace {
@@ -1675,7 +1689,7 @@ void Physics::free_place(const float p[3], bool aboard, float out[3]) const {
     auto taken = [&](const Vec3& feet) {
         return std::any_of(p_->soldiers.begin(), p_->soldiers.end(), [&](const Impl::Soldier& s) {
             const Vec3 d = Vec3(s.ch->GetPosition()) - feet;
-            return s.active && std::fabs(d.GetY()) < 1.8f && d.GetX() * d.GetX() + d.GetZ() * d.GetZ() < 0.6f * 0.6f;
+            return s.active && !s.body && std::fabs(d.GetY()) < 1.8f && d.GetX() * d.GetX() + d.GetZ() * d.GetZ() < 0.6f * 0.6f;
         });
     };
     const Vec3 from(p[0], p[1], p[2]), up(0, 1, 0);
@@ -1711,8 +1725,16 @@ void Physics::free_place(const float p[3], bool aboard, float out[3]) const {
 void Physics::set_character_active(int character, bool active) {
     auto& s = p_->soldiers.at(static_cast<size_t>(character));
     s.active = active;
+    if (s.body) s.body = false, s.rest = 0, s.landing = 0;
     // Its inner body would still stop shots and vehicles: park it with the character far below the world.
     if (!active) s.ch->SetPosition(RVec3(s.ch->GetPosition().GetX(), -10000, s.ch->GetPosition().GetZ()));
+}
+
+void Physics::drop_body(int character) {
+    auto& s = p_->soldiers.at(static_cast<size_t>(character));
+    if (!s.active) return;
+    s.body = true, s.want = Vec3::sZero(), s.jump = false;
+    p_->park(s);
 }
 
 void Physics::kill_character(int character) { set_character_active(character, false); }
@@ -1740,7 +1762,7 @@ void Physics::step(float dt) {
     while (p_->acc >= kStep) {
         for (auto& v : p_->vehicles) v.touched = false, p_->forces(v), p_->animate(v);
         for (auto& s : p_->soldiers)
-            if (s.active) p_->soldier(s);
+            if (s.active && s.rest < 1) p_->soldier(s);
         p_->projectiles();
         p_->sys.Update(kStep, 1, &p_->temp, &p_->jobs);
         BodyInterface& bi = p_->sys.GetBodyInterface();

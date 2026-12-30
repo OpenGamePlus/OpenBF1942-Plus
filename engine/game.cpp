@@ -1757,6 +1757,7 @@ bool Game::motion_states(int ch, float forward, SoldierView& v) const {
     int ladder = phys.character_ladder(ch);
     if (s.swim) both(forward > 0.1f ? "swimforward" : forward < -0.1f ? "swimbackward" : "floating");
     else if (ladder) both(ladder == 1 ? "climbladder1" : ladder == -1 ? "climbladder1b" : "climbladderidle1");
+    else if (s.flight) both(s.flight > 0 ? "explosionforward" : "explosionbackward");
     else if (s.falling) both("parachutefall");
     else if (phys.parachute_open(ch)) v.lower = "lb_parachuteidle";
     else if (!phys.character_on_ground(ch) && now - s.jumped < 1.5f) v.lower = s.moving ? "lb_runjump" : "lb_standjump", v.lower_hold = s.jumped;
@@ -1795,10 +1796,10 @@ void Game::score_death(Tally& victim, int victim_team, const Killer* k) {
     by.score += k->team != victim_team ? game.worth.kill : game.worth.team_kill;
 }
 
-void Game::player_dies(int tag, const Killer* k) {
+void Game::player_dies(int tag, const Killer* k, const float* from, bool head) {
     player_dead = true, player_died_at = game_time(), respawn_at = next_wave(game_time());
     phys.character_position(player, player_died);  // the camera stays with the body
-    phys.set_character_active(player, false);
+    falls(player, player_died, cam.yaw * 57.29578f, posture, from, head);
     score_death(own_tally_, team, k);
     game.death(team, tag, opt.death_cost);
     std::printf("you died\n");
@@ -1825,7 +1826,54 @@ int hit_side(const Mat4& at, const float from[3]) {
     return static_cast<int>(std::lround(std::atan2(right, ahead) * 4 / 3.14159265f) + 8) % 8;
 }
 
-void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from) {
+// How a soldier dies (the original's BFSoldier::handleDamage), and its body falls on.
+void Game::falls(int ch, const float pos[3], float yaw, int pose, const float* from, bool head) {
+    Stride& s = strides_[ch];
+    const float a = yaw / 57.29578f;
+    const bool behind = from && (from[0] - pos[0]) * std::sin(a) + (from[2] - pos[2]) * std::cos(a) < 0;
+    s.death = phys.parachute_open(ch) ? "parachutedie" : phys.character_swimming(ch) ? "dieswim" : s.falling ? "diehitground"
+            : pose == 2 ? "dielie" : pose == 1 ? (behind ? "diebackcrouch" : "diechestcrouch")
+            : head ? "diehead" : rng() % 4 == 0 ? "dieslow" : behind ? "diebackstand" : "diecheststand";
+    s.dead_at = now;
+    phys.drop_body(ch);
+}
+
+void Game::bodies() {
+    if (opt.client) return;  // show_fall()
+    auto fly = [&](int ch, float yaw, bool dead) {
+        Stride& s = strides_[ch];
+        const bool down = phys.character_on_ground(ch) || phys.character_swimming(ch);
+        if (s.flight && down && now - s.thrown > 0.1f) {
+            if (dead) s.death = s.flight > 0 ? "explosionlandfront" : "explosionlandback", s.dead_at = now;
+            s.flight = 0;  // shortcut: who lives through it runs on; the original's lies there and gets up
+        } else if (!s.flight && now - s.thrown < 0.2f && !phys.parachute_open(ch)) {  // above 8 m/s, as BFSoldier::handleUpdate
+            float v[3];
+            phys.character_velocity(ch, v);
+            if (std::hypot(v[0], v[1], v[2]) > 8) s.flight = v[0] * std::sin(yaw) + v[2] * std::cos(yaw) > 0 ? 1 : -1;
+        }
+    };
+    if (player >= 0 && cur < 0 && (!player_dead || player_life_)) {
+        if (player_dead) phys.character_position(player, player_died);
+        fly(player, cam.yaw, player_dead);
+    }
+    for (Bot& b : bots)
+        if (b.veh < 0 && b.life) {
+            if (b.dead) phys.character_position(b.ch, b.pos);
+            fly(b.ch, b.yaw / 57.29578f, b.dead);
+        }
+}
+
+void Game::death_view(int ch, float at, SoldierView& v) const {
+    const auto it = strides_.find(ch);
+    const int flight = it == strides_.end() ? 0 : it->second.flight;
+    const std::string how = flight > 0 ? "explosionforward" : flight < 0 ? "explosionbackward" : it == strides_.end() ? "diecheststand" : it->second.death;
+    v.lower = "lb_" + how, v.upper = "ub_" + how, v.weapon.clear(), v.held_parts = 0;
+    if (flight) return;
+    if (at < 0 || opt.shot) v.hold = -1000;
+    else v.lower_hold = v.upper_hold = at;
+}
+
+void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from, bool head) {
     if (opt.client) return;  // the server says who is hurt
     if (b.human && from && d > 0) {
         Mat4 at = rotation_ypr(b.yaw, 0, 0);
@@ -1838,7 +1886,7 @@ void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from) {
     b.dead = true, b.died_at = game_time();
     b.killer = k ? k->who : -1, b.killed_with = k ? k->weapon : "", b.zoomed = false;
     phys.character_position(b.ch, b.pos);
-    phys.kill_character(b.ch);
+    falls(b.ch, b.pos, b.yaw, b.posture, from, head);
     game.death(b.team, tag);
     score_death(b.tally, b.team, k);
     ++deaths[static_cast<size_t>(std::clamp(b.team, 0, 2))];
@@ -1855,7 +1903,7 @@ void Game::wreck(Veh& v) {
 
 void Game::apply_hits() {
     auto ff = [&](int tag, int target_team) { return tag == target_team ? opt.friendly_fire : 1.0f; };
-    auto hurt_player = [&](float d, int tag, const Killer* k = nullptr) {
+    auto hurt_player = [&](float d, int tag, const Killer* k = nullptr, const float* from = nullptr, bool head = false) {
         if (opt.client) return;
         if (cur >= 0 && d >= player_hp) get_in_out();  // shot in his seat, he falls beside it
         player_hp -= d;
@@ -1863,11 +1911,11 @@ void Game::apply_hits() {
         float p[3];
         phys.character_position(player, p);
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
-        if (player_hp <= 0) kill_line(k, opt.player_name, team), player_dies(tag, k);
+        if (player_hp <= 0) kill_line(k, opt.player_name, team), player_dies(tag, k, from, head);
     };
-    auto hurt_bot = [&](Bot& b, float d, int tag, const Killer* k, const float* from) {
+    auto hurt_bot = [&](Bot& b, float d, int tag, const Killer* k, const float* from, bool head = false) {
         if (!opt.client && b.veh >= 0 && d >= b.hp) leave(b);  // as the player
-        hurt(b, d, tag, k, from);
+        hurt(b, d, tag, k, from, head);
     };
     auto hurt_vehicle = [&](size_t i, float d, int armour, int tag, const Killer* k, const float* from) {
         Veh& v = vehicles[i];
@@ -1931,14 +1979,14 @@ void Game::apply_hits() {
         if (h.character >= 0 && h.character == player) {
             float hh = cur >= 0 ? h.height : h.height * 1.8f / (posture == 2 ? 0.7f : posture == 1 ? 1.2f : 1.8f);  // as if standing
             part = hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42;
-            if (!player_dead) hurt_player(direct(part) * ff(h.tag, team), h.tag, k);
+            if (!player_dead) hurt_player(direct(part) * ff(h.tag, team), h.tag, k, shooter, part == 40);
         } else if (h.character >= 0) {
             for (Bot& b : bots)
                 if (b.ch == h.character && !b.dead) {
                     float hh = h.height * 1.8f / body_height(b.posture);  // as if standing
                     const float d = direct(hh > 1.45f ? 40 : hh > 0.85f ? 41 : 42);
                     mark(d);
-                    hurt_bot(b, d * ff(h.tag, b.team), h.tag, k, shooter);
+                    hurt_bot(b, d * ff(h.tag, b.team), h.tag, k, shooter, part == 40);
                 }
         } else if (h.vehicle >= 0) {
             for (size_t i = 0; i < vehicles.size(); ++i)
@@ -1985,14 +2033,14 @@ void Game::apply_hits() {
             float by[3];
             if (opt.client || share <= 0 || !way(translate(feet[0], feet[1] + 1, feet[2]) * rotation_ypr(yaw, 0, 0), true, by)) return;
             for (float& x : by) x *= std::min(force * share, 10.0f);
-            phys.push_character(ch, by);
+            phys.push_character(ch, by), strides_[ch].thrown = now;
         };
         if (player >= 0 && !player_dead && cur < 0) {
             float q[3];
             phys.character_position(player, q);
             const float f = soldier(player, q, posture), d = damage.damage(h.material2, 40);
             if (d > 0) throw_man(player, q, cam.yaw * 57.29578f, f * ff(h.tag, team));
-            if (f > 0) hurt_player(damage.damage(h.material2, 40) * f * ff(h.tag, team), h.tag, k);
+            if (f > 0) hurt_player(damage.damage(h.material2, 40) * f * ff(h.tag, team), h.tag, k, h.pos);
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
@@ -2009,7 +2057,7 @@ void Game::apply_hits() {
                 const float f = soldier(who == -1 ? player : bots[static_cast<size_t>(who)].ch, at.m + 12, 0, vehicles[i].id);
                 if (f <= 0) continue;
                 const float d = damage.damage(h.material2, 40) * f;
-                if (who == -1) hurt_player(d * ff(h.tag, team), h.tag, k);
+                if (who == -1) hurt_player(d * ff(h.tag, team), h.tag, k, h.pos);
                 else hurt_bot(bots[static_cast<size_t>(who)], d * ff(h.tag, bots[static_cast<size_t>(who)].team), h.tag, k, h.pos);
             }
         for (size_t i = 0; i < vehicles.size(); ++i) {
@@ -3200,7 +3248,7 @@ void Game::step(float t, float dt, const GameInput& in) {
         walk(in.forward, in.right, in.jump, in.slow, dt);
     }
     if (!opt.client) think(t, dt);
-    seat_crews();
+    seat_crews(), bodies();
     phys.step(dt);
     apply_hits();
     footsteps(t, dt);
@@ -3282,7 +3330,7 @@ void Game::demo_play(float sim_seconds) {
     auto tick = [&] {
         hand_ammo.tick(now, hand, 1.0f / 60);
         think(now, 1.0f / 60);
-        seat_crews();
+        seat_crews(), bodies();
         phys.step(1.0f / 60);
         apply_hits();
         armor_effects();
@@ -3355,7 +3403,7 @@ void Game::demo_vehicle() {
         else phys.drive(v.id, i < 120 ? 0.0f : 1.0f, i < 240 || opt.fire_ahead ? 0.0f : 1.0f);
         if (!opt.fire_ahead) phys.look(v.id, i >= 120 ? 1.0f : 0.0f, i >= 120 ? -1.0f : 0.0f);  // turrets swing round, guns up
         if (i >= 120 && i % 20 == 0) refresh_muzzles(vehicles[static_cast<size_t>(cur)]), fire(static_cast<float>(i) / 60.0f);
-        seat_crews();
+        seat_crews(), bodies();
         phys.step(1.0f / 60);
         apply_hits();
         armor_effects();
@@ -3497,7 +3545,7 @@ void Game::pose() {
         if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture);
         if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
         if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
-        else if (player_dead) me.lower = "lb_diecheststand", me.upper = "ub_diecheststand", me.weapon.clear(), me.hold = player_died_at;
+        else if (player_dead) death_view(player, strides_[player].dead_at, me);
         else if (cur < 0) motion_states(player, move_f, me);  // after the held weapon: swim / ladder / fall states hide it
         // First person: the 1p arms and body hang from the camera at the eye (center1pHands + the weapon's soldierCameraPosition), with the states'
         // first-person animations; the held weapon follows their right hand.
@@ -3540,7 +3588,7 @@ void Game::pose() {
         SoldierView v;
         bool side = on_sidearm(b, now);
         v.first = b.first, v.parts = b.parts, v.held_first = side ? b.side_first : b.held_first, v.held_parts = side ? b.side_parts : b.held_parts;
-        if (b.dead) v.lower = "lb_diecheststand", v.upper = "ub_diecheststand", v.hold = opt.shot ? -1000.0f : b.died_at, soldiers.push_back(v);
+        if (b.dead) death_view(b.ch, b.ch >= 0 ? strides_[b.ch].dead_at : -1, v), soldiers.push_back(v);
         else {
             soldier_view(b, v);
             soldiers.push_back(v);
