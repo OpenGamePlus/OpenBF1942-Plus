@@ -15,9 +15,9 @@ Status: **damage formula checked against the retail tables' own comments and kno
 | `fireOnce` | one round per trigger pull | M1 Garand 1 |
 | `ammoType` | which supply depots refill it | rifles 1 |
 
-Projectile `radius` (29 projectiles, all explosive: grenades 15, bazooka 4, shells 10–20, bombs 20–30, depth charge 100): the explosion. We apply the projectile's `material2` damage to every soldier and vehicle within it, scaled linearly from full at the centre to 0 at the edge (unverified), and no longer add it to the direct hit. Shots with a radius whose `timeToLive` runs out explode where they are (grenade fuses).
+Projectile `radius` (29 projectiles: grenades 15, bazooka 4, shells 10–20, bombs 20–30, depth charge 100; **default 10**, which the shells of the Sherman, T-34, T-34-85, Tiger, Panzer IV, Chi-Ha and Pak 40 rely on): the explosion, for those with a `material2` (`damageType` 1 explodes on contact with `hasCollisionEffect 1` and when its time ends, 4 only at the end; we explode both on contact). See [Explosions](#explosions). Shots with a radius whose `timeToLive` runs out explode where they are (grenade fuses).
 
-Projectiles with `dieAfterColl 0` and `hasCollisionEffect 0` bounce instead of hitting and come to rest: grenades (3 s fuse), landmines (360 s) and explosive packs (240 s). Bombs also say `dieAfterColl 0` but `hasCollisionEffect 1`: they burst on contact. We use a restitution of 0.3 and keep 60 % of the sliding speed (guessed). Mines go off when any vehicle comes within `explodeNearEnemyDistance` (3 m) of it; friendly vehicles set them off too. Explosive packs go off by the `Detonator`: with a pack in hand the alternate trigger (or the pack's own key again, or having thrown the last one) takes it, its trigger sets off all the soldier's packs, and the alternate trigger brings the packs back (Mac client `BFSoldier::handleMessage`; **checked** by playing with the original client on our server). `minDamage`, `distToStartLoseDamage`, `distToMinDamage` and `forceOnExplosion` are not read yet.
+Projectiles with `dieAfterColl 0` and `hasCollisionEffect 0` bounce instead of hitting and come to rest: grenades (3 s fuse), landmines (360 s) and explosive packs (240 s). Bombs also say `dieAfterColl 0` but `hasCollisionEffect 1`: they burst on contact. We use a restitution of 0.3 and keep 60 % of the sliding speed (guessed). Mines go off when any vehicle comes within `explodeNearEnemyDistance` (3 m) of it; friendly vehicles set them off too. Explosive packs go off by the `Detonator`: with a pack in hand the alternate trigger (or the pack's own key again, or having thrown the last one) takes it, its trigger sets off all the soldier's packs, and the alternate trigger brings the packs back (Mac client `BFSoldier::handleMessage`; **checked** by playing with the original client on our server).
 
 Kits: the player carries every kit weapon that fires (e.g. Allied assault: BAR 1918, Colt, knife, grenades), each with its own magazines. Number key *n* takes the weapon with `itemIndex` *n*, not the *n*th of the kit (1 knife, 2 pistol, 3 main weapon, 4 grenades or explosives, 5 medic pack, mines or binoculars, 6 wrench, 11 the detonator, without a key). **Checked:** every key press on foot in the 2026-11-13 recording. Binoculars (`magType 2`) fire nothing: their trigger places the camera artillery crews see through, 30 m over the soldier and looking at what they look at (up to 10,000 m), one a soldier, for the projectile's `timeToLive` (120 s) ([network.md](network.md)). Done for people on a server; not in our own window, neither placing it nor looking through it.
 
@@ -55,9 +55,14 @@ Vehicle guns carry `magSize` / `numOfMag` like hand weapons (Sherman cannon 30 �
 - `material <n>` with `materialAttGroup`, `materialDefGroup`, `materialDamage`, `materialFriction`, … (158 materials).
 - `attGroup <a>` / `defGroup <d>` / `damageMod <m>` (5,147 pairs). `setEffectTemplate <effect>` after a pair names the `EffectBundle` played where that attack meets that defence (4,977 lines in `game/`: ricochets, blood, explosions); used for impact sounds.
 
-Damage of one hit = `materialDamage(m) × damageMod(attGroup(m), defGroup(target))` for the projectile's `material` and again for its `material2`, added.
+Damage of one hit = `materialDamage(m) × damageMod(attGroup(m), defGroup(target))` for the projectile's `material`, times two shares (Mac client `GameServer::handleCollisionForProjectile`, `Projectile::getDamage`; the first the same in the Linux server; implemented):
 
-The target material is the **armour face** hit: collision meshes carry a material per face, and vehicle parts with two collision blocks keep their armour materials in the second (that block is used for hits; unverified which block the original uses). A Sherman shell (236 + 206, `materialDamage` 10 each) against:
+- **Angle:** sin(|cos| × π/2) × (1 − `angleMod`) + `angleMod`, cos between the shot's path and the normal of the face it meets. `angleMod` is the target's, default 0: at 60° from the normal a shell does 71 %. The 15 aircraft set 1: no effect. Ours: vehicles only; a soldier's capsule is not the bone the original takes the normal from.
+- **Distance** from where it was fired: whole up to `distToStartLoseDamage`, falling linearly to `minDamage` at `distToMinDamage`. Pistols 0.5 from 20 to 40 m, submachine guns 0.5 from 40 to 80 m; nothing else sets it.
+
+`material2` is no part of a direct hit (until 2026-12-30 we added it).
+
+The target material is the **armour face** hit: collision meshes carry a material per face, and vehicle parts with two collision blocks keep their armour materials in the second (that block is used for hits; unverified which block the original uses). A Sherman shell (236, `materialDamage` 10) meeting the face squarely:
 
 | Face | Material | Damage | Shots to kill (100 hp; Tiger 125) |
 |---|---|---|---|
@@ -67,11 +72,26 @@ The target material is the **armour face** hit: collision meshes carry a materia
 | M10 | 53 | 25 | 4 |
 | Tiger front | 54 | 10 | 13 |
 
+### Explosions
+
+The original's `GameServer::handleExplosion`, `handleExplosionOnObject` and `checkForHitOnSoldier` (read in the Mac client, structure the same in the Linux server; implemented):
+
+- Every armoured object within `radius` takes `material2`'s damage against its own `material` (not a face's), × (1 − distance / radius). The distance is to the object's position (a soldier's is 1 m above the feet), its height counted `yModOnExplosion` times (bombs 2, else 1).
+- What the shot hit directly takes nothing from its explosion.
+- A soldier takes the share of it that the explosion sees, by rays from 0.1 m off the surface hit to points of the body: standing 9 points, each worth 1/18; crouched the same 9, each 1/9; prone 3, each 1/3. So standing halves it at best, and a wall, a vehicle or another soldier in between shelters. The points and the three divisors are **checked** in the retail client's data.
+- A tank shell's explosion (206: 80, 207: 32 to a soldier) does nothing to tanks: it is there against infantry.
+
+Not implemented: the push (`forceOnExplosion`, the target's `explosionForceMod` and `explosionForceMax`), and what the crew in open seats takes.
+
 Run over (our rule): the damage table has no pair of a vehicle material (attack groups 43–50) against a soldier, so the original's run-over comes from its collision rule (relative speed minus a threshold, × material damage × `speedDamageMod`; thresholds unread). Ours: a soldier on foot inside a vehicle's hull box (grown 0.4 m) and ahead of its motion relative to him takes (relative speed − 3 m/s) × 15, at most once a second, credited to the crew's team (friendly-fire ratio applies). A soldier's 30 hp go at 5 m/s; whoever a vehicle carries (on its deck, or in the air after jumping on it, where he keeps its velocity) takes nothing from it. Getting out of a vehicle gives 2 s without run-overs: the maintainer jumped out of a Sherman rolling at 6 m/s and it killed him. Threshold and scale guessed. A 78-level sweep logged 153 run-overs (210 before the exit grace) (LCVPs at full speed into swimmers, tanks, cars, taxiing aircraft).
 
 Where no face is found the `PlayerControlObject`'s `material` is used. An M1 Garand bullet (220) does 37.5 to a soldier (material 40, 30 hit points) and nothing to tank armour.
 
-At 0 `hitpoints` a vehicle is destroyed: it shows the last child of its `LodObject` when that is a wreck (`WillyWreck`), cannot be driven, and its driver is put out. It comes back at its spawner, whole and refilled, `MinSpawnDelay` + (`MaxSpawnDelay` − `MinSpawnDelay`) × (1 − players / maximum) seconds after (the server's `ObjectSpawner::calcSpawnDelay`: fewer players, longer waits; `SpawnDelay` when only that is set; retail mostly 40–80 s). Counted from the destruction, the maximum `--max-players`; abandoned vehicles (`TimeToLive`, `Distance`) are not sent back. 78 levels, 5 min: 78 vehicles came back.
+At 0 `hitpoints` a vehicle is destroyed: it shows the last child of its `LodObject` when that is a wreck (`WillyWreck`), cannot be driven, and its driver is put out. It comes back at its spawner, whole and refilled, `MinSpawnDelay` + (`MaxSpawnDelay` − `MinSpawnDelay`) × (1 − players / maximum) seconds after (the server's `ObjectSpawner::calcSpawnDelay`: fewer players, longer waits; `SpawnDelay` when only that is set; retail mostly 40–80 s). Counted from the destruction, the maximum `--max-players`.
+
+A vehicle left alone goes back the same way (Mac client `PlayerControlObject::handleFrameUpdate`; implemented): with no crew and no soldier within its bounding radius (ours: half its hull's length), farther than its spawner's `Distance` (default 100 m, retail mostly 40) from it, for `TimeToLive` seconds (30; 45), it loses `DamageWhenLost` hit points a second (1; 10) until it is destroyed. Outside the world it is destroyed at once. Ours starts only once somebody has used it: a ship carries its spawners along, our distances are to where it was placed. Midway, 5 min: 12 landing craft left on the beach came back to their ships, none before.
+
+78 levels, 5 min: 78 vehicles came back.
 
 ## Teams, kits and soldiers
 
@@ -162,7 +182,7 @@ El Alamein, simulated with `--sim` (before the `areaValue` bleed rule): outposts
 
 ## Open questions
 
-- Explosion falloff (`minDamage`, `distToStartLoseDamage`, `distToMinDamage`, `forceOnExplosion`); projectile drag; `fireingForce`, `recoil*`; `autoReload` and overheating.
+- The push of explosions (`forceOnExplosion`); projectile drag; `fireingForce`, `recoil*`; `autoReload` and overheating.
 - Real skeleton hit boxes; turning deviation (`setTurnDev`).
 - AI: the strategic AI's left-out terms ([ai.md](ai.md)), taxiing and sailing large ships, cities (spawns inside buildings, narrow doorways); spawn points of a destroyed object.
 - Conquest: the real capture and ticket rules; `coopskill` / `coopcpu`; the server's faster bleed for a team left without spawn groups (`canTeamGetAnySpawnGroup`, read but not implemented).

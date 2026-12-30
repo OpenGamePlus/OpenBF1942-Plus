@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "conscript.h"
+#include "damage.h"
 #include "mat.h"
 
 namespace obf {
@@ -44,6 +45,7 @@ struct SpawnPoint {
     int team = 0;  // teamOnVehicle 1: the spawner's team (setTeam) owns what it places, its spawn points included
     std::string label;  // the spawner instance's setName (lower case): objective targets
     float min_delay = -1, max_delay = -1;  // the spawner's MinSpawnDelay / MaxSpawnDelay (or SpawnDelay), s; -1 none
+    Abandoned lost;                         // its TimeToLive, Distance and DamageWhenLost
 };
 
 // skipped counts what could not be drawn, by reason ("treemesh", "missing template", ...).

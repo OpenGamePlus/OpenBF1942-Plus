@@ -107,19 +107,23 @@ struct Builder {
             spawned.spawned = true;
             bool team_on_vehicle = false;
             float lo = -1, hi = -1, one = -1;
+            Abandoned lost;
             for (auto& [k, a] : t->props) {
                 if (a.empty()) continue;
                 float v = static_cast<float>(std::atof(a[0].c_str()));
                 if (k == "teamonvehicle") team_on_vehicle = std::atoi(a[0].c_str()) != 0;
                 else if (k == "minspawndelay") lo = v;
                 else if (k == "maxspawndelay") hi = v;
+                else if (k == "timetolive" && std::isfinite(v)) lost.time_to_live = lost.left = std::max(0.0f, v);
+                else if (k == "distance" && std::isfinite(v)) lost.distance = std::max(0.0f, v);
+                else if (k == "damagewhenlost" && std::isfinite(v)) lost.damage = std::max(0.0f, v);
                 else if (k == "spawndelay" || k == "setspawndelay") one = v;
             }
             if (lo < 0) lo = one;
             if (hi < 0) hi = std::max(lo, one);
             if (spawns) {
                 spawned.spawn = static_cast<int>(spawns->size());
-                spawns->push_back({pick, world, team_on_vehicle ? team : 0, depth == 0 ? label : "", lo, hi});
+                spawns->push_back({pick, world, team_on_vehicle ? team : 0, depth == 0 ? label : "", lo, hi, lost});
             }
             const size_t first = out.size();
             object(pick, world, depth + 1, 0, spawned);

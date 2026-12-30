@@ -89,6 +89,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             if (movable[i]) {
                 add_vehicle(spawns[i].name, spawns[i].world, spawns[i].team);
                 vehicles.back().respawn_min = spawns[i].min_delay, vehicles.back().respawn_max = spawns[i].max_delay;
+                vehicles.back().lost = spawns[i].lost;
             }
         std::printf("vehicles: %zu of %zu spawners\n", vehicles.size(), spawns.size());
     }
@@ -611,6 +612,7 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
     {  // who fired it, for the kill message: a soldier by its character, a vehicle's weapon by the seat holding it
         Killer k;
         k.team = tag, k.weapon = display(w.name);
+        std::copy(pos, pos + 3, k.from), k.min_damage = w.min_damage, k.lose_from = w.lose_from, k.lose_to = w.lose_to, k.y_mod = w.y_mod;
         if (ignore_character >= 0 && ignore_character == player) k.name = opt.player_name;
         for (const Bot& b : bots)
             if (ignore_character >= 0 && b.ch == ignore_character) k.name = b.name, k.who = static_cast<int>(&b - bots.data());
@@ -1273,8 +1275,7 @@ void deviate(float vel[3], float dev, std::mt19937& rng, int number, const Mat4*
 
 // A destroyed vehicle comes back at its spawner after MinSpawnDelay + (MaxSpawnDelay - MinSpawnDelay) x (1 - players /
 // maximum), the dedicated server's ObjectSpawner::calcSpawnDelay (fewer players, longer waits). shortcut: counted from
-// its destruction, abandoned vehicles (TimeToLive,
-// Distance) are not sent back.
+// its destruction.
 void Game::respawn_vehicles() {
     float players = static_cast<float>(bots.size() + (player >= 0 ? 1 : 0)), share = 1 - std::min(1.0f, players / static_cast<float>(opt.max_players));
     for (size_t i = 0; i < vehicles.size(); ++i) {
@@ -1282,6 +1283,7 @@ void Game::respawn_vehicles() {
         if (!v.wrecked || v.respawn_max < 0 || now - v.wrecked_at < v.respawn_min + (v.respawn_max - v.respawn_min) * share) continue;
         const VehicleDef* d = def_for(v.name);
         phys.reset_vehicle(v.id, v.start);
+        v.used = false, v.lost.left = v.lost.time_to_live;
         v.wrecked = false, ++v.life, v.team = 0, v.no_pilot_until = 0, v.hit_until = -1, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
         for (Seat& st : v.seats) st.who = -2, st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
         ++respawned_vehicles;
@@ -1811,9 +1813,10 @@ void Game::voice(int ch, const float pos[3], const std::string& tmpl, int source
     sounds.push_back({tmpl, {pos[0], pos[1] + 1.5f, pos[2]}, source, false, false, killed ? "soldierkilled.ssc" : "soldierhitdamage.ssc", 0});
 }
 
-// Hits: damage = hit material vs the armour face met (else the vehicle's material). The explosion material (material2)
-// hits everything within the projectile's radius, falling off linearly to 0 at its edge (unverified); without a radius
-// it adds to the direct hit. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
+// Hits (the original's GameServer::handleCollisionForProjectile, handleExplosion and handleExplosionOnObject): damage =
+// hit material vs the armour face met (else the vehicle's material), less at an angle and, for some weapons, far away.
+// The explosion material (material2) hits everything else within the projectile's radius, falling off linearly to 0 at
+// its edge; a soldier by how much of it the explosion sees. Damage to the shooter's own team (shots carry the shooter's team as their tag) is scaled
 // by the friendly-fire ratio, as the dedicated server's GameServer::calcDamage: a soldier, or a vehicle with a crew of
 // that team; an empty vehicle takes it all. shortcut: the four ratios (soldier, vehicle, each direct and splash) are one.
 int hit_side(const Mat4& at, const float from[3]) {
@@ -1913,9 +1916,10 @@ void Game::apply_hits() {
             if (k->who < 0) mark_hit();
             else if (bots[static_cast<size_t>(k->who)].human) marks_.push_back(k->who);
         };
-        auto direct = [&](int target) {
-            return damage.damage(h.material, target) + (h.material2 >= 0 && !splash ? damage.damage(h.material2, target) : 0.0f);
-        };
+        const float flown = k ? std::hypot(h.pos[0] - k->from[0], h.pos[1] - k->from[1], h.pos[2] - k->from[2]) : 0;
+        const float range = k ? range_share(k->min_damage, k->lose_from, k->lose_to, flown) : 1;
+        // shortcut: the angle counts on vehicles only; a soldier's capsule is not the original's bone it would be taken from
+        auto direct = [&](int target) { return damage.damage(h.material, target) * range; };
         // Body part by hit height: head 40, chest 41, limbs 42 (setSkeletonCollisionBone materials).
         // shortcut: heights stand in for the bones; arms count as chest.
         int part = h.height > 1.45f ? 40 : h.height > 0.85f ? 41 : 42;
@@ -1935,8 +1939,10 @@ void Game::apply_hits() {
             for (size_t i = 0; i < vehicles.size(); ++i)
                 if (vehicles[i].id == h.vehicle && !vehicles[i].wrecked) {
                     int target = h.armor >= 0 ? h.armor : vehicles[i].material;
-                    if (vehicles[i].team) mark(direct(target));
-                    hurt_vehicle(i, direct(target) * ff(h.tag, vehicles[i].team), target, h.tag, k, shooter);
+                    const VehicleDef* def = def_for(vehicles[i].name);
+                    const float d = direct(target) * angle_share(h.cos, def ? def->angle_mod : 0);
+                    if (vehicles[i].team) mark(d);
+                    hurt_vehicle(i, d * ff(h.tag, vehicles[i].team), target, h.tag, k, shooter);
                 }
         }
         for (Target& tg : targets_) {  // objective targets: a hit on (or within 0.5 m of) the box, and the blast
@@ -1945,23 +1951,35 @@ void Game::apply_hits() {
             hurt_target(tg, dmg);
         }
         if (!splash) continue;
+        float blast[3];  // off the surface, so that this does not hide it
+        for (int i = 0; i < 3; ++i) blast[i] = h.pos[i] + 0.1f * h.normal[i];
         auto falloff = [&](const float q[3], float lift) {
-            float dx = q[0] - h.pos[0], dy = q[1] + lift - h.pos[1], dz = q[2] - h.pos[2];
-            return std::max(0.0f, 1 - std::sqrt(dx * dx + dy * dy + dz * dz) / h.radius);
+            const float d[3] = {q[0] - blast[0], q[1] + lift - blast[1], q[2] - blast[2]};
+            return blast_share(d, h.radius, k ? k->y_mod : 1);
+        };
+        auto soldier = [&](int ch, const float feet[3], int pose) {
+            float f = ch == h.character ? 0 : falloff(feet, 1);
+            if (f <= 0) return 0.0f;
+            const Exposure e = exposure(pose);
+            int seen = 0;
+            for (int i = 0; i < e.count; ++i) {
+                const float to[3] = {feet[0] + e.points[i][0], feet[1] + 1 + e.points[i][1], feet[2]};
+                seen += phys.line_of_sight(blast, to, -1, ch, -1);
+            }
+            return f * static_cast<float>(seen) * e.each;
         };
         if (player >= 0 && !player_dead && cur < 0) {
             float q[3];
             phys.character_position(player, q);
-            if (float f = falloff(q, 1); f > 0) hurt_player(damage.damage(h.material2, 41) * f * ff(h.tag, team), h.tag, k);
+            if (float f = soldier(player, q, posture); f > 0) hurt_player(damage.damage(h.material2, 41) * f * ff(h.tag, team), h.tag, k);
         }
         for (Bot& b : bots)
             if (!b.dead && b.veh < 0)  // crews are inside their vehicle
-                if (float f = falloff(b.pos, 1); f > 0) hurt(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k, h.pos);
+                if (float f = soldier(b.ch, b.pos, b.posture); f > 0) hurt(b, damage.damage(h.material2, 41) * f * ff(h.tag, b.team), h.tag, k, h.pos);
         for (size_t i = 0; i < vehicles.size(); ++i) {
-            if (vehicles[i].wrecked) continue;
+            if (vehicles[i].wrecked || vehicles[i].id == h.vehicle) continue;
             Mat4 m = phys.transform(vehicles[i].id);
             float q[3] = {m.m[12], m.m[13], m.m[14]};
-            // shortcut: distance to the vehicle's centre of mass, not its hull
             if (float f = falloff(q, 0); f > 0)
                 hurt_vehicle(i, damage.damage(h.material2, vehicles[i].material) * f * ff(h.tag, vehicles[i].team), vehicles[i].material, h.tag, k, h.pos);
         }
@@ -1990,6 +2008,35 @@ void Game::apply_hits() {
         const Mat4 m = phys.transform(v.id);
         const bool down = !v.fixed && m.m[13] - 2 * v.len < ground(m.m[12], m.m[14]) && phys.touching(v.id);
         if (const float d = v.loss.second(v.hp, m.m[5], down, m.m[13] < info.water_level); d > 0) hurt_vehicle(i, d, v.material, 0, nullptr, nullptr);
+        // Left alone away from its spawner it falls apart, and comes back there
+        const bool crewed = std::any_of(v.seats.begin(), v.seats.end(), [](const Seat& st) { return st.who != -2; });
+        v.used |= crewed;
+        // shortcut: only once somebody has used it; what a moving ship carries away from its spawner here is on it in the original
+        if (v.wrecked || v.respawn_max < 0 || !v.used) continue;
+        const auto within = [&](const float* p, float d) { return std::hypot(p[0] - m.m[12], p[1] - m.m[13], p[2] - m.m[14]) < d; };
+        bool attended = crewed;
+        if (float p[3]; player >= 0 && !player_dead && cur < 0) phys.character_position(player, p), attended |= within(p, v.len);
+        for (const Bot& b : bots) attended |= !b.dead && b.veh < 0 && within(b.pos, v.len);
+        if (const float d = v.lost.second(within(v.start.m + 12, v.lost.distance), attended, outside(m.m[12], m.m[14])); d > 0)
+            hurt_vehicle(i, d, v.material, 0, nullptr, nullptr);
+    }
+    // Out of the world: the vehicle somebody is in takes it, once for each of its crew
+    if (now - outside_at_ >= 1) {
+        outside_at_ = now;
+        const auto loss = [&](int veh, const float* pos, int& since) {
+            const Mat4 m = veh >= 0 ? phys.transform(vehicles[static_cast<size_t>(veh)].id) : translate(pos[0], pos[1], pos[2]);
+            const float d = outside_second(outside(m.m[12], m.m[14]), since);
+            if (d > 0 && veh >= 0) hurt_vehicle(static_cast<size_t>(veh), d, vehicles[static_cast<size_t>(veh)].material, 0, nullptr, nullptr);
+            return veh >= 0 ? 0.0f : d;
+        };
+        if (player >= 0 && !player_dead) {
+            float p[3];
+            phys.character_position(player, p);
+            if (const float d = loss(cur, p, outside_s_); d > 0) hurt_player(d, 0);
+        } else outside_s_ = 0;
+        for (Bot& b : bots)
+            if (b.dead) b.outside_s = 0;
+            else if (const float d = loss(b.veh, b.pos, b.outside_s); d > 0) hurt(b, d, 0, nullptr, nullptr);
     }
     // Run over: a soldier on foot inside a moving vehicle's hull box (grown 0.4 m), ahead of its motion, takes
     // (speed relative to it - 3 m/s) x 15, once a second; credited to the crew's team. The original uses the collision rule (relative
@@ -2527,8 +2574,7 @@ void Game::think(float t, float step) {
                 int vi = who == -1 ? cur : bots[static_cast<size_t>(who)].veh;
                 if (b.veh >= 0 || vi < 0 || b.weapon.name.empty()) return false;
                 const Veh& v = vehicles[static_cast<size_t>(vi)];
-                float hit = damage.damage(b.weapon.material, v.material) +
-                            (b.weapon.material2 >= 0 ? damage.damage(b.weapon.material2, v.material) : 0.0f);
+                float hit = damage.damage(b.weapon.material, v.material);
                 return hit * 10 < v.hp;
             };
             cand.erase(std::remove_if(cand.begin(), cand.end(), [&](const auto& c) { return harmless(c.second); }), cand.end());
@@ -2842,8 +2888,8 @@ void Game::think(float t, float step) {
     float tickets = game.tickets[static_cast<size_t>(std::clamp(team, 1, 2))];
     if (tickets_start_ <= 0) tickets_start_ = tickets_before;
     if (tickets_before > tickets_start_ / 5 && tickets <= tickets_start_ / 5 && tickets > tickets_start_ / 20) announce(3);
-    // 4 OutOfCombatArea when the player (or the vehicle he is in) leaves the world, once per leaving. shortcut: the
-    // original's damage outside (damageForBeingOutSideWorld, its default unknown) is not dealt.
+    // 4 OutOfCombatArea when the player (or the vehicle he is in) leaves the world, once per leaving; apply_hits deals
+    // the damage.
     if (!player_dead) {
         float p[3];
         if (cur >= 0) {

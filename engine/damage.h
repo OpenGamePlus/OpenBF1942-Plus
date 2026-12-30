@@ -23,6 +23,22 @@ struct DamageTable {
     std::string effect(int attacker, int target) const;
 };
 
+// A direct hit's share by how squarely it meets the surface (cos: |cosine| between its path and the normal; Armor's
+// angleMod 0: full effect, 1: none) and by how far the shot flew (ProjectileTemplate's minDamage, distToStartLoseDamage,
+// distToMinDamage). The original's GameServer::handleCollisionForProjectile and Projectile::getDamage.
+float angle_share(float cos, float angle_mod);
+float range_share(float minimum, float start, float end, float flown);
+// An explosion's share at d (from its centre) of the given radius; d[1] counts yModOnExplosion times.
+float blast_share(const float d[3], float radius, float y_mod);
+// Where rays from an explosion look for a soldier, from its position 1 m above the feet (x across, y up, two floats
+// each), and what each that arrives is worth: standing at most half the damage (GameServer::checkForHitOnSoldier).
+struct Exposure {
+    const float (*points)[2];
+    int count;
+    float each;
+};
+Exposure exposure(int posture);  // 0 standing, 1 crouched, 2 prone
+
 // What a vehicle loses by itself, a second at a time (the original's Armor::update); defaults: the Armor constructor's.
 struct ArmorLoss {
     float critical = 0, burning = 1;  // criticalDamage: at or under it hpLostWhileCriticalDamage a second
@@ -34,6 +50,27 @@ struct ArmorLoss {
         return (hp <= critical ? burning : 0) + (down && up < 0.3f ? upside_down : 0) + (from_water && wet ? water : 0);
     }
 };
+
+// A vehicle left alone, a second at a time (the original's PlayerControlObject::handleFrameUpdate); the first three from
+// its ObjectSpawner, defaults the ObjectSpawnerTemplate constructor's.
+struct Abandoned {
+    float time_to_live = 30, distance = 100, damage = 1;  // TimeToLive, Distance, DamageWhenLost
+    float left = 30;
+    // What it loses. home: within `distance` of its spawner; attended: a crew, or a soldier next to it
+    float second(bool home, bool attended, bool outside) {
+        if (home || attended) return left = time_to_live, 0.0f;
+        if (outside) return 1e6f;
+        if (left <= 0) return damage;
+        return left -= 1, 0.0f;
+    }
+};
+
+// Out of the world a player has 10 s, then it (or its vehicle) loses 5 hit points a second (GameServer::init's
+// timeAllowedOutSideWorld and damageForBeingOutSideWorld; gameStatusPlaying). since: seconds outside so far.
+inline float outside_second(bool outside, int& since) {
+    since = outside ? since + 1 : 0;
+    return since > 10 ? 5.0f : 0.0f;
+}
 
 // commands: (method, args) in order, as Con::settings["materialmanager"].
 DamageTable damage_table(const std::vector<std::pair<std::string, std::vector<std::string>>>& commands);

@@ -114,7 +114,7 @@ Stay alive meanwhile: each of your deaths costs your team a ticket. The recordin
 
 ### 9. Outside the combat area (optional, 2 min)
 
-Not known at all ([debt.md](../roadmap/debt.md), "Outside the world"). In a Willys, drive straight away from the map centre, beyond the Allied base, until the out-of-area warning appears. Keep going. Note when the warning appeared, any damage you see, and when you died. Do this last: it costs a ticket.
+Read from the code, not yet seen: 10 s after leaving, 5 hit points a second ([terrain.md](../formats/terrain.md#material-map-materialmapraw)). In a Willys, drive straight away from the map centre, beyond the Allied base, until the out-of-area warning appears. Keep going. Note when the warning appeared, any damage you see, and when you died. Do this last: it costs a ticket.
 
 ### 10. Boat top speed (optional)
 

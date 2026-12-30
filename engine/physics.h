@@ -90,6 +90,8 @@ struct WeaponDef {
     bool looks = false;                 // magType 2, binoculars: their trigger places the scout's camera (projectile), no shot
     int ammo_type = 0;                  // ammoType: which supply depots refill it
     float radius = 0;                   // projectile radius: explosion (material2 damage falls off to 0 at it)
+    float y_mod = 1;                    // yModOnExplosion: heights count this many times in it (bombs 2)
+    float min_damage = 1, lose_from = 0, lose_to = 0;  // minDamage, distToStartLoseDamage, distToMinDamage: hits by distance flown
     std::string end_effect;             // projectile endEffectTemplate (an EffectBundle: explosion sound, later visuals)
     std::string projectile;             // lower-case projectile template (its sound script plays in flight)
     bool bounce = false;                // dieAfterColl 0 with hasCollisionEffect 0 (grenades, mines, explosive packs)
@@ -140,6 +142,7 @@ struct VehicleDef {
     std::map<std::pair<std::string, int>, JointDef> joints;  // (lower template name, occurrence) as JointFn
     float exit[3] = {-2, 0, 0};  // setSoldierExitLocation, vehicle space
     float hitpoints = 100;
+    float angle_mod = 0;         // ObjectTemplate.angleMod: 1 (aircraft) hits do the same at any angle
     float speed_mod = 0.05f;     // ObjectTemplate.speedMod: collision damage per (m/s)^2 (the Mac client's Armor default)
     int material = 0;            // the PlayerControlObject's material: armour where no face is hit
     std::vector<float> armor;    // triangles (9 floats), vehicle space: the parts' projectile collision blocks
@@ -233,6 +236,8 @@ public:
         int character = -1;   // a soldier hit; height: above its feet (head, chest or limbs)
         float height = 0;
         int armor = -1;       // material of the armour face hit (vehicles), else -1
+        float cos = 1;        // |cosine| between the shot's path and that face's normal
+        float normal[3] = {}; // of what it hit; 0: nothing, its time ran out
         int material = 0, material2 = -1;
         int tag = 0;          // as given to fire (the game uses the shooter's team)
         float pos[3] = {};

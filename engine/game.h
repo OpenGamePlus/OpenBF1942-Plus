@@ -373,6 +373,8 @@ public:
     int ground_material(float x, float z) const;
     float combat_area_[4] = {};  // game.setActiveCombatArea x z width height; width 0: the whole terrain
     bool outside_ = false;       // the player was outside the world at the last check
+    int outside_s_ = 0;          // for how many seconds, by the damage it does
+    float outside_at_ = 0;       // when that was last looked at
     bool outside(float x, float z) const { return outside_world(x, z, info.world_size, combat_area_, material_map, info.material_size); }
 
     Physics phys;
@@ -404,6 +406,7 @@ private:
         std::string name, weapon;  // the shooter's name, its weapon's (or vehicle's) template name
         int team = 0;
         int who = -1;  // a bot's index; -1 the player, or nobody when there is no name
+        float from[3] = {}, min_damage = 1, lose_from = 0, lose_to = 0, y_mod = 1;  // the shot: where it left, WeaponDef's
     };
     struct Veh {
         int id = -1;
@@ -443,6 +446,8 @@ private:
         std::vector<PartFx> part_fx;
         float wrecked_at = 0;
         float respawn_min = -1, respawn_max = -1;  // its spawner's delays (s); -1: never comes back
+        Abandoned lost;
+        bool used = false;  // had a crew since it was placed
         float no_pilot_until = 0;  // a bot's take-off failed, or it got hopelessly stuck, here: no bot drives it until then
     };
     // LandingGear settings of an aircraft (its first LandingGear part), defaults as the Mac client's template;
@@ -492,6 +497,7 @@ private:
         size_t held_first = 0, held_parts = 0;  // its primary weapon's draw items
         float hp = 30, yaw = 0, pos[3] = {};
         bool dead = false, moving = false;
+        int outside_s = 0;  // seconds out of the world
         int order_area = -1;  // the strategic AI area it was last sent to, and the point picked there
         float order_at[2] = {};
         float died_at = 0;

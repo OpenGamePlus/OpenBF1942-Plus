@@ -228,6 +228,7 @@ struct Walker {
             if (depth == 0 && k == "inertiamodifier") parse_vec3(a[0], def.inertia_mod);
             if (depth == 0 && k == "setsoldierexitlocation") parse_vec3(a[0], def.exit);
             if (depth == 0 && k == "hitpoints") def.hitpoints = num(a);
+            if (depth == 0 && k == "anglemod") def.angle_mod = std::clamp(num(a), 0.0f, 1.0f);
             if (depth == 0 && k == "speedmod") def.speed_mod = num(a);
             if (depth == 0 && k == "material") def.material = std::atoi(a[0].c_str());
             if (type == "engine" && !propeller && k == "settorque") def.torque = num(a);
@@ -391,13 +392,17 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
     if (!p || !(wd.velocity > 0 || (wd.alt && wd.velocity == 0))) return WeaponDef{};  // bombs fall from rest
     wd.name = lower(name);
     wd.projectile = lower(proj);
-    bool die_after = true, collision_effect = true;
+    bool die_after = true, collision_effect = true, sized = false;
     for (auto& [k, a] : p->props) {
         if (a.empty()) continue;
         if (k == "material") wd.material = std::atoi(a[0].c_str());
         else if (k == "material2") wd.material2 = std::atoi(a[0].c_str());
         else if (k == "gravitymodifier") wd.gravity = std::clamp(num(a), -10.0f, 10.0f);
-        else if (k == "radius") wd.radius = std::clamp(num(a), 0.0f, 100.0f);
+        else if (k == "radius") wd.radius = std::clamp(num(a), 0.0f, 100.0f), sized = true;
+        else if (k == "ymodonexplosion") wd.y_mod = std::clamp(num(a), 0.0f, 100.0f);
+        else if (k == "mindamage") wd.min_damage = std::clamp(num(a), 0.0f, 1.0f);
+        else if (k == "disttostartlosedamage") wd.lose_from = num(a);
+        else if (k == "disttomindamage") wd.lose_to = num(a);
         else if (k == "dieaftercoll") die_after = std::atoi(a[0].c_str()) != 0;
         else if (k == "hascollisioneffect") collision_effect = std::atoi(a[0].c_str()) != 0;
         else if (k == "explodenearenemydistance") wd.near = std::clamp(num(a), 0.0f, 100.0f);
@@ -407,6 +412,7 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
             if (s != std::string::npos) wd.ttl = std::clamp(static_cast<float>(std::atof(a[0].c_str() + s + 1)), 0.1f, 360.0f);
         }
     }
+    if (!sized && wd.material2 >= 0) wd.radius = 10;  // ProjectileTemplate's default: tank shells
     // Grenades, mines and packs (no collision effect) bounce and rest until their fuse; bombs (dieAfterColl 0 too) burst on contact.
     wd.bounce = !die_after && !collision_effect;
     if (!use_scope) wd.scope.clear();
@@ -596,7 +602,7 @@ struct Physics::Impl {
     std::vector<Shot> shots;
     std::vector<Physics::Hit> hits;
     void projectiles();
-    int armor(const Vehicle& v, RVec3 from, Vec3 dir) const;
+    int armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos) const;
     float acc = 0, water = -1e9f;
     std::vector<Physics::Crash> crashes;
     std::map<int, RefConst<PhysicsMaterial>> ref_materials;     // one Jolt material per MaterialManager id
@@ -1244,8 +1250,8 @@ float Physics::track_run(int vehicle, float x) const {
     return std::fabs(x) < 0.1f ? (r[0] + r[1]) / 2 : r[x > 0];
 }
 
-// Nearest armour triangle along a ray (vehicle space, Moller-Trumbore); its material, or -1.
-int Physics::Impl::armor(const Vehicle& v, RVec3 from, Vec3 dir) const {
+// Nearest armour triangle along a ray (vehicle space, Moller-Trumbore); its material, or -1. cos: how squarely it is met.
+int Physics::Impl::armor(const Vehicle& v, RVec3 from, Vec3 dir, float& cos) const {
     RMat44 inv = sys.GetBodyInterface().GetWorldTransform(v.id).InversedRotationTranslation();
     Vec3 o = Vec3(inv * from), d = inv.Multiply3x3(dir);
     const std::vector<float>& a = v.def.armor;
@@ -1262,7 +1268,7 @@ int Physics::Impl::armor(const Vehicle& v, RVec3 from, Vec3 dir) const {
         Vec3 q = s.Cross(e1);
         float w = d.Dot(q) / det, dist = e2.Dot(q) / det;
         if (w < 0 || u + w > 1 || dist < 0 || dist >= best) continue;
-        best = dist, mat = v.def.armor_material[t / 9];
+        best = dist, mat = v.def.armor_material[t / 9], cos = std::fabs(d.Dot(e1.Cross(e2).NormalizedOr(d)));
     }
     return mat;
 }
@@ -1322,13 +1328,18 @@ void Physics::Impl::projectiles() {
                         h.vehicle = static_cast<int>(k);
                         // From just outside the hull through it: the armour face the shell meets.
                         Vec3 dir = step.Normalized();
-                        h.armor = armor(vehicles[k], at - dir * 1.0f, dir);
+                        h.armor = armor(vehicles[k], at - dir * 1.0f, dir, h.cos);
                     }
-                for (int k = 0; k < 3; ++k) h.pos[k] = static_cast<float>(at[static_cast<uint>(k)]);
+                Vec3 n = -step.Normalized();
+                {
+                    BodyLockRead lock(sys.GetBodyLockInterface(), hit.mBodyID);
+                    if (lock.Succeeded()) n = lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, at);
+                }
+                for (uint k = 0; k < 3; ++k) h.pos[k] = static_cast<float>(at[k]), h.normal[k] = n[k];
                 hits.push_back(h), done = true;
             } else if (s.p.GetY() + step.GetY() < water) {
                 Vec3 at = s.p + step * ((s.p.GetY() - water) / std::max(1e-6f, -step.GetY()));
-                h.pos[0] = at.GetX(), h.pos[1] = water, h.pos[2] = at.GetZ();
+                h.pos[0] = at.GetX(), h.pos[1] = water, h.pos[2] = at.GetZ(), h.normal[1] = 1;
                 hits.push_back(h), done = true;
             }
         }

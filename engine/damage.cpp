@@ -1,5 +1,6 @@
 #include "damage.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
@@ -18,6 +19,25 @@ std::string DamageTable::effect(int attacker, int target) const {
     if (a == materials.end() || t == materials.end()) return "";
     auto e = effects.find({a->second.att, t->second.def});
     return e == effects.end() ? "" : e->second;
+}
+
+float angle_share(float cos, float angle_mod) { return std::sin(std::min(1.0f, std::fabs(cos)) * 1.5707964f) * (1 - angle_mod) + angle_mod; }
+
+float range_share(float minimum, float start, float end, float flown) {
+    if (minimum >= 1 || start <= 0 || flown <= start) return 1;
+    return flown > end ? minimum : minimum + (1 - minimum) * (end - flown) / (end - start);
+}
+
+float blast_share(const float d[3], float radius, float y_mod) {
+    const float y = d[1] * y_mod;
+    return radius > 0 ? std::max(0.0f, 1 - std::sqrt(d[0] * d[0] + y * y + d[2] * d[2]) / radius) : 0.0f;
+}
+
+Exposure exposure(int posture) {
+    static const float up[9][2] = {{0, -0.1f}, {0, -0.3f}, {0, -0.7f}, {-0.2f, -0.1f}, {-0.2f, -0.3f}, {-0.2f, -0.7f}, {0.2f, -0.1f}, {0.2f, -0.3f}, {0.2f, -0.7f}};
+    static const float lying[3][2] = {{0, -0.7f}, {-0.5f, -0.7f}, {0.5f, -0.7f}};
+    if (posture == 2) return {lying, 3, 1 / 3.0f};
+    return {up, 9, posture == 1 ? 1 / 9.0f : 1 / 18.0f};
 }
 
 DamageTable damage_table(const std::vector<std::pair<std::string, std::vector<std::string>>>& commands) {

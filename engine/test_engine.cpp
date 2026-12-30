@@ -1104,9 +1104,9 @@ int main() {
         assert(hits.size() == 3 && phys.take_hits().empty());
         int seen = 0;
         for (auto& h : hits) {
-            if (h.vehicle == v && h.armor == 52 && h.pos[2] > 65) seen |= 1;
+            if (h.vehicle == v && h.armor == 52 && h.pos[2] > 65 && h.cos > 0.99f && h.normal[2] > 0.99f) seen |= 1;
             if (h.vehicle == v && h.armor == 50 && h.pos[2] < 63) seen |= 2;
-            if (h.vehicle == -1 && h.material == 220 && std::fabs(h.pos[1]) < 0.2f) seen |= 4;
+            if (h.vehicle == -1 && h.material == 220 && std::fabs(h.pos[1]) < 0.2f && h.normal[1] > 0.99f) seen |= 4;
         }
         assert(seen == 7);
         std::vector<float> live;
@@ -1997,6 +1997,20 @@ int main() {
         assert(t.damage(236, 52) == 40 && t.damage(52, 236) == 0 && t.damage(999, 52) == 0);
         assert(std::fabs(t.damage(7, 52) - 0.4f) < 1e-6f);  // shared attGroup; "0.1.0" reads as 0.1
         assert(t.effect(236, 52) == "e_explsmall2" && t.effect(7, 52) == "e_explsmall2" && t.effect(52, 236).empty());
+        // Hits at an angle, far away and by an explosion
+        assert(angle_share(1, 0) == 1 && angle_share(0, 1) == 1 && angle_share(0, 0) == 0 && std::fabs(angle_share(-0.5f, 0) - 0.70710678f) < 1e-5f);
+        assert(range_share(0.5f, 20, 40, 20) == 1 && range_share(0.5f, 20, 40, 30) == 0.75f && range_share(0.5f, 20, 40, 90) == 0.5f && range_share(1, 0, 0, 90) == 1);
+        const float off[3] = {3, 2, 0};
+        assert(std::fabs(blast_share(off, 10, 2) - 0.5f) < 1e-6f && blast_share(off, 3, 1) == 0 && blast_share(off, 0, 1) == 0);
+        for (int pose = 0; pose < 3; ++pose) assert(std::fabs(exposure(pose).each * static_cast<float>(exposure(pose).count) - (pose ? 1 : 0.5f)) < 1e-6f);
+        // A vehicle left alone lives timeToLive, then loses damageWhenLost a second; outside the world it goes at once
+        Abandoned left{3, 40, 10, 3};
+        for (int i = 0; i < 3; ++i) assert(left.second(false, false, false) == 0);
+        assert(left.second(false, false, false) == 10 && left.second(false, true, false) == 0 && left.left == 3);
+        assert(left.second(true, false, true) == 0 && left.second(false, false, true) > 1e5f);
+        int gone = 0;
+        for (int i = 0; i < 10; ++i) assert(outside_second(true, gone) == 0);
+        assert(outside_second(true, gone) == 5 && outside_second(false, gone) == 0 && outside_second(true, gone) == 0);
         ArmorLoss tank{12, 1.5f, 10, true, 10};  // what a vehicle loses by itself in a second
         assert(tank.second(12.1f, 1, true, false) == 0 && tank.second(12, 1, true, false) == 1.5f);
         assert(tank.second(100, -1, true, false) == 10 && tank.second(100, -1, false, false) == 0 && tank.second(100, 0.3f, true, false) == 0);
