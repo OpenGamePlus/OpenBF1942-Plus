@@ -624,6 +624,9 @@ int main() {
         JointDef mg = turret;  // a gunner's machine gun: moves with seat 1's look only
         mg.seat = 1;
         rig.joints[{"hub", 0}] = hub, rig.joints[{"turret", 0}] = turret, rig.joints[{"wheel", 0}] = wheel, rig.joints[{"mg", 0}] = mg;
+        SeatDef top;  // a seat on that gun, 1 m to the side of where it turns: it swings round with it
+        top.at = translate(3, 1, 0), top.above = {{{"mg", 0}, translate(2, 1, 0)}};
+        rig.seats = {SeatDef{}, top};
         int r = phys.add_vehicle(rig, translate(100, 2, 30));
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         phys.drive(r, 1, 1);
@@ -639,6 +642,8 @@ int main() {
         phys.look(r, 0, 0), phys.look(r, -1, 0, 1);
         for (int i = 0; i < 60; ++i) phys.step(1.0f / 60);
         assert(std::fabs(phys.joint(r, "mg", 0).m[8] + 0.5736f) < 0.02f && std::fabs(phys.joint(r, "turret", 0).m[8] - 0.5736f) < 0.02f);
+        const Mat4 on = phys.seat_at(r, 1), gun = phys.joint(r, "mg", 0);
+        assert(std::fabs(on.m[12] - (2 + gun.m[0])) < 1e-4f && std::fabs(on.m[14] - gun.m[2]) < 1e-4f && on.m[13] == 1 && std::fabs(on.m[8] - gun.m[8]) < 1e-4f);
         phys.drive(r, 0, 0);
         for (int i = 0; i < 30; ++i) phys.step(1.0f / 60);
         assert(std::fabs(phys.joint(r, "hub", 0).m[8]) < 0.01f);                  // automatic reset

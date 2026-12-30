@@ -2343,8 +2343,11 @@ void Game::seat_crews() {
     std::vector<Physics::Seated> crew;
     for (size_t i = 0; i < vehicles.size(); ++i)
         for (size_t n = 0; n < vehicles[i].seats.size(); ++n)
-            if (const Seat* st = shown_seat(static_cast<int>(i), static_cast<int>(n)); st && st->who != -2)
+            if (const Seat* st = shown_seat(static_cast<int>(i), static_cast<int>(n)); st && st->who != -2) {
+                Seat& s = vehicles[i].seats[n];
+                s.at = phys.seat_at(vehicles[i].id, n), std::copy(s.at.m + 12, s.at.m + 15, s.pos);
                 crew.push_back({st->who == -1 ? player : bots[static_cast<size_t>(st->who)].ch, vehicles[i].id, seat_place(*st), st->show < 2});
+            }
     phys.set_seated(std::move(crew));
 }
 
@@ -3655,7 +3658,15 @@ void Game::pose() {
                     continue;
                 }
                 own.insert(nodes[k].name);
-                if (nodes[k].type == "camera" && !has_eye_) eye_ = nodes[k].world, has_eye_ = true;
+                if (nodes[k].type == "camera" && !has_eye_) {
+                    eye_ = nodes[k].world, has_eye_ = true;
+                    // The eye stands off the point the camera turns about (Mac client RotationalBundle::handleUpdate).
+                    float pivot[3] = {};
+                    if (auto o = con.templates["objecttemplate"].find(nodes[k].name); o != con.templates["objecttemplate"].end())
+                        for (const auto& [key, a] : o->second.props)
+                            if (key == "setpivotposition" && !a.empty()) parse_vec3(a[0], pivot);
+                    eye_ = eye_ * translate(pivot[0], pivot[1], pivot[2]);
+                }
             }
         }
         // First person in a cockpit: the vehicle's own outside would wall the eye in (no back-face culling), so only

@@ -123,7 +123,8 @@ struct SeatDef {
     std::vector<Gun> guns;       // all its FireArms: those on one trigger fire together (a destroyer's two turrets)
     float exit[3] = {-2, 0, 0};  // setSoldierExitLocation, vehicle space
     float pos[3] = {};           // its SeatObject, vehicle space (at rest)
-    Mat4 at = Mat4::identity();  // the SeatObject's transform, vehicle space
+    Mat4 at = Mat4::identity();  // the SeatObject's transform, vehicle space (at rest)
+    std::vector<std::pair<std::pair<std::string, int>, Mat4>> above;  // the moving parts it hangs from (key into joints), and where they rest
     int show = 0;                // seatFlags: 0 hidden (inside), 1 sitting (full body), 2 half body, 3 standing
     std::string lower, upper;    // seatAnimationLowerBody / UpperBody, lower-case; empty: by `show`
 };
@@ -227,6 +228,7 @@ public:
     void look(int vehicle, float x, float y, int seat = 0);  // c_PIMouseLookX / Y in [-1, 1]: that seat's turrets and guns
     // Local transform of a moving part for build_object (identity for parts that do not move).
     Mat4 joint(int vehicle, const std::string& name, int occurrence) const;
+    Mat4 seat_at(int vehicle, size_t seat) const;  // the SeatObject's transform now, vehicle space: it turns with its turret
     // Metres of ground its track has run over (drawing), on the side of x: below 0 left, above right, 0 both sides' mean.
     float track_run(int vehicle, float x) const;
     void step(float dt);  // fixed 60 Hz substeps

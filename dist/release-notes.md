@@ -11,6 +11,7 @@
 **New since v0.4.0, on screen:**
 - Light, fog, ground and water drawn as the original does; buildings in the level's own colours.
 - Vehicles and soldiers cast shadows; metal and glass mirror the sky; doorways are dark from afar.
+- Gunners on tanks and half-tracks stand in their hatch and turn with the turret, and see over their gun.
 - Hands stay on the gun, and soldiers go smoothly from one movement to the next.
 - The original's loading screen, and the levels' pictures and maps in the menu.
 

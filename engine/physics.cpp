@@ -121,6 +121,7 @@ struct Walker {
     }
 
     static constexpr float kOrigin[3] = {};
+    std::vector<std::pair<std::pair<std::string, int>, Mat4>> above = {};  // the parts walk() is inside of
     void walk(const std::string& name, const Mat4& world, int depth, WheelDef ctx, bool in_gear = false, bool prop = false, int seat = 0,
               const float* local = kOrigin) {
         const ConObject* t = find(con, name);
@@ -139,7 +140,9 @@ struct Walker {
         if (type == "seatobject" && static_cast<size_t>(seat) < def.seats.size()) {
             SeatDef& sd = def.seats[static_cast<size_t>(seat)];
             xform(world, 0, 0, 0, sd.pos);
-            sd.at = world;
+            sd.at = world, sd.above.clear();
+            for (const auto& a : above)
+                if (def.joints.count(a.first)) sd.above.push_back(a);
             for (auto& [k, a] : t->props) {
                 if (a.empty()) continue;
                 std::string v = lower(a[0]);
@@ -286,6 +289,7 @@ struct Walker {
             if (ct && lower(ct->type) == "spring" && (type == "animatedbundle" || type == "rotationalbundle" || type == "engine")) in_gear = true;
         }
         if (in_gear) gear.insert(lower(name));
+        above.push_back({key, world});
         for (auto& c : children) {
             const ConObject* ct = find(con, c.name);
             std::string ctype = ct ? lower(ct->type) : "";
@@ -294,6 +298,7 @@ struct Walker {
             walk(c.name, world * translate(c.pos[0], c.pos[1], c.pos[2]) * rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, ctx,
                  in_gear, child_prop, seat, c.pos);
         }
+        above.pop_back();
     }
 };
 
@@ -1306,6 +1311,19 @@ Mat4 Physics::joint(int vehicle, const std::string& name, int occurrence) const 
     auto a = v.angle.find(it->first);
     if (a != v.angle.end()) m = m * rotation_ypr(a->second[0], a->second[1], a->second[2]);
     return m;
+}
+
+Mat4 Physics::seat_at(int vehicle, size_t seat) const {
+    const auto& seats = p_->vehicles.at(static_cast<size_t>(vehicle)).def.seats;
+    if (seat >= seats.size()) return Mat4::identity();
+    Mat4 m = Mat4::identity();
+    for (const auto& [key, rest] : seats[seat].above) {  // each part turns about where it rests
+        Mat4 back = Mat4::identity();  // rest undone: a turn and a move
+        for (int i = 0; i < 3; ++i)
+            for (int k = 0; k < 3; ++k) back.m[4 * k + i] = rest.m[4 * i + k], back.m[12 + i] -= rest.m[4 * i + k] * rest.m[12 + k];
+        m = m * rest * joint(vehicle, key.first, key.second) * back;
+    }
+    return m * seats[seat].at;
 }
 
 float Physics::track_run(int vehicle, float x) const {

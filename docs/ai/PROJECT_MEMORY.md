@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Roof gunners turn with their turret
+
+- The maintainer saw gunners beside their hatch and the M3A1's gunner looking from inside his gun: seats kept their place at rest, and the camera's `setPivotPosition` was not read ([vehicles.md](../formats/vehicles.md)). Shots at a gunner missed him for the same reason.
+- Checked on pictures of the Sherman, Panzer IV and M3A1 with turrets turned.
+
 ## 2026-12-30 — Engines sound by their revolutions
 
 - The engine curves follow the gearbox's state instead of the speed, aircraft engines get their `Extern` values (ignored before, so the dive whine played in level flight), and six-param ramps have their real shape ([sound.md](../formats/sound.md)).
