@@ -1781,6 +1781,11 @@ bool Game::motion_states(int ch, float forward, SoldierView& v) const {
     if (s.swim) both(forward > 0.1f ? "swimforward" : forward < -0.1f ? "swimbackward" : "floating");
     else if (ladder) both(ladder == 1 ? "climbladder1" : ladder == -1 ? "climbladder1b" : "climbladderidle1");
     else if (s.flight) both(s.flight > 0 ? "explosionforward" : "explosionbackward");
+    else if (down(ch)) {
+        const bool rising = now - s.down_at >= 1;
+        both(std::string(s.on_face ? "explosionlandfrontsurvive" : "explosionlandbacksurvive") + (rising ? "standup" : ""));
+        v.lower_hold = v.upper_hold = s.down_at + (rising ? 1.0f : 0.0f);
+    }
     else if (s.falling) both("parachutefall");
     else if (phys.parachute_open(ch)) v.lower = "lb_parachuteidle";
     else if (!phys.character_on_ground(ch) && now - s.jumped < 1.5f) v.lower = s.moving ? "lb_runjump" : "lb_standjump", v.lower_hold = s.jumped;
@@ -1863,6 +1868,25 @@ void Game::falls(int ch, const float pos[3], float yaw, int pose, const float* f
     phys.drop_body(ch);
 }
 
+bool Game::down(int ch) const {
+    const auto s = strides_.find(ch);
+    return s != strides_.end() && now - s->second.down_at < 3;  // ExplosionLand...Survive at 1 cycle a second, ...StandUp at 0.5
+}
+
+// BFSoldier::handleDamage: struck on the chest or in the back, only the upper body shows it. shortcut: nobody lets go
+// of a ladder for it, and the camera does not shake.
+void Game::flinch(int ch, const float pos[3], float yaw, int pose, const float* from) {
+    Stride& s = strides_[ch];
+    const float a = yaw / 57.29578f;
+    const bool behind = from && (from[0] - pos[0]) * std::sin(a) + (from[2] - pos[2]) * std::cos(a) < 0;
+    s.hit_at = now, s.hit = pose == 2 ? "hitlie" : std::string(behind ? "hitback" : "hitchest") + (pose == 1 ? "crouch" : "stand");
+}
+
+void Game::flinching(int ch, float shot, SoldierView& v) const {
+    const auto s = strides_.find(ch);
+    if (s != strides_.end() && now - s->second.hit_at < 1 && shot < s->second.hit_at) v.upper = "ub_" + s->second.hit, v.upper_hold = s->second.hit_at, v.span = 0;
+}
+
 void Game::bodies() {
     if (opt.client) return;  // show_fall()
     auto fly = [&](int ch, float yaw, bool dead) {
@@ -1870,7 +1894,8 @@ void Game::bodies() {
         const bool down = phys.character_on_ground(ch) || phys.character_swimming(ch);
         if (s.flight && down && now - s.thrown > 0.1f) {
             if (dead) s.death = s.flight > 0 ? "explosionlandfront" : "explosionlandback", s.dead_at = now;
-            s.flight = 0;  // shortcut: who lives through it runs on; the original's lies there and gets up
+            else if (!phys.character_swimming(ch)) s.down_at = now, s.on_face = s.flight > 0;
+            s.flight = 0;
         } else if (!s.flight && now - s.thrown < 0.2f && !phys.parachute_open(ch)) {  // above 8 m/s, as BFSoldier::handleUpdate
             float v[3];
             phys.character_velocity(ch, v);
@@ -1907,6 +1932,7 @@ void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from, bo
     }
     b.hp -= d;
     voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
+    if (b.hp > 0 && d > 0 && b.veh < 0) flinch(b.ch, b.pos, b.yaw, b.posture, from);
     if (b.hp > 0) return;
     b.dead = true, b.died_at = game_time();
     b.killer = k ? k->who : -1, b.killed_with = k ? k->weapon : "", b.zoomed = false;
@@ -1936,6 +1962,7 @@ void Game::apply_hits() {
         float p[3];
         phys.character_position(player, p);
         voice(player, p, soldier_tmpl, -1, player_hp <= 0);
+        if (cur < 0 && player_hp > 0) flinch(player, p, cam.yaw * 57.29578f, posture, from);
         if (player_hp <= 0) kill_line(k, opt.player_name, team), player_dies(tag, k, from, head);
     };
     auto hurt_bot = [&](Bot& b, float d, int tag, const Killer* k, const float* from, bool head = false) {
@@ -2683,6 +2710,11 @@ void Game::think(float t, float step) {
         if (b.veh < 0)
             if (const float d = fall_damage(b.ch, b.tmpl); d > 0) hurt(b, d, 0);
         if (b.dead) continue;
+        if (b.veh < 0 && down(b.ch)) {
+            phys.walk(b.ch, 0, 0, false), b.moving = b.lying = false, b.move_f = b.move_r = 0;
+            b.in.select = b.in.seat = -1, b.in.use = b.in.prone = false;
+            continue;
+        }
         if (b.veh < 0 && !b.human) open_chute(b.ch);  // ours: at once, the original AI's moment is unread
         float eye[3] = {b.pos[0], b.pos[1] + body_height(b.posture) - 0.2f, b.pos[2]};
         int own_veh = b.veh >= 0 ? vehicles[static_cast<size_t>(b.veh)].id : -1;
@@ -3207,8 +3239,10 @@ void Game::say(const RadioLine& m, const std::string& name, int tm, const std::s
     note(text);
 }
 
-void Game::step(float t, float dt, const GameInput& in) {
+void Game::step(float t, float dt, const GameInput& keys) {
     now = t;
+    GameInput in = keys;
+    if (cur < 0 && !player_dead && down(player)) in.forward = in.right = 0, in.jump = in.use = in.fire = in.alt_fire = in.reload = in.prone = false, in.select = -1, in.wheel = 0;
     if (!opt.client) sounds.clear();  // a client's: Follower, before show() adds to them
     move_f = move_r = 0;
     if (in.use && !opt.client) get_in_out();
@@ -3570,6 +3604,7 @@ void Game::pose() {
         SoldierView me;
         me.first = sol_first, me.parts = sol_parts, me.lower = lower_state, me.upper = held.empty() ? "" : upper;
         if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture, raised_);
+        if (!first_person) flinching(player, last_shot, me);  // the states have no first-person animation
         if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = loadout_items[slot].second;
         if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
         else if (player_dead) death_view(player, strides_[player].dead_at, me);

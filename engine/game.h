@@ -350,11 +350,18 @@ public:
         float voiced = -10;  // time of its last hit voice
         float thrown = -10;  // time an explosion last pushed it
         int flight = 0;      // flying from one: 1 the way it faces, -1 backwards
+        float down_at = -10; // came down from it alive: lies a second, then gets up for two
+        bool on_face = false;
+        float hit_at = -10;  // the upper body's reaction to a hit, a second long
+        std::string hit;     // hitcheststand, ...
         std::string death = "diecheststand";  // the states it lies in, without Lb_ / Ub_
         float dead_at = -1;                   // they play from; below 0: over already
     };
     std::map<int, Stride> strides_;  // by character: footsteps
     void footsteps(float t, float dt);
+    bool down(int ch) const;  // thrown by an explosion and not yet up again: neither walks nor shoots
+    void flinch(int ch, const float pos[3], float yaw, int pose, const float* from);
+    void flinching(int ch, float shot, SoldierView& v) const;
     void voice(int ch, const float pos[3], const std::string& tmpl, int source, bool killed);
     bool motion_states(int ch, float forward, SoldierView& v) const;  // swim, ladder, fall, parachute, jump states
 

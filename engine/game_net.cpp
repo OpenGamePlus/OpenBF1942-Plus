@@ -230,6 +230,7 @@ void Game::soldier_view(const Bot& b, SoldierView& v) const {
     std::string upper = b.posture == 2 ? "ub_lie" + w : b.posture == 1 ? "ub_crouch" + w : b.moving ? "ub_runforward" + w : "ub_standaim" + w;
     v.upper = w.empty() ? "" : upper;
     if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture, b.raised);
+    flinching(b.ch, b.last_shot, v);
     if (seat) v.lower = seat->lower, v.upper = seat->upper, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
     else if (b.veh < 0) motion_states(b.ch, b.human ? b.move_f : b.moving ? 1.0f : 0.0f, v);
 }
@@ -461,6 +462,9 @@ static bool reloads(const std::string& upper_state) {
 void Game::show_fall(int ch, const SoldierState& s) {
     Stride& st = strides_[ch];
     st.flight = s.lower == "lb_explosionforward" ? 1 : s.lower == "lb_explosionbackward" ? -1 : 0;
+    if (s.lower.find("survive") != std::string::npos && now - st.down_at >= 3)
+        st.down_at = s.lower.find("standup") != std::string::npos ? now - 1 : now, st.on_face = s.lower.find("front") != std::string::npos;
+    if (s.upper.rfind("ub_hit", 0) == 0 && (now - st.hit_at >= 1 || st.hit != s.upper.substr(3))) st.hit = s.upper.substr(3), st.hit_at = now;
     if (!s.dead) return st.death.clear();
     const std::string how = s.lower.rfind("lb_", 0) == 0 ? s.lower.substr(3) : "diecheststand";
     if (!st.flight && how != st.death) st.death = how, st.dead_at = now;

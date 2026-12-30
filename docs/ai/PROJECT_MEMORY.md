@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Hits show, and who is thrown gets up
+
+- A wounded soldier's upper body flinches for a second, by posture and by the side he was hit from; one an explosion throws lies, gets up in three seconds and meanwhile neither walks nor shoots ([weapons.md](../formats/weapons.md#damage)).
+- The states go out to clients, ours and the original's. Checked by the network check and simulated battles, not by play.
+
 ## 2026-12-30 — Falls, parachutes, ladders and hot guns by the original's rules
 
 - Falling 8 m kills (we allowed 20), bots included ([vehicles.md](../formats/vehicles.md)); the parachute opens with 9 only in a free fall and carries him where he faces; ladders are climbed at 4.3 m/s.
