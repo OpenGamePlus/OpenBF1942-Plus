@@ -4,6 +4,8 @@
 #define NOMINMAX
 #include <winsock2.h>
 #include <windows.h>
+#undef near  // macros of old, names of ours
+#undef far
 #else
 #include <csignal>
 #include <sys/wait.h>
