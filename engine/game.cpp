@@ -863,7 +863,7 @@ void Game::add_vehicle(const std::string& name, Mat4 world, int team_on) {
         std::copy(sd.exit, sd.exit + 3, st.exit), std::copy(sd.pos, sd.pos + 3, st.pos);
         st.at = sd.at, st.show = sd.show;
         // Seat poses (animationStatesVehicle.con): a seat's own states, else sitting / standing by its flags.
-        st.lower = !sd.lower.empty() ? sd.lower : sd.show == 3 || sd.show == 2 ? "lb_standinvehicle" : "lb_sitinvehicle";
+        st.lower = !sd.lower.empty() ? sd.lower : sd.show == 3 ? "lb_standinvehicle" : "lb_sitinvehicle";
         st.upper = !sd.upper.empty() ? sd.upper : "ub_sitinvehicle";
         st.ammo = Ammo::full(sd.weapon);
         st.alt = sd.alt, st.alt_ammo = Ammo::full(sd.alt);
@@ -2356,7 +2356,7 @@ const Game::Seat* Game::shown_seat(int veh, int s) const {
 
 // The SeatObject marks the pelvis: the model's origin goes the pose's pelvis height below it (sitting 0.83 m, standing
 // 1.0 m, measured on 3PWillySitLower / 3PStandLower); checked on a Willys: both seated, facing forward.
-Mat4 Game::seat_place(const Seat& st) { return st.at * translate(0, st.show >= 2 ? -1.0f : -0.83f, 0); }
+Mat4 Game::seat_place(const Seat& st) { return st.at * translate(0, st.show == 3 ? -1.0f : -0.83f, 0); }
 
 Mat4 Game::seated(int veh, const Seat& st) const { return phys.transform(vehicles[static_cast<size_t>(veh)].id) * seat_place(st); }
 
@@ -2367,7 +2367,7 @@ void Game::seat_crews() {
             if (const Seat* st = shown_seat(static_cast<int>(i), static_cast<int>(n)); st && st->who != -2) {
                 Seat& s = vehicles[i].seats[n];
                 s.at = phys.seat_at(vehicles[i].id, n), std::copy(s.at.m + 12, s.at.m + 15, s.pos);
-                crew.push_back({st->who == -1 ? player : bots[static_cast<size_t>(st->who)].ch, vehicles[i].id, seat_place(*st), st->show < 2});
+                crew.push_back({st->who == -1 ? player : bots[static_cast<size_t>(st->who)].ch, vehicles[i].id, seat_place(*st), st->show != 3});
             }
     phys.set_seated(std::move(crew));
 }
@@ -3811,7 +3811,7 @@ void Game::pose() {
         if (!held.empty()) arm_states(me, held, hand, hand_ammo, last_shot, posture, raised_);
         if (!first_person) flinching(player, last_shot, me);  // the states have no first-person animation
         if (cur < 0 && slot < loadout_items.size()) me.held_first = loadout_items[slot].first, me.held_parts = windup_.empty_hand(hand, now) ? 0 : loadout_items[slot].second;
-        if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.weapon.clear();
+        if (in_seat) me.lower = in_seat->lower, me.upper = in_seat->upper, me.half = in_seat->show == 2, me.weapon.clear();
         else if (player_dead) death_view(player, strides_[player].dead_at, me);
         else if (cur < 0) motion_states(player, move_f, me);  // after the held weapon: swim / ladder / fall states hide it
         // First person: the 1p arms and body hang from the camera at the eye (center1pHands + the weapon's soldierCameraPosition), with the states'

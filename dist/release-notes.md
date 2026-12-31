@@ -18,6 +18,7 @@
 - The menu's background moves, and the opening movies play as in the original: a key skips each, Escape skips them all. INTRO plays the intro.
 - Grenades go as far as you want: the left button throws at full strength, the right one the harder the longer you hold it. The bar beside the ammunition shows how hard. They leave the hand when the arm has swung, not at the click.
 - Tanks and cars pull away briskly and jump at each gear change, as the original's; jeeps are faster and roll on when you let go.
+- Pilots and rear gunners sit in their cockpit; their feet no longer stick out below the aircraft.
 - The view shakes when you are hit, near explosions, when a machine gun fires and with each step.
 - A round ends with the original's music for the side that won and the one that lost.
 - Bots at the wheel with no flag to take drive to a post and guard it instead of standing where they got in, and give up on a vehicle that is caught on something.

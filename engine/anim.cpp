@@ -208,6 +208,16 @@ std::vector<Mat4> pose(const Skeleton& s, const std::vector<const Animation*>& a
     return world;
 }
 
+void fold_tree(const Skeleton& s, const std::string& bone, std::vector<Mat4>& world) {
+    std::vector<char> below(s.size(), 0);
+    size_t top = s.size();
+    for (size_t i = 0; i < s.size(); ++i) {  // parents come first
+        if (top == s.size() && s[i].name == bone) top = i;
+        const auto up = static_cast<size_t>(s[i].parent);
+        if (s[i].parent >= 0 && (up == top || below[up])) below[i] = 1, world[i] = world[top];
+    }
+}
+
 std::vector<int> bone_index(const Skin& skin, const Skeleton& s) {
     std::vector<int> out;
     for (auto& name : skin.bones) {

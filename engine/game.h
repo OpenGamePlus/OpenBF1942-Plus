@@ -178,6 +178,7 @@ struct SoldierView {
     size_t first = 0, parts = 0;  // its items in the scene
     std::string lower, upper;
     float hold = -1;
+    bool half = false;                      // a half-body seat: no legs
     size_t held_first = 0, held_parts = 0;  // the weapon in its right hand (items with a bone); the renderer places them
     bool first_person = false;               // play the states' first-person animations
     float fov = 0;                           // first person: field of view of the arms (set1pFov), radians

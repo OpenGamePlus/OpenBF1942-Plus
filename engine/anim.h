@@ -56,6 +56,9 @@ struct PoseBlend {
 // The same with one frame per animation (an upper-body layer playing at its own time).
 std::vector<Mat4> pose(const Skeleton& s, const std::vector<const Animation*>& anims, const std::vector<float>& frames, bool biped_root = false, PoseBlend* blend = nullptr);
 
+// Everything below that bone moves onto it (dice::anim::Skeleton::disableBoneTree): what hangs from it folds away there.
+void fold_tree(const Skeleton& s, const std::string& bone, std::vector<Mat4>& world);
+
 // Mesh vertex -> skin record (by position; exact, then within 1 mm), -1 = rigid.
 std::vector<int> skin_map(const Skin& skin, const std::vector<float>& vertices, size_t floats_per_vertex);
 // Skinned positions (3 floats per vertex); rigid vertices keep their mesh position.

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Pilots sit in their cockpit
+
+- Seen by the maintainer: pilots stood in their aircraft, feet out below. Half-body seats now show a sitting soldier without legs, by the original's rule ([vehicles.md](../formats/vehicles.md)); tank gunners in their hatch too.
+
 ## 2026-12-31 — The menu over a server's game
 
 - Esc in a game joined or created from the menu shows the menu with DISCONNECT while the game goes on behind it (`behind` in `run_menu`: without it the server drops a silent client).

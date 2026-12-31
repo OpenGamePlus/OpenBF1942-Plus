@@ -230,9 +230,9 @@ Crews (seats):
 - **Driving:** only seat 1 drives.
 - **Alternate trigger:** a seat's first `FireArms` with `setInputFire c_PIAltFire` is its second weapon: bomb racks (`velocity 0`), tanks' coaxial machine guns. The right mouse button or keypad 0 fires it, as `c_PIAltFire` in the original's `settings/default/controls/air.con`. Bombs fall from the rack part, or from 1.5 m under the hull if the rack has no geometry.
 - **Carried velocity:** every shot fired from a vehicle adds the vehicle's velocity (unverified; bombs need it, since their velocity is 0).
-- **Seated soldiers:** a seat with `seatFlags c_SeatShowFullBodySoldier` shows a sitting soldier. `…HalfBody…` or `…StandingSoldier` show one standing. A seat without a show flag, such as a tank driver inside, shows nobody.
+- **Seated soldiers:** a seat with `seatFlags c_SeatShowFullBodySoldier` shows a sitting soldier, `…HalfBody…` one sitting without legs (aircraft, tank hatches: the bones below `Bip01 Pelvis` take the pelvis's place, as the Mac client's `BFSoldier::setUseSeat` and `Skeleton::disableBoneTree`), `…StandingSoldier` one standing. A seat without a show flag, such as a tank driver inside, shows nobody.
 - **Seat animations:** the seat's own `seatAnimationLowerBody` / `UpperBody` (`Lb_PassengerInWilly`), else `Lb_SitInVehicle` or `Lb_StandInVehicle` with `Ub_SitInVehicle` (`animationStatesVehicle.con`, whose `c_AsmHideWeapon` hides the hand weapon).
-- **Placement:** the `SeatObject` marks the pelvis. The model goes 0.83 m below it sitting and 1.0 m standing (measured on the poses). Checked on a Willys: driver and passenger seated, facing forward. Half-body seats are drawn whole. A seat inside moving parts (a roof gunner's, in the turret and in its own gun ring) turns with them, for drawing and for shots at him (`Physics::seat_at`).
+- **Placement:** the `SeatObject` marks the pelvis. The model goes 0.83 m below it sitting and 1.0 m standing (measured on the poses). Checked on a Willys: driver and passenger seated, facing forward. Half-body seats checked on a Spitfire and a Stuka, from above and below. A seat inside moving parts (a roof gunner's, in the turret and in its own gun ring) turns with them, for drawing and for shots at him (`Physics::seat_at`).
 
 ## Collision damage (implemented, partly verified)
 

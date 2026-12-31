@@ -239,7 +239,7 @@ void Game::soldier_view(const Bot& b, SoldierView& v) const {
     if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture, b.raised);
     flinching(b.ch, b.last_shot, v);
     if (b.windup.empty_hand(b.weapon, now)) v.held_parts = 0;
-    if (seat) v.lower = seat->lower, v.upper = seat->upper, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
+    if (seat) v.lower = seat->lower, v.upper = seat->upper, v.half = seat->show == 2, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
     else if (b.veh < 0) motion_states(b.ch, b.human ? b.move_f : b.moving ? 1.0f : 0.0f, v);
 }
 

@@ -427,6 +427,13 @@ int main() {
         for (float f : {1.f, 0.f, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f}) f32(f);
         Skeleton ske = ske_parse(d);
         assert(ske.size() == 2 && ske[1].name == "Tip" && ske[1].parent == 0 && ske[1].local.m[12] == 1.0f);
+        {  // a half-body seat: what hangs from the pelvis lies on it, the back stays
+            const Mat4 up = translate(0, 1, 0);
+            const Skeleton man = {{"Root", -1, up}, {"Pelvis", 0, up}, {"Thigh", 1, up}, {"Foot", 2, up}, {"Spine", 0, up}, {"Head", 4, up}};
+            auto w = pose(man, {}, 0);
+            fold_tree(man, "Pelvis", w);
+            assert(w[1].m[13] == 2 && w[2].m[13] == 2 && w[3].m[13] == 2 && w[4].m[13] == 2 && w[5].m[13] == 3);
+        }
         // Skin: one vertex at (1, 0.5, 0) on Tip with offset (0, 0.5, 0).
         d.clear();
         u32(1), u32(1), f32(1), f32(0.5f), f32(0), d.push_back(1), u16(0), f32(1), f32(0), f32(0.5f), f32(0), u16(1), nm("Tip");

@@ -409,6 +409,7 @@ struct Animated {
     std::string in[2];                       // the lower and upper state it is in
     bool first_person = false;
     bool was_held = false;                   // dead
+    bool half = false;                       // without legs
     float posed = -1;                        // when
 };
 
@@ -1227,7 +1228,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                     else w = a.in[k] == to ? std::min(1.0f, w + since * morph) : 0;
                     a.in[k] = to;
                 }
-                a.first_person = sv.first_person, a.was_held = sv.hold != -1;
+                a.first_person = sv.first_person, a.was_held = sv.hold != -1, a.half = sv.half;
             }
         // Skinning on the CPU. A state's speed is cycles of its animation per second, however many frames that has
         // (AnimationStateMachineInstance::updateState, BoneAnimation::applyOnSkeleton); once: held on the last frame.
@@ -1253,6 +1254,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 frames[0] = a.lower_hold < 0 ? at(*list[0], seconds * a.lower_speed + a.phase, false)
                                              : at(*list[0], (seconds - a.lower_hold) * std::fabs(a.lower_speed), true);
             auto world = pose(*a.skeleton, list, frames, a.biped, a.biped ? &a.blend : nullptr);
+            if (a.half) fold_tree(*a.skeleton, "Bip01 Pelvis", world);  // BFSoldier::setUseSeat
             a.bones = world, a.posed = seconds;
             skin_apply(*a.skin, a.map, a.to_ske, world, a.base, 10, skinned);
             verts10 = a.base;
