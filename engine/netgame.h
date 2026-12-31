@@ -103,6 +103,7 @@ private:
     uint16_t next_ = 0, kept_ = 0;  // the next object id; the first that is not a flag's, which outlive a round
     uint32_t tick_ = 0, queries_ = 0;
     int winner_ = 0;
+    std::array<int, 3> won_{};  // rounds by side: another level takes a new GameServer
 
     int number(const std::string& tmpl) const;
     uint16_t create(const std::string& tmpl, const float pos[3], const float rot[3]);

@@ -435,7 +435,7 @@ void Game::show(const Shown& s) {
     for (size_t i = 0; i < s.flags.size() && i < game.flags.size(); ++i)
         if (const int was = std::exchange(game.flags[i].team, s.flags[i]); was != s.flags[i] && flags_shown_) flag_line(game.flags[i], was);
     flags_shown_ = flags_shown_ || !s.flags.empty();
-    for (int t = 1; t <= 2; ++t) game.tickets[static_cast<size_t>(t)] = s.tickets[t], game.score[static_cast<size_t>(t)] = s.score[t];
+    for (int t = 1; t <= 2; ++t) game.tickets[static_cast<size_t>(t)] = s.tickets[t], game.score[static_cast<size_t>(t)] = s.score[t], game.rounds_won[static_cast<size_t>(t)] = s.rounds_won[t];
     // shortcut: the server does not say who won: the side with tickets left
     game.winner = !s.over ? 0 : s.tickets[1] >= s.tickets[2] ? 1 : 2;
 }

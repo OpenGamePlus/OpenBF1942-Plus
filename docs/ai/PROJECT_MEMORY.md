@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Rounds won
+
+- The server counts them (`GameServer::won_`) and sends them in the score state's own field; the scoreboard shows them. Checked on a two-round game; not with the original client.
+- `obf_sim --net` told of differences when a player came back just as its server stopped; it allows for that now. Known and older: Midway, 57 s, a view 6° off (5 allowed).
+
 ## 2026-12-31 — Changing sides on a server
 
 - The spawn screen's AXIS and ALLIED tabs work on a server by the original's rules ([network.md](../formats/network.md)): it kills you, and a bot takes your place. `obf_sim --net` has both clients change, before and after a new round.

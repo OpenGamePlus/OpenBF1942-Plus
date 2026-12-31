@@ -155,4 +155,4 @@ Shown while `c_PIShowScoreBoard` or `c_GIShowScoreBoard` (Tab in the retail prof
 
 Players go by score, then kills, then fewer deaths, then time of joining (ours: place). The picture is `Debriefing/classes/class_<kit>_16x16` (`class_bot_…` for bots), `dead_16x16` or `bot_dead_16x16`, and after the round `ToolTip/<1–10>_16x16` for the ten best. Text is blue for the allies and red for the axis, darker when dead, paler for the player, whose row has a black ground at half strength.
 
-Not done: LOCK (ours shows no button while Tab is held), votes, buddies, medals, the players' numbers, and rounds won, which stay 0.
+Not done: LOCK (ours shows no button while Tab is held), votes, buddies, medals and the players' numbers. Rounds won count on a server, for as long as it stays on the level.

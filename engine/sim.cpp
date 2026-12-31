@@ -58,6 +58,8 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
     bool counting = false;
     std::unique_ptr<Game> shown;
     std::map<std::array<int, 3>, int> heard;  // at the standstill: hearer, sender, message
+    bool late = false;             // it came back as the server stopped, in the air: ours falls to the ground
+    bool spoke = false;            // the first one's window said "roger" by its keys
     int chosen[2] = {};            // the side each client changed to
     int levels = 0, level_of = 0;  // levels the clients were told to load; how many when `shown` was made
     Follower follow;
@@ -105,6 +107,8 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 in.use = beat % 30 == 0 && (on_foot || beat == 0), in.crouch = beat > 240, in.select = beat == 100 ? 1 : beat == 200 ? 2 : scout ? (beat == 110 ? 4 : -1) : beat == 140 ? 3 : -1;  // 4: its binocular; 3: grenadess, used at 120
                 in.alt_fire = beat == 215;  // the sniper's scope: the view turns at a tenth
             }
+            if (tick == moving - 10 && s == sides.front()) late = dead;
+            if (tick == moving + 2) spoke = s == sides.front() ? shown && !shown->dead() : spoke;  // its window may not know yet that it is back
             if (tick == moving + 2 || tick == moving + 3) in.radio = 0;  // the first one's keys: F1, F1, "roger"
             if (s == sides.front() && level_of != levels && s->view.playing() && me != all.end()) {
                 shown.reset(), shown = window(me->second.team);
@@ -242,7 +246,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             const bool near = std::hypot(to.pos[0] - from.pos[0], to.pos[1] - from.pos[1], to.pos[2] - from.pos[2]) <= 70;
             const std::string what = "radio from player " + std::to_string(k) + ", message ";
             const size_t side = a == sides.front() ? 0 : 1;
-            check(side, what + "1", heard[{i, k, 1}], from.dead || from.team != to.team ? 0 : b == sides.front() ? 2 : 1, 0);
+            check(side, what + "1", heard[{i, k, 1}], from.dead || from.team != to.team ? 0 : b == sides.front() && spoke ? 2 : 1, 0);
             check(side, what + "36", heard[{i, k, 36}], !from.dead && near, 0), check(side, what + "35", heard[{i, k, 35}], 0, 0);
         }
     if (shown) {  // the first client's game against the server's: by name and by spawner
@@ -273,7 +277,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
                 const auto p = shown->player_position();
                 // Just crouched, ours is ahead by what it ran (Berlin, 0.87 m). Falling (it spawned as the server stopped), ours lands. Swimming against something, the frozen server's stroke stays held while ours still glides to a stop (Omaha, 0.22 m)
                 const double glide = r.lower.find("swim") != std::string::npos || r.lower.find("crouch") != std::string::npos ? 0.3 : 0.1;
-                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && r.vel[1] < -0.1f ? (r.lower.find("fall") != std::string::npos ? 3 : 0.5) : glide) + 0.36 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear (0.2 s, and a lost packet's tick) and the 0.12 s' worth it takes to stop, all the way down if it was falling (0.5: off a kerb)
+                for (size_t k = 0; k < 3 && !r.dead && r.veh < 0 && std::fabs(r.vel[1]) < 1; ++k) check(0, who + "position", p[k], r.pos[k], (k == 1 && late ? 10 : k == 1 && r.vel[1] < -0.1f ? (r.lower.find("fall") != std::string::npos ? 3 : 0.5) : glide) + 0.36 * std::hypot(r.vel[0], r.vel[1], r.vel[2]));  // ahead by what the server had yet to hear (0.2 s, and a lost packet's tick) and the 0.12 s' worth it takes to stop, all the way down if it was falling (0.5: off a kerb)
                 continue;
             }
             auto b = named.find(r.name);

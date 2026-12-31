@@ -65,6 +65,7 @@ struct Conquest {
     float time_limit = 0, elapsed = 0;
     std::array<float, 3> start_tickets{0, 100, 100};
     std::array<int, 3> score{0, 0, 0};  // [team]
+    std::array<int, 3> rounds_won{0, 0, 0};  // on this level, as the server counts them
     ScoreRules worth;
     std::vector<std::pair<int, int>> awards;  // CTF: soldier id, points; what update_ctf gave in its last call
     bool tickets_count() const { return mode == 2 || mode == 4; }  // objective mode sets them from the objectives

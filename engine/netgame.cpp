@@ -39,7 +39,7 @@ uint32_t used(const Component& c) {
         case Component::Kit: return 0xe;
         case Component::ControlPoint: return 0x3;
         case Component::Player: return 1u << 1 | 1u << 3 | 1u << 4 | 1u << 11 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 16 | 1u << 23;
-        case Component::Score: return 0x3 | 1u << 8 | 1u << 9 | 0x3u << 11 | 1u << 19 | 1u << 20;
+        case Component::Score: return 0x3 | 1u << 8 | 1u << 9 | 1u << 10 | 0x3u << 11 | 1u << 19 | 1u << 20 | 1u << 21;
         case Component::Spawns: return c.a >= 32 ? 0xffffffffu : (1u << std::max(c.a, 0)) - 1;
         case Component::Camera: return 0x3;
         case Component::Projectile: return 0xff;
@@ -840,7 +840,7 @@ void GameServer::update() {
     for (size_t i : {0, 1, 11, 12}) score.n[i] = 0;
     for (const SoldierState& b : soldiers)
         if (b.team == 1 || b.team == 2) score.n[b.team == 1 ? 0 : 11] += b.tally.deaths, score.n[b.team == 1 ? 1 : 12] += b.tally.kills;
-    for (size_t t = 1; t <= 2; ++t) score.n[8 + 11 * (t - 1)] = q.score[t], score.n[9 + 11 * (t - 1)] = static_cast<int>(std::ceil(q.tickets[t]));
+    for (size_t t = 1; t <= 2; ++t) score.n[8 + 11 * (t - 1)] = q.score[t], score.n[9 + 11 * (t - 1)] = static_cast<int>(std::ceil(q.tickets[t])), score.n[10 + 11 * (t - 1)] = won_[t];
     const auto at = game_->spawn_groups();
     int bit = 0;
     for (int g : spawn_group_numbers(*con_)) {
@@ -851,6 +851,7 @@ void GameServer::update() {
     }
     if (q.winner && !winner_) {
         winner_ = q.winner;
+        if (winner_ == 1 || winner_ == 2) ++won_[static_cast<size_t>(winner_)];
         broadcast(make(kGameStatus, {2}));
         clear_round();
     }
@@ -1307,7 +1308,7 @@ Shown GameClient::shown() const {
     Shown s;
     s.me = me_, s.soldiers = soldiers(), s.vehicles = vehicles(), s.thrown = thrown(), s.flags = flag_teams(), s.over = winner != 0;
     for (int t = 1; t <= 2; ++t) s.tickets[t] = tickets(t);
-    if (const State* q = state(score_, Component::Score)) s.score[1] = q->n[8], s.score[2] = q->n[19];
+    if (const State* q = state(score_, Component::Score)) s.score[1] = q->n[8], s.score[2] = q->n[19], s.rounds_won[1] = q->n[10], s.rounds_won[2] = q->n[21];
     return s;
 }
 

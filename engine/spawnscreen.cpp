@@ -115,7 +115,7 @@ std::vector<HudQuad> SpawnScreen::scores(const Game& game, const Place& at, floa
         const int n = static_cast<int>(list.rows.size());
         set(key + "PlayerTotal", n), set(key + "ScoreTotal", game.rules().score[static_cast<size_t>(t)]);
         set(key + "KillsTotal", sum.kills), set(key + "DeathsTotal", sum.deaths), set(key + "PingTotal", n ? ping / n : 0);
-        set(key + "RoundWon", 0);  // shortcut: rounds won are not counted; a level's rounds each start a new Game
+        set(key + "RoundWon", game.rules().rounds_won[static_cast<size_t>(t)]);
         set("Scoreboard/ShowScrollBar" + side, list.visible > 0 && n > list.visible);
         if (const std::string& flag = hud.flag_tex[t - 1]; flag.rfind("menu/texture/flag_", 0) == 0) set(side + "TicketFlag", "flag_ticket_" + flag.substr(18) + ".tga");
     }

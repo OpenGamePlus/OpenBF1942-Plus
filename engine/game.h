@@ -247,7 +247,7 @@ struct Shown {
     std::map<uint16_t, Thrown> thrown;
     std::vector<int> flags;    // the owners
     float tickets[3] = {};
-    int score[3] = {};
+    int score[3] = {}, rounds_won[3] = {};
     bool over = false;         // the round
 };
 
