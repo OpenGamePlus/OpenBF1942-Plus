@@ -17,6 +17,7 @@ struct Profiles {
     struct Entry {
         std::string folder, player;  // player: its GeneralOptions.con's player name
     };
+    int performance = 0;      // the video page's last choice of Options/Video/Performance (0: custom)
     std::vector<Entry> list;  // the folders under Profiles/ but Default, sorted with case ignored
 
     void load();  // re-reads current and list from settings
@@ -44,10 +45,21 @@ bool profile_call(const std::string& call, Profiles& p, const Meme& meme, MenuIn
 void skirmish_load(const Profiles& p, const Meme& meme, std::string& map);
 bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map);
 
-// The options' sound and control screens: Options/Sound/LoadSoundOptions, SaveSoundOptions, Options/Controls/LoadAllControls
-// and SaveAllControls, between the current profile's files and the menu's variables. False for other calls.
+// The options' screens: Options/{Sound,General,Video}/{Load,Save,Default}...Options, Options/Controls/{Load,Save,Default}AllControls, between the current profile's files and the menu's variables, and Options/Video/ChangeVideoPerformance.
+// modes: Options/Video/DisplayModeList, its rows ("1920x1080x32") the caller's. False for other calls.
 // shortcut: of the controls only the mouse's sensitivity and inversion; the keys once the menu can change them.
-bool options_call(const std::string& call, Profiles& p, const Meme& meme);
+bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& modes);
+// What the general and video options say of the game's picture; without a profile, the original's best.
+struct Look {
+    int width = 0, height = 0;  // the display mode; 0: none given
+    bool shadows = true, mirrors = true, lightmaps = true, world_at_spawn = true;
+    float view = 1;             // of the level's view distance
+    float effects = 1;          // of the particles a second
+    float crosshair[3] = {254 / 255.0f, 254 / 255.0f, 0};
+    bool map_turns = false;     // the minimap, with the player
+    float map_alpha = 1;
+};
+Look look_of(const Profiles& p);
 // The master volume of the current profile, 0 to 1; 0 with the sound off; 1 without a profile
 float master_volume(const Profiles& p);
 float music_volume(const Profiles& p);  // the music's own times the master one; 0 with the music off

@@ -20,6 +20,8 @@ public:
     Renderer(const Vfs& vfs, Con& con, const Heightmap& hm, const TerrainInfo& info, const std::vector<DrawItem>& scene, bool objects);
     explicit Renderer(const Vfs& vfs);  // no level: clear and hud only (the menus)
     ~Renderer();
+    // The video options, to be set at any time; view: of the level's view distance.
+    struct Quality { bool shadows = true, mirrors = true, lightmaps = true; float view = 1; } quality;
     void clear(int w, int h);  // black, for drawing quads without a world
     // hands: what the first-person rig hangs from (cam before it shakes); seconds: animation clock; projectiles: tracer rounds, 6 floats each (position, velocity); sprites: effects.
     void draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int w, int h, float seconds, bool show_collision,

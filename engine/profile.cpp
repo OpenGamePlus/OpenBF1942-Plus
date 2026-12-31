@@ -2,9 +2,11 @@
 
 #include "controls.h"
 
+#include <functional>
 #include <map>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -210,27 +212,143 @@ const std::vector<Option> kControls = {{"Controls/Infantry.con", "game.setInfMou
                                        {"Controls/Land.con", "game.setLandSeaMouseInvert", "Options/Controls/LandSea/LandSeaMouseInvert"},
                                        {"Controls/Air.con", "game.setAirMouseSensitivity", "Options/Controls/Air/AirMouseSensitivity", true},
                                        {"Controls/Air.con", "game.setAirMouseInvert", "Options/Controls/Air/AirMouseInvert"}};
+const std::vector<Option> kGeneralPage = {{"GeneralOptions.con", "game.setToolTip", "Options/General/ToolTip"},
+                                          {"GeneralOptions.con", "game.setRadioToolTip", "Options/General/RadioToolTip"},
+                                          {"GeneralOptions.con", "game.setStaticMinimap", "Options/General/StaticMinimap"},
+                                          {"GeneralOptions.con", "game.setMinimapTransparency", "Options/General/MinimapTransparency"}};
+const std::vector<Option> kVideo = {{"Video.con", "game.setDetailTexture", "Options/Video/DetailTexture"},
+                                    {"Video.con", "game.setShadows", "Options/Video/Shadows"},
+                                    {"Video.con", "game.setEnvironmentMapping", "Options/Video/EnvironmentMapping"},
+                                    {"Video.con", "game.setGraphicsQuality", "Options/Video/GraphicsQuality"},
+                                    {"Video.con", "game.setLightmaps", "Options/Video/Lightmaps"},
+                                    {"Video.con", "game.setRenderWhenSpawnMenu", "Options/Video/RenderWhenSpawnMenu"},
+                                    {"Video.con", "game.setMenuViewdistance", "Options/Video/Viewdistance"},
+                                    {"Video.con", "game.setEffectsQuality", "Options/Video/EffectsQuality"},
+                                    {"Video.con", "game.setPerformance", "Options/Video/Performance"}};
+constexpr const char* kCrossHair[3] = {"CrossHair/CrossHairRed", "CrossHair/CrossHairGreen", "CrossHair/CrossHairBlue"};  // 0 to 255
 
-}  // namespace
+using Lines = std::vector<std::pair<std::string, std::string>>;
 
-bool options_call(const std::string& call, Profiles& p, const Meme& meme) {
-    const bool sound = call == "Options/Sound/LoadSoundOptions" || call == "Options/Sound/SaveSoundOptions";
-    if (!sound && call != "Options/Controls/LoadAllControls" && call != "Options/Controls/SaveAllControls") return false;
-    std::map<std::string, std::vector<std::pair<std::string, std::string>>> files;
-    for (const Option& o : sound ? kSound : kControls) {
-        MemeObject* v = meme.named(o.variable);
-        if (!v) continue;
-        if (call.find("/Load") != std::string::npos) {
-            if (const std::string s = con_arg(p.options(o.file), o.command); !s.empty()) v->fields["value"].num = std::atof(s.c_str());
-        } else {
+void load_options(const std::vector<Option>& page, const Meme& meme, const std::function<std::string(const char*)>& body) {
+    for (const Option& o : page)
+        if (MemeObject* v = meme.named(o.variable))
+            if (const std::string s = con_arg(body(o.file), o.command); !s.empty()) v->fields["value"].num = std::atof(s.c_str());
+}
+
+std::map<std::string, Lines> option_lines(const std::vector<Option>& page, const Meme& meme) {
+    std::map<std::string, Lines> files;
+    for (const Option& o : page)
+        if (const MemeObject* v = meme.named(o.variable)) {
             char text[32];
             std::snprintf(text, sizeof text, o.real ? "%f" : "%.0f", v->num("value"));
             files[o.file].push_back({o.command, text});
         }
+    return files;
+}
+
+// "1920x1080x32" of game.setGameDisplayMode's "1920 1080 32 60"
+std::string mode_row(const std::string& value) {
+    int w = 0, h = 0, bits = 32;
+    if (std::sscanf(value.c_str(), "%d %d %d", &w, &h, &bits) < 2) return "";
+    return std::to_string(w) + "x" + std::to_string(h) + "x" + std::to_string(bits);
+}
+
+}  // namespace
+
+bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& modes) {
+    // Default...: the values of Profiles/Default, then saved (the original's; ours keeps the display mode)
+    const size_t word = call.rfind("/Default");
+    if (word != std::string::npos) {
+        const std::string page = call.substr(0, word + 1), what = call.substr(word + 8);
+        const std::string own = p.current;
+        const MenuInput::List kept = modes;
+        p.current = "Default", p.list.push_back({"Default", ""});  // not among the profiles otherwise
+        const bool known = options_call(page + "Load" + what, p, meme, modes);
+        p.current = own, p.list.pop_back(), modes = kept;
+        return known && options_call(page + "Save" + what, p, meme, modes);
     }
-    for (const auto& [file, values] : files)
-        if (!p.set_options(file, values)) std::printf("menu: %s was not saved (no current profile, or not writable)\n", file.c_str());
+    const auto of_profile = [&](const char* file) { return p.options(file); };
+    const auto save = [&](const std::map<std::string, Lines>& files) {
+        for (const auto& [file, values] : files)
+            if (!p.set_options(file, values)) std::printf("menu: %s was not saved (no current profile, or not writable)\n", file.c_str());
+    };
+    MemeObject *const performance = meme.named("Options/Video/Performance"), *const player = meme.named("Options/General/PlayerName");
+    if (call == "Options/Sound/LoadSoundOptions") load_options(kSound, meme, of_profile);
+    else if (call == "Options/Sound/SaveSoundOptions") save(option_lines(kSound, meme));
+    else if (call == "Options/Controls/LoadAllControls") load_options(kControls, meme, of_profile);
+    else if (call == "Options/Controls/SaveAllControls") save(option_lines(kControls, meme));
+    else if (call == "Options/General/LoadGeneralOptions") {
+        load_options(kGeneralPage, meme, of_profile);
+        const std::string file = p.options("GeneralOptions.con");
+        if (const std::string name = con_arg(file, "game.setPlayerName"); player && !name.empty()) player->fields["value"].str = name;
+        std::istringstream colour(con_arg(file, "game.setCrossHairColor"));
+        double c = 0;
+        for (const char* name : kCrossHair)
+            if (MemeObject* v = meme.named(name); colour >> c && v) v->fields["value"].num = c;
+    } else if (call == "Options/General/SaveGeneralOptions") {
+        std::map<std::string, Lines> files = option_lines(kGeneralPage, meme);
+        std::string name, colour;
+        for (char c : player ? player->str("value") : "")
+            if (c != '"' && static_cast<unsigned char>(c) >= ' ') name += c;
+        if (!name.empty()) files["GeneralOptions.con"].push_back({"game.setPlayerName", "\"" + name + "\""});
+        for (const char* n : kCrossHair)
+            if (const MemeObject* v = meme.named(n)) colour += (colour.empty() ? "" : " ") + std::to_string(v->num("value"));
+        if (!colour.empty()) files["GeneralOptions.con"].push_back({"game.setCrossHairColor", colour});
+        save(files), p.load();  // the list shows the player names
+    } else if (call == "Options/Video/LoadVideoOptions") {
+        load_options(kVideo, meme, of_profile);
+        const auto row = std::find(modes.rows.begin(), modes.rows.end(), mode_row(con_arg(p.options("Video.con"), "game.setGameDisplayMode")));
+        modes.selected = row == modes.rows.end() ? -1 : static_cast<int>(row - modes.rows.begin());
+        modes.first = std::max(modes.selected - 3, 0);  // in sight
+        p.performance = performance ? static_cast<int>(performance->num("value")) : 0;
+    } else if (call == "Options/Video/SaveVideoOptions") {
+        std::map<std::string, Lines> files = option_lines(kVideo, meme);
+        int w = 0, h = 0, bits = 0;
+        if (modes.selected >= 0 && modes.selected < static_cast<int>(modes.rows.size()))
+            if (const std::string& row = modes.rows[static_cast<size_t>(modes.selected)];
+                row != mode_row(con_arg(p.options("Video.con"), "game.setGameDisplayMode")) && std::sscanf(row.c_str(), "%dx%dx%d", &w, &h, &bits) == 3)
+                files["Video.con"].push_back({"game.setGameDisplayMode", std::to_string(w) + " " + std::to_string(h) + " " + std::to_string(bits) + " 0"});
+        if (performance && performance->num("value") == 0) files["VideoCustom.con"] = files["Video.con"];
+        save(files);
+    } else if (call == "Options/Video/ChangeVideoPerformance") {
+        // Away from custom its values are kept in the profile's VideoCustom.con, and come back with it; the others are
+        // the game's own files. Ours leaves the display mode, which those set to 800 x 600.
+        const int now = performance ? static_cast<int>(performance->num("value")) : 0;
+        if (p.performance == 0 && now != 0) {
+            Lines own = option_lines(kVideo, meme)["Video.con"];
+            own.erase(std::remove_if(own.begin(), own.end(), [](const auto& l) { return l.first == "game.setPerformance"; }), own.end());
+            save({{"VideoCustom.con", own}});
+        }
+        const char* const preset[] = {"", "Default/VideoLow.con", "Default/VideoMedium.con", "Default/VideoHigh.con"};
+        load_options(kVideo, meme, [&](const char*) { return now >= 1 && now <= 3 ? read(loose_file(p.settings, preset[now])).value_or("") : p.options("VideoCustom.con"); });
+        if (performance) performance->fields["value"].num = now;
+        p.performance = now;
+    } else return false;
     return true;
+}
+
+Look look_of(const Profiles& p) {
+    const std::string video = p.options("Video.con"), general = p.options("GeneralOptions.con");
+    const auto number = [](const std::string& file, const char* command, float otherwise) {
+        const std::string v = con_arg(file, command);
+        const float n = static_cast<float>(std::atof(v.c_str()));
+        return v.empty() || !std::isfinite(n) ? otherwise : n;
+    };
+    Look l;
+    if (std::sscanf(con_arg(video, "game.setGameDisplayMode").c_str(), "%d %d", &l.width, &l.height) != 2 || l.width < 640 || l.height < 480 || l.width > 16384 || l.height > 16384)
+        l.width = l.height = 0;
+    l.shadows = number(video, "game.setShadows", 1) != 0, l.mirrors = number(video, "game.setEnvironmentMapping", 1) != 0;
+    l.lightmaps = number(video, "game.setLightmaps", 1) != 0, l.world_at_spawn = number(video, "game.setRenderWhenSpawnMenu", 1) != 0;
+    l.view = std::clamp(number(video, "game.setMenuViewdistance", 100), 1.0f, 100.0f) / 100;
+    const float effects = number(video, "game.setEffectsQuality", 3);  // Mac client Setup::setIntensityScale's values
+    l.effects = effects <= 1 ? 0.3f : effects < 3 ? 0.5f : 1.0f;
+    float c[3];
+    if (std::sscanf(con_arg(general, "game.setCrossHairColor").c_str(), "%f %f %f", &c[0], &c[1], &c[2]) == 3)
+        for (int k = 0; k < 3; ++k)
+            if (std::isfinite(c[k])) l.crosshair[k] = std::clamp(c[k] / 255, 0.0f, 1.0f);
+    l.map_turns = number(general, "game.setStaticMinimap", 1) == 0;
+    l.map_alpha = 1 - std::clamp(number(general, "game.setMinimapTransparency", 0), 0.0f, 100.0f) / 100;
+    return l;
 }
 
 float master_volume(const Profiles& p) {

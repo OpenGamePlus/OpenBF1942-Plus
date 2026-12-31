@@ -274,6 +274,7 @@ public:
     void demo(float sim_seconds);                        // --shot: the scripted run for --play or --drive
     void pose();                                         // scene matrices, soldier views, camera
     std::vector<Sprite> effect_sprites() const { return effects.sprites(); }
+    void set_effects(float amount) { effects.amount = amount; }  // of the particles a second
     std::vector<MeshParticle> effect_meshes() const;       // and what was thrown
     void tracers(std::vector<float>& out);  // live tracer rounds: position, velocity (6 floats each)
     bool controls_camera() const { return cur >= 0 || player >= 0; }

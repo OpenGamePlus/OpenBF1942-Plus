@@ -9,6 +9,7 @@
 `README.txt` in each package has the controls.
 
 **New since v0.5.1:**
+- OPTIONS works: CUSTOMIZE (name, crosshair colour, minimap) and VIDEO (screen size, view distance, shadows, reflections, effects, presets), with DEFAULT and SAVE. The game opens in the size your profile says: the whole screen if that is your desktop's.
 - The menu's lists look and scroll like the original's (bar, wheel), and levels have their proper names.
 - The menu's background moves, and the opening movies play as in the original: a key skips each, Escape skips them all. INTRO plays the intro.
 - Grenades go as far as you want: the left button throws at full strength, the right one the harder the longer you hold it. The bar beside the ammunition shows how hard. They leave the hand when the arm has swung, not at the click.

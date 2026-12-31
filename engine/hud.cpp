@@ -152,11 +152,11 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     // screen stretches round; stretched over the whole screen here as the HUD is
     if (!in.scope.empty()) q.push_back({0, 0, W, H, 0, 0, 1, 1, {1, 1, 1, 1}, in.scope});
 
-    // crosshair, as measured on maintainer captures (1920 x 1080): opaque yellow (254, 254, 0) ticks 2 px thick, 10
+    // crosshair, as measured on maintainer captures (1920 x 1080): opaque ticks in the profile's colour (yellow there), 2 px thick, 10
     // units long, 4 from the centre, in the 800 x 600 layout stretched per axis (24 x 18 px), and a 3 x 2 px centre dot.
     // It opens with the weapon's deviation, stretched the same way. shortcut: deviation-to-gap scale unverified.
     if (!in.spawn_open) {
-        const float yellow[4] = {254 / 255.0f, 254 / 255.0f, 0, 1}, ux = W / 800, uy = H / 600;
+        const float yellow[4] = {in.crosshair[0], in.crosshair[1], in.crosshair[2], 1}, ux = W / 800, uy = H / 600;
         float gap = std::max(4.0f, in.spread * 300), t = std::max(1.0f, std::round(H / 540)), cx = std::round(W / 2), cy = std::round(H / 2);
         float gx = std::round(gap * ux), gy = std::round(gap * uy), lx = std::round(10 * ux), ly = std::round(10 * uy);
         solid(cx - gx - lx, cy - t / 2, lx, t, yellow), solid(cx + gx, cy - t / 2, lx, t, yellow);
@@ -299,24 +299,28 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     if (in.world > 0) {
         const float mx = in.big_map ? kBigX : 621, my = in.big_map ? kBigY : 32, mw = in.big_map ? kBigSize : 173, mh = in.big_map ? kBigSize : 171;
         const MapView m = in.big_map ? big_view(in) : MapView{in.map_x, in.map_z, 200, 200};
-        vsolid(mx - 1.5f, my - 1.5f, mw + 3, mh + 3, frame);
+        // its edge only: the map lets the world through
+        vsolid(mx - 1.5f, my - 1.5f, mw + 3, 1.5f, frame), vsolid(mx - 1.5f, my + mh, mw + 3, 1.5f, frame);
+        vsolid(mx - 1.5f, my, 1.5f, mh, frame), vsolid(mx + mw, my, 1.5f, mh, frame);
+        const float turn = in.big_map ? 0 : in.map_turn, ct = std::cos(turn), st = std::sin(turn), see[4] = {1, 1, 1, in.big_map ? 1 : in.map_alpha};
         // the level's own picture covers what the large map shows: the combat area where there is one
         const MapView all = in.map_drawn ? big_view(in) : MapView{in.world / 2, in.world / 2, in.world / 2, in.world / 2};
         const float x0 = all.x - all.rx, z0 = all.z - all.rz, w = 2 * all.rx, d = 2 * all.rz;
-        V(mx, my, mw, mh, "@minimap", (m.x - m.rx - x0) / w, (m.z + m.rz - z0) / d, (m.x + m.rx - x0) / w, (m.z - m.rz - z0) / d);
+        V(mx, my, mw, mh, "@minimap", (m.x - m.rx - x0) / w, (m.z + m.rz - z0) / d, (m.x + m.rx - x0) / w, (m.z - m.rz - z0) / d, see), q.back().turn = turn;
         const float grid[4] = {1, 1, 1, 0.35f}, cell = in.world / 8;
-        for (int k = 1; k < 8 && !in.map_drawn; ++k) {
+        for (int k = 1; k < 8 && !in.map_drawn && turn == 0; ++k) {
             float gx = (static_cast<float>(k) * cell - m.x + m.rx) / (2 * m.rx), gz = (m.z + m.rz - static_cast<float>(k) * cell) / (2 * m.rz);
             if (gx > 0 && gx < 1) vsolid(mx + gx * mw, my, 0.5f, mh, grid);
             if (gz > 0 && gz < 1) vsolid(mx, my + gz * mh, mw, 0.6f, grid);
         }
         auto marker = [&](const MapIcon& ic) {
-            float ix = mx + (ic.x - m.x + m.rx) / (2 * m.rx) * mw, iy = my + (m.z + m.rz - ic.z) / (2 * m.rz) * mh, sz = ic.size * 0.5f;
+            const float ex = (ic.x - m.x) / m.rx, ez = (m.z - ic.z) / m.rz;  // east and south of its middle, -1 to 1
+            float ix = mx + (ex * ct + ez * st + 1) / 2 * mw, iy = my + (ez * ct - ex * st + 1) / 2 * mh, sz = ic.size * 0.5f;
             if (ix < mx || iy < my || ix > mx + mw || iy > my + mh) return;
             // square on screen, sized by the width scale (captures: the 32-unit ring 77 px round, soldier arrows 19 px), so
             // turning does not squash them
             float px = sz * sx;
-            q.push_back({ix * sx - px / 2, iy * sy - px / 2, px, px, 0, 0, 1, 1, {ic.rgba[0], ic.rgba[1], ic.rgba[2], ic.rgba[3]}, ic.tex, ic.yaw});
+            q.push_back({ix * sx - px / 2, iy * sy - px / 2, px, px, 0, 0, 1, 1, {ic.rgba[0], ic.rgba[1], ic.rgba[2], ic.rgba[3]}, ic.tex, ic.yaw - turn});
         };
         for (const MapIcon& ic : in.icons) marker(ic);
         // where the side can come back: white rings 16 units across, the chosen one with a dot (unverified: which pictures)

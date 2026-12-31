@@ -51,11 +51,35 @@ The original opens on the profile panel whether a profile exists or not: the `Pr
 
 `Profiles/<p>/SinglePlayerSettings.con` holds `Game.setSkirmishAiSkill`, `…BotRatio`, `…NrOfLives` (1–4), `…Team` (1 axis, 2 allies), `…Difficulty` (1 custom, 2 easy, …) and `Game.setSavedSkirmishMap <level>`; `GeneralOptions.con` holds `game.setSkirmishPercentageOfBots` and `…PercentageOfCpu`. The game reads them when the skirmish screen opens and writes them when a skirmish starts. The engine does the same, in the current profile only when it is listed; it replaces those lines and keeps the rest of the file. A newly chosen level is saved in lower case.
 
-## Sound and mouse options
+## Options
 
 `Profiles/<p>/Sound.con` holds `game.setDisableSound`, `game.setMasterVolume` and `game.setMenuMusicVolume` (0–100), `game.setMusicOnOff`, `game.setQuality` and `game.setSoundDetail`: the menu's `Options/Sound/…` variables, loaded and saved by `Options/Sound/LoadSoundOptions` and `SaveSoundOptions`. `Controls/Infantry.con`, `Land.con` and `Air.con` hold `game.set<Inf|LandSea|Air>MouseSensitivity` (0–1) and `…MouseInvert`, saved with the key bindings by `Options/Controls/SaveAllControls`.
 
 The engine (`options_call`) loads and saves these; of them the master and music volumes, both switches and the mouse take effect. That the volume is linear is **unverified**. The key boxes stay empty: keys are changed in the original game or in the files.
+
+General (`GeneralOptions.con`, `Options/General/…` and `CrossHair/…`; names and ranges from the Mac client's `GeneralOptions` and the retail files):
+
+| Command | Meaning | In the engine |
+|---|---|---|
+| `game.setPlayerName "<name>"` | the player's name | yes |
+| `game.setCrossHairColor <r> <g> <b>` | 0–255 each | yes |
+| `game.setStaticMinimap` | 1: north is up; 0: the small map turns with the player | yes; the large map never turns |
+| `game.setMinimapTransparency` | 0–100: the map picture's alpha is 1 − v / 100 | yes |
+| `game.setToolTip`, `game.setRadioToolTip` | hints on screen | kept only |
+
+Video (`Video.con`, `Options/Video/…`; Mac client `VideoOptions`, `RenderSetup`):
+
+| Command | Meaning | In the engine |
+|---|---|---|
+| `game.setGameDisplayMode <w> <h> <bits> [<hz>]` | display mode; the menu lists the screen's from 640 × 480 as `<w>x<h>x<bits>` | a window of that size, or the whole screen without borders from the desktop's size up |
+| `game.setMenuViewdistance` | 1–100: per cent of the level's view distance; fog start and end follow from it | yes |
+| `game.setShadows`, `game.setLightmaps`, `game.setEnvironmentMapping` | 0 / 1 | yes |
+| `game.setEffectsQuality` | 1–3: particles a second × 0.3, 0.5, 1 | yes |
+| `game.setRenderWhenSpawnMenu` | 0: no world behind the spawn screen (the menu's ALTERNATIVE SPAWN INTERFACE) | yes |
+| `game.setGraphicsQuality` 1–3, `game.setDetailTexture` 1–5 | distance of the detailed models; texture detail (20–100 %) | kept only: the engine always draws the best |
+| `game.setPerformance` | 0 custom, 1 low, 2 medium, 3 high | yes |
+
+`Options/Video/ChangeVideoPerformance` runs `Settings/Default/Video{Low,Medium,High}.con`; leaving "custom" first writes its values to the profile's `VideoCustom.con`, read again when it is chosen. Every page's `Default…` call takes the values of `Profiles/Default` and saves them. Unlike the original, neither changes the display mode (those files say 800 × 600).
 
 ## In the engine
 

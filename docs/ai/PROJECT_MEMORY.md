@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The options' CUSTOMIZE and VIDEO pages
+
+- They load, save and reset the profile's files as the original does, and the game follows them ([profiles.md](../formats/profiles.md#options)); graphics and texture quality are only kept. The window takes the profile's display mode: borderless full screen from the desktop's size.
+- Menu text starts on whole pixels: centred labels were blurred.
+- `obf_mapview <level> --play --shot` takes `--shot` as the soldier and opens a window: name the soldier (`--play GermanSoldier`).
+
 ## 2026-12-30 — The menus' lists as the original draws them
 
 - Rows, columns, frame, selection and scroll bar by the Mac client's code and the Windows executable's numbers ([meme.md](../formats/meme.md)): the first row no longer covers the header; bar and wheel scroll.

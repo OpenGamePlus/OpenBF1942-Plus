@@ -133,7 +133,8 @@ struct Painter {
             const DifFont::Glyph& g = f.glyphs[ch];
             if (ch != ' ' && g.x1 > g.x0 && g.y1 > g.y0) {  // the space's glyph is a texel of the image's corner
                 float gx = x + static_cast<float>(g.left), gy = s.y + static_cast<float>(f.ascent - g.top);
-                out.quads.push_back({gx * sx, gy * sy, static_cast<float>(g.x1 - g.x0) * sx, static_cast<float>(g.y1 - g.y0) * sy,
+                // on whole pixels, or the filter blurs it (Mac client Style::offsetRect)
+                out.quads.push_back({std::floor(gx * sx + 0.5f), std::floor(gy * sy + 0.5f), static_cast<float>(g.x1 - g.x0) * sx, static_cast<float>(g.y1 - g.y0) * sy,
                                      static_cast<float>(g.x0) / tw, static_cast<float>(g.y0) / th, static_cast<float>(g.x1) / tw,
                                      static_cast<float>(g.y1) / th, {s.rgba[0], s.rgba[1], s.rgba[2], s.rgba[3]}, f.texture});
             }

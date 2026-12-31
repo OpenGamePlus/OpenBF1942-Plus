@@ -197,7 +197,7 @@ void Effects::step(float dt) {
             if (on) {
                 float k = 1;
                 if (e.at_speed > 0) k = std::min(1.0f, std::sqrt(r.vel[0] * r.vel[0] + r.vel[1] * r.vel[1] + r.vel[2] * r.vel[2]) / e.at_speed);
-                er.acc += std::max(0.0f, e.intensity.sample(rng_)) * k * dt;
+                er.acc += std::max(0.0f, e.intensity.sample(rng_)) * k * amount * dt;
                 for (; er.acc >= 1 && er.ps.size() < 400; er.acc -= 1) {  // 400: a cap per emitter, guessed
                     Mat4 m = r.at * e.local;
                     float o[3] = {e.pos[0].sample(rng_), e.pos[1].sample(rng_), e.pos[2].sample(rng_)};

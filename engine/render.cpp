@@ -469,6 +469,8 @@ struct Renderer::Impl {
     float shadow_ambient[3] = {10, 10, 10}, shadow_fade = 0.5f, sun_flat[2] = {};  // Terrain.ShadowAmbient, ShadowBorderFadeTime; towards the sun on the map
     struct Shade { float pos[3] = {}, light = 255, when = -1; };
     std::vector<Shade> shades;         // by item: its light the last time it was drawn
+    float view_dist = 500, fog_start = 75, fog_end = 500;  // metres, as the level has them
+    Quality quality;
     float shadow_opacity = 0, shadow_sun[3] = {0, 1, 0};  // shadow.shadowColor; towards the sun, never lower than 0.8
     GLuint shadow_fbo = 0, shadow_tex = 0;
     GLuint surroundings = 0;  // cube
@@ -817,7 +819,7 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     std::copy(fog.begin(), fog.end(), fogc);
     // RenderSetup::setViewDistance / setFogStart / setFogEnd, in the script's order: a view distance sets both ends again
     // (Coral Sea, Omaha and others give their fog first, in vain); until one is set, 500 m with fog from 75 m.
-    float view_dist = 500, fog_start = 75, fog_end = 500;
+    view_dist = 500, fog_start = 75, fog_end = 500;
     for (auto& [k, a] : con.settings["renderer"]) {
         const float v = a.empty() ? NAN : static_cast<float>(std::atof(a[0].c_str()));
         if (!std::isfinite(v)) continue;
@@ -1072,7 +1074,7 @@ float Renderer::Impl::shade_of(const std::vector<DrawItem>& scene, size_t i, flo
 // The silhouettes of what moves near the camera, one layer each, seen from the sun (ShadowManager, Mac client); how many.
 int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::vector<SoldierView>& soldiers, const Camera& cam) {
     constexpr int kMost = 10, kSide = 128;  // numberOfActiveShadows; the original's texture
-    if (shadow_opacity <= 0) return 0;
+    if (shadow_opacity <= 0 || !quality.shadows) return 0;
     struct Caster { float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, dist = 0; std::vector<std::pair<size_t, Mat4>> items; };
     std::vector<Caster> all;
     const auto near_by = [&](const Mat4& m) { return std::hypot(m.m[12] - cam.x, m.m[13] - cam.y, m.m[14] - cam.z) < 50; };
@@ -1172,6 +1174,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glClearColor(fogc[0], fogc[1], fogc[2], 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         // near plane 0.1 m, the original's (RenderView::RenderView): a swimmer's eyes are 0.25 m above the water
+        {  // RenderSetup::setViewDistance again, with the options' part of the level's (Mac client BfMenu::updateHud)
+            const float v = view_dist * quality.view, cut = v * 0.25f > 50 ? 50.0f : 0.0f;
+            const bool whole = quality.view >= 1;
+            glUniform2f(glGetUniformLocation(prog, "fog_range"), whole ? fog_start : v * 0.25f - cut, whole ? fog_end : v - cut);
+        }
         Mat4 vp = perspective(cam.fov, static_cast<float>(W) / static_cast<float>(H), 0.1f, std::max(ws * 2, 4000.0f)) *
                   view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, cam.roll);
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
@@ -1353,7 +1360,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (blended && !g.blends) return;
             glUniform1i(u_mode, item.skin.empty() ? 2 : 3);
             glUniform1i(u_sprite, item.mesh.size() > 3 && item.mesh.compare(item.mesh.size() - 3, 3, ".tm") == 0);
-            GLuint lm = item.lightmap.empty() ? 0 : textures->get(item.lightmap.substr(0, item.lightmap.size() - 4));
+            GLuint lm = item.lightmap.empty() || !quality.lightmaps ? 0 : textures->get(item.lightmap.substr(0, item.lightmap.size() - 4));
             glUniform1i(u_has_lm, lm != 0 && !item.lightmap.empty());
             bool sunny = false;
             if (!lm) {
@@ -1375,7 +1382,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             for (auto& p : g.parts) {
                 if (p.blend != blended) continue;
                 glUniform1f(u_opacity, p.fade ? std::min((dx * dx + dy * dy + dz * dz) / (item.fade * item.fade), 1.0f) : -1.0f);
-                glUniform1i(u_mirror, p.mirror && sunny && surroundings), glUniform1i(u_unlit, p.unlit), glUniform1f(u_ref, p.alpha_ref), glUniform3fv(u_mat_diffuse, 1, p.diffuse), glUniform4fv(u_mat_specular, 1, p.specular);
+                glUniform1i(u_mirror, p.mirror && sunny && surroundings && quality.mirrors), glUniform1i(u_unlit, p.unlit), glUniform1f(u_ref, p.alpha_ref), glUniform3fv(u_mat_diffuse, 1, p.diffuse), glUniform4fv(u_mat_specular, 1, p.specular);
                 if (blended) glDepthMask(p.depth ? GL_TRUE : GL_FALSE), glBlendFunc(GL_SRC_ALPHA, p.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
                 glBindTexture(GL_TEXTURE_2D, p.tex);
                 glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset));
@@ -1480,6 +1487,7 @@ void Renderer::clear(int w, int h) {
 void Renderer::draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int w, int h, float seconds, bool show_collision,
                     const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites,
                     const std::vector<MeshParticle>& fx_meshes) {
+    p_->quality = quality;
     p_->draw(scene, cam, hands, w, h, seconds, show_collision, projectiles, soldiers, sprites, fx_meshes);
 }
 
@@ -1554,9 +1562,11 @@ void main() {
             const HudQuad& q = quads[k];
             float hw = q.w / 2, hh = q.h / 2, cx = q.x + hw, cy = q.y + hh, ca = std::cos(q.angle), sa = std::sin(q.angle);
             float x[2] = {-hw, hw}, y[2] = {-hh, hh}, u[2] = {q.u0, q.u1}, t[2] = {q.v0, q.v1};
+            const float um = (q.u0 + q.u1) / 2, tm = (q.v0 + q.v1) / 2, uh = (q.u1 - q.u0) / 2, th = (q.v1 - q.v0) / 2, ct = std::cos(q.turn), st = std::sin(q.turn);
             for (int c : {0, 1, 2, 2, 1, 3}) {
                 int i = c & 1, j = c >> 1;
-                v.insert(v.end(), {cx + x[i] * ca - y[j] * sa, cy + x[i] * sa + y[j] * ca, tex.empty() && q.u0 < 0 ? -1.0f : u[i], t[j],
+                v.insert(v.end(), {cx + x[i] * ca - y[j] * sa, cy + x[i] * sa + y[j] * ca, tex.empty() && q.u0 < 0 ? -1.0f : q.turn == 0 ? u[i] : um + (static_cast<float>(2 * i - 1) * ct - static_cast<float>(2 * j - 1) * st) * uh,
+                                   q.turn == 0 ? t[j] : tm + (static_cast<float>(2 * i - 1) * st + static_cast<float>(2 * j - 1) * ct) * th,
                                    q.rgba[0], q.rgba[1], q.rgba[2], q.rgba[3]});
             }
         }

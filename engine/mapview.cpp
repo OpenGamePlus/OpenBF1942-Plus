@@ -19,6 +19,7 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -124,6 +125,34 @@ struct Window {
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 };
+
+// The profile's display mode, once at the start and when it changes: a window of that size, or the whole screen without
+// borders for one as large as the desktop. shortcut: the screen's own mode is never changed.
+void show_mode(SDL_Window* win, const Look& look) {
+    static std::pair<int, int> last;
+    const std::pair<int, int> mode{look.width, look.height};
+    if (!mode.first || mode == last) return;
+    last = mode;
+    SDL_DisplayMode desk;
+    const int screen = std::max(SDL_GetWindowDisplayIndex(win), 0);
+    const bool whole = SDL_GetDesktopDisplayMode(screen, &desk) == 0 && mode.first >= desk.w && mode.second >= desk.h;
+    SDL_SetWindowFullscreen(win, whole ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    if (whole) return;
+    SDL_SetWindowSize(win, mode.first, mode.second);
+    SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED_DISPLAY(screen), SDL_WINDOWPOS_CENTERED_DISPLAY(screen));
+}
+
+// The rows of the video options' mode list: this screen's modes from 640 x 480 (Mac client VideoOptions), smallest first
+std::vector<std::string> display_modes(SDL_Window* win) {
+    std::set<std::pair<int, int>> sizes;
+    const int screen = std::max(SDL_GetWindowDisplayIndex(win), 0);
+    SDL_DisplayMode m;
+    for (int i = 0; i < SDL_GetNumDisplayModes(screen); ++i)
+        if (SDL_GetDisplayMode(screen, i, &m) == 0 && m.w >= 640 && m.h >= 480) sizes.insert({m.w, m.h});
+    std::vector<std::string> rows;
+    for (const auto& [w, h] : sizes) rows.push_back(std::to_string(w) + "x" + std::to_string(h) + "x32");
+    return rows;
+}
 
 std::vector<uint8_t> whole_file(const std::filesystem::path& p) {
     std::ifstream in(p, std::ios::binary);
@@ -389,6 +418,9 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     int W = shot.empty() ? kWindowW : static_cast<int>(kMenuW), H = shot.empty() ? kWindowH : static_cast<int>(kMenuH);
     Window window(gles, W, H, !shot.empty());
     SDL_Window* win = window.win;
+    if (shot.empty()) show_mode(win, look_of(profiles));
+    MenuInput::List& modes = in.lists["Options/Video/DisplayModeList"];
+    modes.columns = {200}, modes.rows = display_modes(win);
     Renderer renderer(vfs);
     // Menu sounds: the Sound/... game calls play patches of menu/menusound.ssc (no device, or --shot: printed)
     const std::vector<SoundPatch> menu_sounds =
@@ -548,8 +580,14 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             else if (skirmish_call(c, sk, levels, meme, profiles)) running = running && sk.start.empty();
             else if (profile_call(c, profiles, meme, profile_list)) {
                 set_volume();
-            } else if (options_call(c, profiles, meme)) {
+            } else if (options_call(c, profiles, meme, modes)) {
                 set_volume();
+                if (shot.empty()) show_mode(win, look_of(profiles));
+            } else if (c == "Options/Video/ScrollUpDisplayModeList") {
+                --modes.first;
+            } else if (c == "Options/Video/ScrollDownDisplayModeList") {
+                ++modes.first;
+            } else if (c == "Options/Video/SelectDisplayModeList") {  // the list keeps the choice
             } else if (c == "Join/FailedToJoin" || c == "Password/CancelPassword") {
                 root = main_root;
             } else if (c == "Password/JoinPassword") {
@@ -973,6 +1011,14 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     Window window(gles, W, H, !shot.empty());
     SDL_Window* win = window.win;
     Renderer renderer(vfs, con, hm, info, scene, objects);
+    Look picture;
+    const auto use_options = [&] {
+        picture = look_of(profile);
+        renderer.quality = {picture.shadows, picture.mirrors, picture.lightmaps, picture.view};
+        game.set_effects(picture.effects);
+        if (shot.empty()) show_mode(win, picture);
+    };
+    use_options();
     stage();
     loading.reset(), load_music.reset();
     game.print_weapon();
@@ -1057,7 +1103,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                 break;
             }
             window.take();
-            profile.load(), sounds.mixer.volume = master_volume(profile);  // the options may have changed there
+            profile.load(), sounds.mixer.volume = master_volume(profile), use_options();  // they may have changed there
             if (!controls.load(argv[1], argv[2])) controls.load(argv[1], "bf1942");
             actx.last = 0;
             if (audio) SDL_PauseAudioDevice(audio, 0);
@@ -1189,10 +1235,13 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         game.tracers(projectiles);
         // shortcut: the .baf frame rate is a guess; --shot renders at t = 1 s so captures are repeatable.
         float seconds = live ? static_cast<float>(SDL_GetTicks() - start) / 1000.0f : 1.0f;
-        renderer.draw(scene, game.seen(), cam, W, H, seconds, show_collision, projectiles, game.soldiers, game.effect_sprites(), game.effect_meshes());
+        if (game.spawn.open && !picture.world_at_spawn) renderer.clear(W, H);
+        else renderer.draw(scene, game.seen(), cam, W, H, seconds, show_collision, projectiles, game.soldiers, game.effect_sprites(), game.effect_meshes());
         if (has_font) {
             std::vector<HudQuad> panel;
             HudInfo hud = game.hud_info();
+            std::copy(picture.crosshair, picture.crosshair + 3, hud.crosshair);
+            hud.map_alpha = picture.map_alpha, hud.map_turn = picture.map_turns ? cam.yaw : 0;
             if (spawn_screen) {
                 spawn_screen->board = spawn_screen->board && game.spawn.open;
                 if (show_scores || hud.winner || spawn_screen->board) {

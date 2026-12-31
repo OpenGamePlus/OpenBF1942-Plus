@@ -2607,9 +2607,9 @@ int main() {
         near.x = 625, near.z = 400, near.tex = "menu/texture/minimap/map_dot", far.x = 900, far.z = 400;
         info.icons = {near, far};
         std::vector<HudQuad> mq = hud_layout(f, info, 640, 480);
-        assert(mq.size() == 21);  // 12 + frame + map + 3 + 3 grid lines + the near marker
+        assert(mq.size() == 24);  // 12 + frame (4 sides) + map + 3 + 3 grid lines + the near marker
         info.map_drawn = true;
-        assert(hud_layout(f, info, 640, 480).size() == 15);  // the level's own picture has the grid in it
+        assert(hud_layout(f, info, 640, 480).size() == 18);  // the level's own picture has the grid in it
         info.map_area[0] = 300, info.map_area[1] = 200, info.map_area[2] = info.map_area[3] = 400;  // and covers the combat area only
         std::vector<HudQuad> aq = hud_layout(f, info, 640, 480);
         auto own = std::find_if(aq.begin(), aq.end(), [](const HudQuad& q) { return q.tex == "@minimap"; });
@@ -2620,6 +2620,11 @@ int main() {
         const HudQuad& dot = *std::find_if(mq.begin(), mq.end(), [&](const HudQuad& q) { return q.tex == near.tex; });  // 125 m east of 200
         assert(dot.tex == near.tex && std::fabs(dot.x + dot.w / 2 - (map->x + map->w * 0.8125f)) < 1e-3f);
         assert(dot.w == dot.h);  // square, so a turned marker is not squashed
+        info.map_turn = 3.14159265f / 2;  // not static, looking east: what is to the east is ahead, up
+        std::vector<HudQuad> tq = hud_layout(f, info, 640, 480);
+        info.map_turn = 0;
+        const HudQuad& ahead = *std::find_if(tq.begin(), tq.end(), [&](const HudQuad& q) { return q.tex == near.tex; });
+        assert(std::fabs(ahead.x + ahead.w / 2 - (map->x + map->w / 2)) < 1e-2f && std::fabs(ahead.y + ahead.h / 2 - (map->y + map->h * 0.1875f)) < 1e-2f);
         {  // the control point strip under the minimap: one bar per point in its owner's colour, every 22.5 units
             HudInfo fl = info;
             fl.flag_teams = {2, 1, 0};
@@ -3131,6 +3136,33 @@ int main() {
         }
         fs::permissions(locked, fs::perms::owner_all);
         assert(p.set_options("Fresh.con", {{"a", "1"}}) && slurp(pr / "New_One" / "Fresh.con") == "a 1\n");  // a missing one is made
+
+        {  // the video options: what the game takes of them; the presets and the defaults
+            const std::string own = "game.setGameDisplayMode 1280 720 32 60\ngame.setShadows 1\ngame.setMenuViewdistance 80\ngame.setEffectsQuality 2\ngame.setPerformance 0\n";
+            std::ofstream(pr / "New_One" / "Video.con") << own;
+            fs::create_directories(st / "Default");
+            std::ofstream(st / "Default" / "VideoLow.con") << "game.setGameDisplayMode 800 600 16 0\ngame.setShadows 0\ngame.setPerformance 1\n";
+            std::ofstream(pr / "Default" / "Video.con") << "game.setShadows 1\ngame.setPerformance 3\n";
+            const std::string names = meme_str("MemeFile 2.0") + meme_str("dice::meme::DataListData") + meme_str("dice::meme::BoolData") + meme_str("dice::meme::IntData") +
+                                      meme_str("Options/Video/Shadows") + meme_str("Options/Video/Performance") + meme_str("");
+            const std::string vars = names + std::string{char(0x01), 0} + meme_rec(4, 2, "\x01") + meme_rec(5, 3, meme_u32(3)) + meme_rec(0, 0, "");
+            Meme v([vars](const std::string&) { return meme_bytes(vars); });
+            v.file("Data");
+            double &shadows = v.named("Options/Video/Shadows")->fields["value"].num, &performance = v.named("Options/Video/Performance")->fields["value"].num;
+            MenuInput::List modes;
+            modes.rows = {"800x600x32", "1280x720x32"};
+            assert(options_call("Options/Video/LoadVideoOptions", p, v, modes) && modes.selected == 1 && shadows == 1 && performance == 0);
+            performance = 1;
+            assert(options_call("Options/Video/ChangeVideoPerformance", p, v, modes) && shadows == 0 && modes.selected == 1);
+            performance = 0;
+            assert(options_call("Options/Video/ChangeVideoPerformance", p, v, modes) && shadows == 1 && performance == 0);  // custom's own came back
+            shadows = 0, modes.selected = 0;
+            assert(options_call("Options/Video/SaveVideoOptions", p, v, modes));
+            const Look l = look_of(p);
+            assert(l.width == 800 && l.height == 600 && !l.shadows && l.mirrors && l.view == 0.8f && l.effects == 0.5f);
+            assert(options_call("Options/Video/DefaultVideoOptions", p, v, modes) && performance == 3 && look_of(p).shadows && look_of(p).width == 800);
+            assert(p.current == "New_One" && p.list.size() == 3 && !options_call("Options/Video/Other", p, v, modes));
+        }
 
         // delete: Custom, Default and the current profile are kept; another listed one goes
         list.selected = 0;  // Custom

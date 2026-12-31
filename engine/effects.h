@@ -81,6 +81,7 @@ public:
     bool alive(int id) const { return live_.count(id) > 0; }
     const EffectDef* lookup(const std::string& name) { return name.empty() ? nullptr : def(name); }
     float water_level = -1e9f;
+    float amount = 1;  // of the particles a second (the video options; Mac client Emitter::calcInvItensity)
     void stop(int id);                                               // emitters end; particles live out their time
     void step(float dt);
     std::vector<Sprite> sprites() const;
