@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Drivers with no flag to take guard a post
+
+- They sat at the wheel where they had boarded: all of them at Battle of Britain, the Allies' tanks at Tobruk until a flag fell. They now follow the strategic AI's order, as those on foot ([weapons.md](../formats/weapons.md)).
+- A driver caught on something backed off over 2 m, which cleared its count of jams, so it never gave up (a Sherman at Tobruk: 3 minutes). It counts until 20 m away.
+- 36 levels, 2 minutes: boardings 644 → 664, bot deaths 684 → 716, flags taken 41 → 41.
+
 ## 2026-12-30 — A round ends with music
 
 - The winners hear `setWinMusicFilename`, the losers `setLoseMusicFilename`, and nobody anything in a draw, as the Mac client's `DebriefingMenu::debriefing` ([sound.md](../formats/sound.md#music)). Not listened to yet.

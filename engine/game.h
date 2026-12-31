@@ -589,6 +589,7 @@ private:
         float takeoff_until = 0;   // flying: given up if not up by then
         float reverse_until = 0;   // driving: backing out of a jam
         int jams = 0;              // stuck checks in a row while driving; gives up the vehicle at 4
+        float jam_pos[2] = {};  // where the first of them was
         std::vector<float> path;  // waypoints (x, z) to the flag it runs for
         size_t waypoint = 0;
         int path_goal = -1;       // flag index the path leads to

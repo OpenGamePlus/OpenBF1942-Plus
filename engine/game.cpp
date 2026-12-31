@@ -2639,7 +2639,8 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     if (b.vseat != 0) return;
     if (v.plane) return fly(b, t, target);
     // Driving: the nearest flag its team does not hold that its vehicle map connects to (else straight off cliffs
-    // toward one it cannot reach); stop 15 m from it. None: the crew goes on foot. Stuck: back out for 2 s.
+    // toward one it cannot reach); stop 15 m from it. None: where its orders send it, to guard; who drives nothing that
+    // shoots gets out there, or at once without orders. Stuck: back out for 2 s.
     bool boat = troop_boat(v);
     const NavGrid& grid = boat ? boat_nav : tank_nav;
     const int here = boat ? -1 : nav_area(grid, b.pos[0], b.pos[2]);
@@ -2655,6 +2656,23 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     }
     const float* gp = goal ? goal->pos : nullptr;
     int gi = goal ? static_cast<int>(goal - game.flags.data()) : -1;
+    float post[3] = {};
+    if (!goal && !boat && game.ctf.empty()) {
+        const int area = sai_on ? sai.order(static_cast<int>(&b - bots.data())) : -1;
+        if (area >= 0) {
+            sai.order_position(area, "tank", post);
+            std::swap(post[1], post[2]);  // x, z
+            if (here < 0 || nav_area(grid, post[0], post[2]) == here) {
+                gp = post, gi = static_cast<int>(game.flags.size()) + 1000 + area;
+                best = (gp[0] - b.pos[0]) * (gp[0] - b.pos[0]) + (gp[2] - b.pos[2]) * (gp[2] - b.pos[2]);
+            }
+        }
+        const bool armed = std::any_of(v.seats.begin(), v.seats.end(), [](const Seat& s) { return s.who != -2 && !s.weapon.name.empty(); });
+        if (!armed && (!gp || best < 15 * 15)) {
+            v.no_pilot_until = t + 300;
+            return disembark(v, t);
+        }
+    }
     bool ctf = false;
     for (const CtfFlag& e : game.ctf)  // CTF: drive to the enemy flag's base, and get out there to take it on foot
         if (e.team != b.team) {
@@ -2665,13 +2683,15 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     if (ctf && best < 15 * 15) return phys.drive(v.id, 0, 0), leave(b), b.board_at = t + 60, void();
     if (!gp || (!boat && (best < 15 * 15 || target))) {  // there, or fighting: hold (landing craft keep going)
         phys.drive(v.id, 0, 0);
+        b.check_at = t + 3, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];  // standing by choice is no jam
         return;
     }
     bool stuck = false;
     if (t >= b.check_at && t >= b.reverse_until) {  // under 2 m in 3 s
         float mx = b.pos[0] - b.check_pos[0], mz = b.pos[2] - b.check_pos[1];
         stuck = mx * mx + mz * mz < 4;
-        b.jams = stuck ? b.jams + 1 : 0;
+        if (stuck && b.jams++ == 0) b.jam_pos[0] = b.pos[0], b.jam_pos[1] = b.pos[2];
+        if (std::hypot(b.pos[0] - b.jam_pos[0], b.pos[2] - b.jam_pos[1]) > 20) b.jams = 0;  // past it, not only backed off
         b.check_at = t + 3, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];
     }
     if (boat && b.jams >= 2) return disembark(v, t);  // beached (or aground): everybody out
