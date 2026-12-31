@@ -51,7 +51,7 @@
 - **Network research**: two sessions between an original client and server recorded; transport, server query, master server, 51 game events and every recorded object update decoded ([network.md](docs/formats/network.md)); our own server, `obf_server`, runs a level with its bots and several people can join it from the game's window (`--connect`) over the original's protocol (an original client joins it and plays on Berlin, El Alamein, Midway and Kursk; early, with known gaps).
 
 > [!NOTE]
-> **Early prototype.** Only parts have been tried by a person and many values are still guesses. The original main menu works up to a skirmish against bots; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. Multiplayer is only beginning (the original game on our server, tried by one person on Berlin, El Alamein, Midway and Kursk), and bots still get stuck in places.
+> **Early prototype.** Only parts have been tried by a person and many values are still guesses. The original main menu works but for the campaign and the internet list; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. Multiplayer is only beginning (the original game on our server, tried by one person on Berlin, El Alamein, Midway and Kursk), and bots still get stuck in places.
 
 > [!IMPORTANT]
 > **No game content is included — bring your own data.** This repository is source code only: no executables, archives, maps, models, textures or sounds. The engine reads them from a copy of Battlefield 1942 that **you legally own**, referred to here as `<BF1942_DIR>`.
