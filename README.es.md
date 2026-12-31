@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/banner.svg" alt="OpenBF1942-Plus" width="100%"></p>
 
-![Status: early prototype](https://img.shields.io/badge/status-early%20prototype-orange)
+![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
 ![C++17 | OpenGL 3.3](https://img.shields.io/badge/C%2B%2B17-OpenGL%203.3-lightgrey)
@@ -44,14 +44,14 @@
 - **Vehículos**: coches, tanques, aviones y barcos que puedes conducir, con asientos para artilleros y pasajeros, tren de aterrizaje, armas con munición limitada que se recargan en los depósitos de vehículos, reparación con la llave del ingeniero o en los talleres, y restos destruidos. Los destruidos vuelven a aparecer, y el jugador puede desembarcar una lancha llena de bots bajando la rampa.
 - **Bots con un plan**: cada equipo elige una estrategia de los scripts de IA del propio mapa y manda a sus bots a atacar o defender áreas, una versión simplificada de la IA estratégica del original (conquista y cooperativo). Siguen los mapas de navegación de cada nivel, tripulan tanques y lanchas de desembarco, manejan los cañones de los barcos, vuelan y bombardean, lanzan granadas, colocan minas, curan a los heridos, reparan vehículos dañados, abandonan los que arden y recurren a la pistola.
 - **Reglas leídas del servidor original**: ritmo de captura y de tickets, oleadas de reaparición, fuego amigo, dispersión de las armas a pie y en vehículos, tiempos de reaparición de vehículos y gravedad; lo que no se pudo leer está marcado como suposición en la documentación.
-- **El menú principal original**, dibujado a partir de los propios archivos de menú del juego con sus fuentes, fundidos, animaciones y sonidos: SINGLEPLAY → INSTANT BATTLE → un mapa → START lo pone en marcha, y el panel de perfiles usa, crea y borra los perfiles de tu juego.
+- **El menú principal original**, dibujado a partir de los propios archivos de menú del juego con sus fuentes, fundidos, animaciones y sonidos: SINGLEPLAY → INSTANT BATTLE → un mapa → START lo pone en marcha, y el panel de perfiles usa, crea y borra los perfiles de tu juego. CREATE GAME abre un servidor para tus amigos en la red local, CUSTOM GAME cambia de mod y OPTIONS cambia teclas, vídeo y sonido, con ratón o teclado.
 - **Tus propios controles**: teclas, ejes del ratón, sensibilidad e inversión salen de tu perfil de Battlefield 1942; el ratón pilota los aviones, como en el original.
 - **Efectos, sonido y HUD a partir de los datos del juego**: fogonazos, explosiones, impactos, humo y fuego en vehículos dañados, restos en llamas, polvo, escape y estelas; armas, motores, pasos, voces, radio y sonido ambiente; un HUD dispuesto como el original (vida y cargador, tickets, minimapa, mensajes de bajas, botones de radio, paneles de vehículo).
 - **Comparado con el cliente original** en los mismos puntos de Berlín y El Alamein: edificios, bruma, cielo, vehículos y arena dentro de un 15 % aproximado; el HUD medido sobre capturas del original.
 - **Investigación de red**: dos sesiones entre cliente y servidor originales grabadas; transporte, consulta del servidor, servidor maestro, 51 eventos de juego y todas las actualizaciones de objetos grabadas decodificados ([network.md](docs/formats/network.md)); nuestro propio servidor, `obf_server`, ejecuta un nivel con sus bots y varias personas pueden unirse desde la ventana del juego (`--connect`) con el protocolo del original (un cliente original se une y juega en Berlin, El Alamein, Midway y Kursk; inicial, con carencias conocidas).
 
 > [!NOTE]
-> **Prototipo temprano.** Una persona solo ha probado partes y muchos valores siguen siendo suposiciones. El menú principal original funciona salvo la campaña y la lista de internet; la velocidad máxima y las marchas de los tanques y la carrera del soldado están calibradas con una grabación del original, los coches aún no. El multijugador apenas empieza (el juego original en nuestro servidor, probado por una persona en Berlin, El Alamein, Midway y Kursk), y los bots aún se atascan en algunos sitios.
+> **Alfa.** Se puede jugar de principio a fin, contra bots y en red, pero lo ha probado una sola persona, en pocos mapas, y muchos valores siguen siendo suposiciones. El menú principal original funciona salvo la campaña y la lista de internet; la velocidad máxima y las marchas de los tanques y la carrera del soldado están calibradas con una grabación del original, los coches aún no. El juego original funciona en nuestro servidor (probado por una persona en Berlin, El Alamein, Midway y Kursk), pero no se ha probado con dos personas a la vez, y los bots aún se atascan en algunos sitios.
 
 > [!IMPORTANT]
 > **No se incluye contenido del juego: trae tus propios datos.** Este repositorio es solo código fuente: sin ejecutables, archivos, mapas, modelos, texturas ni sonidos. El motor los lee de una copia de Battlefield 1942 que **posees legalmente**, indicada aquí como `<BF1942_DIR>`.
@@ -98,7 +98,7 @@ El orden, con los motivos y los criterios de salida, está en [docs/roadmap/road
 3. **IA** (navegación e IA estratégica hechas; los bots aún se atascan en algunos sitios), **audio** (casi todos los sonidos), **HUD** (dispuesto como el original; quedan algunas piezas).
 4. **Soldados y armas completos** (casi hecho), **tripulaciones de vehículos** (tierra, mar y pilotos hechos), **efectos** (partículas y restos en llamas hechos).
 5. **Fidelidad**: medir el original y calibrar (velocidades de tanques y soldados hechas).
-6. **Modos de juego** (hecho: los cinco modos, límite de tiempo, rotación), **menús** (el menú principal llega a una escaramuza).
+6. **Modos de juego** (hecho: los cinco modos, límite de tiempo, rotación), **menús** (el menú principal funciona salvo la campaña y la lista de internet).
 7. **Red**: servidor y cliente propios (el juego original entra en nuestro servidor y juega en cuatro mapas), y luego nuestro cliente en servidores originales (entra y juega a pie y en tanques en Berlin y El Alamein; por ahora solo en servidores en modo LAN y sin control de contenido).
 8. **Render**, **distribución** (paquetes para Windows y Linux en cada versión; pantalla panorámica, mods).
 

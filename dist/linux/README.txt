@@ -47,8 +47,8 @@ Joining our server with the original game (please test)
         BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0
 
       From another PC, put the server PC's address instead of 127.0.0.1.
-   On your local network it should also show in the game's own list
-   (MULTIPLAYER, LAN; please tell us), with your player names in it, as any
+   On your local network it also shows in the game's own list
+   (MULTIPLAYER, LAN), with your player names in it, as any
    server's. Not in the internet list. Played by one person, on
    Berlin, El Alamein, Midway and Kursk: on foot, tanks, aircraft, ships.
    Other levels and several people at once are what we most need tried.
@@ -56,6 +56,8 @@ Joining our server with the original game (please test)
    public server on the internet.
 
 Playing together with our own window
+   In the menu: MULTIPLAY, CREATE GAME opens a server and joins it; the others
+   find it under MULTIPLAY, LOCAL. Or, without the menu:
    ./server.sh Berlin
    ./obf_mapview "<game folder>" bf1942 --connect <server's IP>:14567
    Both need the game installed. --team 1 or 2 picks a side, --name yours;
@@ -74,11 +76,10 @@ Controls (your game profile's keys are used when it has them)
   the arrows pitch and roll, A / D rudder.
 
 What to expect
-  An early prototype. In the menu work skirmish, sound and mouse options,
-  MULTIPLAY - LOCAL (servers on your network) and MULTIPLAY - INTERNET -
-  ADD SERVER (join by address). Campaign, video, keys, the internet list and
-  CREATE GAME do nothing yet. Online play is new: expect
-  crashes and odd things. Tanks and soldiers move at the original's speeds; cars are
+  An alpha: it can be played from start to finish, but one person has tried it,
+  on a few levels. In the menu, the campaign and the internet list do nothing
+  yet; MULTIPLAY - INTERNET - ADD SERVER joins a server by its address.
+  Online play is new: expect crashes and odd things. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 
 Reporting a problem

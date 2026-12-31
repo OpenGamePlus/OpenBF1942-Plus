@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Alpha, v0.6.0
+
+- The maintainer calls it an alpha from v0.6.0: playable from start to finish, tried by one person on few levels. The numbers go on; beta waits for more people and levels.
+- READMEs (six languages), the packages' `README.txt` and these docs brought up to date with the menu.
+
 ## 2026-12-31 — Changing sides with the original client
 
 - It could not: SetTeam is side, then player, and we had them the other way round at both ends, so our own check agreed with itself. Our client now sends a nonsense player number, as the original does, and the check fails if the order is wrong.

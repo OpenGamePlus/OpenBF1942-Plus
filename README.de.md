@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/banner.svg" alt="OpenBF1942-Plus" width="100%"></p>
 
-![Status: early prototype](https://img.shields.io/badge/status-early%20prototype-orange)
+![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
 ![C++17 | OpenGL 3.3](https://img.shields.io/badge/C%2B%2B17-OpenGL%203.3-lightgrey)
@@ -44,14 +44,14 @@
 - **Fahrzeuge**: Autos, Panzer, Flugzeuge und Boote zum Steuern, mit Plätzen für Schützen und Passagiere, Fahrwerk, Waffen mit begrenzter Munition, die an Fahrzeugdepots aufgefüllt wird, Reparatur mit dem Schraubenschlüssel des Pioniers oder an Reparaturpunkten, und Wracks. Zerstörte kehren zurück, und der Spieler kann ein Boot voller Bots anlanden, indem er die Rampe senkt.
 - **Bots mit einem Plan**: Jedes Team wählt eine Strategie aus den KI-Skripten des Levels und schickt seine Bots los, um Gebiete anzugreifen oder zu verteidigen, eine vereinfachte Fassung der strategischen KI des Originals (Conquest und Koop). Sie folgen den Navigationskarten jedes Levels, besetzen Panzer und Landungsboote, bedienen Schiffsgeschütze, fliegen und bombardieren, werfen Granaten, legen Minen, heilen Verwundete, reparieren beschädigte Fahrzeuge, verlassen brennende und greifen zur Pistole.
 - **Aus dem Originalserver gelesene Regeln**: Eroberungs- und Ticketraten, Spawnwellen, Eigenbeschuss, Waffenstreuung zu Fuß und auf Fahrzeugen, Wiederkehr der Fahrzeuge und Schwerkraft; was nicht gelesen werden konnte, ist in der Dokumentation als Vermutung markiert.
-- **Das originale Hauptmenü**, aus den Menüdateien des Spiels gezeichnet, mit ihren Schriften, Überblendungen, Animationen und Sounds: SINGLEPLAY → INSTANT BATTLE → eine Karte → START startet sie, und das Profilfenster verwendet, erstellt und löscht die Profile deines Spiels.
+- **Das originale Hauptmenü**, aus den Menüdateien des Spiels gezeichnet, mit ihren Schriften, Überblendungen, Animationen und Sounds: SINGLEPLAY → INSTANT BATTLE → eine Karte → START startet sie, und das Profilfenster verwendet, erstellt und löscht die Profile deines Spiels. CREATE GAME öffnet einen Server für Freunde im lokalen Netzwerk, CUSTOM GAME wechselt die Mod und OPTIONS ändert Tasten, Video und Sound, mit Maus oder Tastatur.
 - **Deine eigene Steuerung**: Tasten, Mausachsen, Empfindlichkeit und Umkehrung stammen aus deinem Battlefield-1942-Profil; die Maus fliegt Flugzeuge, wie im Original.
 - **Effekte, Sound und HUD aus den Daten des Spiels**: Mündungsfeuer, Explosionen, Einschläge, Rauch und Feuer an beschädigten Fahrzeugen, brennende Wracks, Staub, Abgase und Kielwasser; Waffen, Motoren, Schritte, Stimmen, Funk und Umgebungsgeräusche; ein HUD, angeordnet wie das Original (Gesundheit und Magazin, Tickets, Minikarte, Abschussmeldungen, Funktasten, Fahrzeuganzeigen).
 - **Verglichen mit dem Originalclient** an denselben Stellen in Berlin und El Alamein: Gebäude, Dunst, Himmel, Fahrzeuge und Sand innerhalb von etwa 15 %; das HUD an Aufnahmen des Originals vermessen.
 - **Netzwerkforschung**: zwei Sitzungen zwischen Originalclient und -server aufgezeichnet; Transport, Serverabfrage, Masterserver, 51 Spielereignisse und alle aufgezeichneten Objektaktualisierungen entschlüsselt ([network.md](docs/formats/network.md)); unser eigener Server, `obf_server`, führt ein Level mit seinen Bots aus und mehrere Personen können aus dem Spielfenster (`--connect`) über das Protokoll des Originals beitreten (ein Originalclient tritt bei und spielt auf Berlin, El Alamein, Midway und Kursk; früher Stand mit bekannten Lücken).
 
 > [!NOTE]
-> **Früher Prototyp.** Nur Teile wurden von einem Menschen ausprobiert, und viele Werte sind noch Vermutungen. Das originale Hauptmenü funktioniert bis auf die Kampagne und die Internetliste; Höchstgeschwindigkeit und Gänge der Panzer sowie das Laufen des Soldaten sind an einer Aufnahme des Originals kalibriert, Autos noch nicht. Der Mehrspielermodus steht erst am Anfang (das Originalspiel auf unserem Server, von einer Person auf Berlin, El Alamein, Midway und Kursk ausprobiert), und Bots bleiben stellenweise noch stecken.
+> **Alpha.** Es lässt sich von Anfang bis Ende spielen, gegen Bots und im Netzwerk, aber nur eine Person hat es ausprobiert, auf wenigen Karten, und viele Werte sind noch Vermutungen. Das originale Hauptmenü funktioniert bis auf die Kampagne und die Internetliste; Höchstgeschwindigkeit und Gänge der Panzer sowie das Laufen des Soldaten sind an einer Aufnahme des Originals kalibriert, Autos noch nicht. Das Originalspiel läuft auf unserem Server (von einer Person auf Berlin, El Alamein, Midway und Kursk ausprobiert), aber zwei Personen gleichzeitig wurden noch nicht ausprobiert, und Bots bleiben stellenweise noch stecken.
 
 > [!IMPORTANT]
 > **Es sind keine Spielinhalte enthalten — bring deine eigenen Daten mit.** Dieses Repository enthält nur Quellcode: keine ausführbaren Dateien, Archive, Karten, Modelle, Texturen oder Sounds. Die Engine liest sie aus einer Kopie von Battlefield 1942, die **du rechtmäßig besitzt**, hier als `<BF1942_DIR>` bezeichnet.
@@ -98,7 +98,7 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 3. **KI** (Navigation und strategische KI vorhanden; Bots bleiben stellenweise noch stecken), **Audio** (fast alle Sounds), **HUD** (wie das Original angeordnet; einige Teile offen).
 4. **Vollständige Soldaten und Waffen** (größtenteils erledigt), **Fahrzeugbesatzungen** (Land, See und Piloten erledigt), **Effekte** (Partikel und brennende Wracks erledigt).
 5. **Originaltreue**: das Original messen und kalibrieren (Geschwindigkeiten von Panzern und Soldaten erledigt).
-6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü führt bis zu einem Gefecht).
+6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü funktioniert bis auf die Kampagne und die Internetliste).
 7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß und in Panzern auf Berlin und El Alamein; bisher nur Server im LAN-Modus ohne Inhaltsprüfung).
 8. **Rendering**, **Verteilung** (Pakete für Windows und Linux zu jedem Release; Breitbild, Mods).
 

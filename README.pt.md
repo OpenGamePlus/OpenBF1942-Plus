@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/banner.svg" alt="OpenBF1942-Plus" width="100%"></p>
 
-![Status: early prototype](https://img.shields.io/badge/status-early%20prototype-orange)
+![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
 ![C++17 | OpenGL 3.3](https://img.shields.io/badge/C%2B%2B17-OpenGL%203.3-lightgrey)
@@ -44,14 +44,14 @@
 - **Veículos**: carros, tanques, aviões e barcos que você pode pilotar, com assentos para artilheiros e passageiros, trem de pouso, armas com munição limitada reabastecidas nos depósitos de veículos, reparo com a chave do engenheiro ou nos pontos de reparo, e destroços. Os destruídos voltam a aparecer, e o jogador pode desembarcar uma lancha cheia de bots baixando a rampa.
 - **Bots com um plano**: cada equipe escolhe uma estratégia dos scripts de IA do próprio mapa e manda seus bots atacar ou defender áreas, uma versão simplificada da IA estratégica do original (conquista e cooperativo). Eles seguem os mapas de navegação de cada nível, tripulam tanques e lanchas de desembarque, operam os canhões dos navios, voam e bombardeiam, lançam granadas, colocam minas, curam os feridos, reparam veículos danificados, abandonam os que ardem e recorrem à pistola.
 - **Regras lidas do servidor original**: ritmo de captura e de tickets, ondas de renascimento, fogo amigo, dispersão das armas a pé e em veículos, tempos de retorno dos veículos e gravidade; o que não pôde ser lido está marcado como suposição na documentação.
-- **O menu principal original**, desenhado a partir dos próprios arquivos de menu do jogo com suas fontes, transições, animações e sons: SINGLEPLAY → INSTANT BATTLE → um mapa → START o inicia, e o painel de perfis usa, cria e apaga os perfis do seu jogo.
+- **O menu principal original**, desenhado a partir dos próprios arquivos de menu do jogo com suas fontes, transições, animações e sons: SINGLEPLAY → INSTANT BATTLE → um mapa → START o inicia, e o painel de perfis usa, cria e apaga os perfis do seu jogo. CREATE GAME abre um servidor para os amigos na sua rede, CUSTOM GAME troca de mod e OPTIONS muda teclas, vídeo e som, com mouse ou teclado.
 - **Seus próprios controles**: teclas, eixos do mouse, sensibilidade e inversão vêm do seu perfil do Battlefield 1942; o mouse pilota os aviões, como no original.
 - **Efeitos, som e HUD a partir dos dados do jogo**: clarões de disparo, explosões, impactos, fumaça e fogo em veículos danificados, destroços em chamas, poeira, escapamento e esteiras; armas, motores, passos, vozes, rádio e som ambiente; um HUD disposto como o original (vida e carregador, tickets, minimapa, mensagens de abates, botões de rádio, painéis de veículo).
 - **Comparado com o cliente original** nos mesmos pontos de Berlim e El Alamein: construções, névoa, céu, veículos e areia dentro de cerca de 15 %; o HUD medido em capturas do original.
 - **Pesquisa de rede**: duas sessões entre cliente e servidor originais gravadas; transporte, consulta do servidor, servidor mestre, 51 eventos de jogo e todas as atualizações de objetos gravadas decodificados ([network.md](docs/formats/network.md)); o nosso próprio servidor, `obf_server`, executa um nível com os seus bots e várias pessoas podem juntar-se a partir da janela do jogo (`--connect`) pelo protocolo do original (um cliente original entra e joga em Berlin, El Alamein, Midway e Kursk; inicial, com lacunas conhecidas).
 
 > [!NOTE]
-> **Protótipo inicial.** Só partes foram testadas por uma pessoa e muitos valores ainda são suposições. O menu principal original funciona, exceto a campanha e a lista da internet; a velocidade máxima e as marchas dos tanques e a corrida do soldado estão calibradas com uma gravação do original, os carros ainda não. O multijogador está só a começar (o jogo original no nosso servidor, testado por uma pessoa em Berlin, El Alamein, Midway e Kursk), e os bots ainda ficam presos em alguns lugares.
+> **Alfa.** Dá para jogar do começo ao fim, contra bots e em rede, mas só uma pessoa testou, em poucos mapas, e muitos valores ainda são suposições. O menu principal original funciona, exceto a campanha e a lista da internet; a velocidade máxima e as marchas dos tanques e a corrida do soldado estão calibradas com uma gravação do original, os carros ainda não. O jogo original funciona no nosso servidor (testado por uma pessoa em Berlin, El Alamein, Midway e Kursk), mas ainda não foi testado com duas pessoas ao mesmo tempo, e os bots ainda ficam presos em alguns lugares.
 
 > [!IMPORTANT]
 > **Nenhum conteúdo do jogo está incluído: traga seus próprios dados.** Este repositório é só código-fonte: sem executáveis, arquivos compactados, mapas, modelos, texturas ou sons. O motor os lê de uma cópia do Battlefield 1942 que **você possui legalmente**, chamada aqui de `<BF1942_DIR>`.
@@ -98,7 +98,7 @@ A ordem, com os motivos e os critérios de saída, está em [docs/roadmap/roadma
 3. **IA** (navegação e IA estratégica prontas; os bots ainda ficam presos em alguns lugares), **áudio** (quase todos os sons), **HUD** (disposto como o original; faltam algumas peças).
 4. **Soldados e armas completos** (quase feito), **tripulações de veículos** (terra, mar e pilotos feitos), **efeitos** (partículas e destroços em chamas feitos).
 5. **Fidelidade**: medir o original e calibrar (velocidades de tanques e soldados feitas).
-6. **Modos de jogo** (feito: os cinco modos, limite de tempo, rotação), **menus** (o menu principal chega a uma escaramuça).
+6. **Modos de jogo** (feito: os cinco modos, limite de tempo, rotação), **menus** (o menu principal funciona, exceto a campanha e a lista da internet).
 7. **Rede**: servidor e cliente próprios (o jogo original entra no nosso servidor e joga em quatro mapas), depois o nosso cliente em servidores originais (entra e joga a pé e em tanques em Berlin e El Alamein; por agora só em servidores em modo LAN e sem verificação de conteúdo).
 8. **Renderização**, **distribuição** (pacotes para Windows e Linux a cada versão; widescreen, mods).
 

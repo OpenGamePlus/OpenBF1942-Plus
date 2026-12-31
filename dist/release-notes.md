@@ -1,4 +1,4 @@
-**Test build of OpenBF1942-Plus for Windows and Linux (64-bit).** An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
+**Alpha of OpenBF1942-Plus for Windows and Linux (64-bit).** No longer an early prototype: it can be played from start to finish, but few levels have been tried by hand. An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
 **The news: the original's menu works.** Create a game and play it with friends on your network, change keys, video and mods, all by mouse or keyboard. In battle, tanks can be aimed from inside and their shells are seen in flight.
 

@@ -21,7 +21,7 @@
 
 ## Releases
 
-- Version tags `vMAJOR.MINOR.PATCH`; `0.x` while the engine is a prototype.
+- Version tags `vMAJOR.MINOR.PATCH`; `0.x` until it is stable; the README says how far it is (alpha since v0.6.0) and the number does not.
 - Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once both are built they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `dev` that touches the packaging, it builds both as artifacts only.
 - To release: run the workflow by hand on `dev` and try its packages, then `git switch main && git merge --ff-only dev`, tag there, and push both.
 - Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and each package has been tried once on its system with a real install.

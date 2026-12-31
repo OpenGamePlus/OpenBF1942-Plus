@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/banner.svg" alt="OpenBF1942-Plus" width="100%"></p>
 
-![Status: early prototype](https://img.shields.io/badge/status-early%20prototype-orange)
+![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
 ![C++17 | OpenGL 3.3](https://img.shields.io/badge/C%2B%2B17-OpenGL%203.3-lightgrey)
@@ -44,14 +44,14 @@
 - **Vehicles**: cars, tanks, aircraft and boats to drive, with seats for gunners and passengers, landing gear, guns with limited ammunition rearmed at vehicle depots, repairs with the engineer's wrench or at repair points, and wrecks. Destroyed ones come back, and the player can land a boatload of bots by lowering the ramp.
 - **Bots with a plan**: each team picks a strategy from the level's own AI scripts and sends its bots to attack or defend areas, a simplified version of the original's strategic AI (conquest and co-op). They follow each level's path-finding maps, crew tanks and landing craft, man ship guns, fly and bomb, throw grenades, lay mines, heal the wounded, mend damaged vehicles, leave burning ones and fall back to their pistols.
 - **Rules read from the original's server**: capture and ticket rates, respawn waves, friendly fire, weapon spread on foot and on vehicles, vehicle respawn times and gravity; what could not be read is marked as a guess in the documentation.
-- **The original main menu**, drawn from the game's own menu files with their fonts, fades, animations and sounds: SINGLEPLAY → INSTANT BATTLE → a level → START plays it, and the profile panel uses, creates and deletes your game's profiles.
+- **The original main menu**, drawn from the game's own menu files with their fonts, fades, animations and sounds: SINGLEPLAY → INSTANT BATTLE → a level → START plays it, and the profile panel uses, creates and deletes your game's profiles. CREATE GAME opens a server for friends on your network, CUSTOM GAME switches mods and OPTIONS changes keys, video and sound, by mouse or keyboard.
 - **Your own controls**: keys, mouse axes, sensitivity and inversion come from your Battlefield 1942 profile; the mouse flies aircraft, as in the original.
 - **Effects, sound and HUD from the game's own data**: muzzle flashes, explosions, impacts, smoke and fire on damaged vehicles, burning wrecks, dust, exhaust and wakes; weapons, engines, footsteps, voices, radio and ambient sound; a HUD laid out as the original's (health and magazine, tickets, minimap, kill messages, radio buttons, vehicle panels).
 - **Compared with the original client** at the same spots on Berlin and El Alamein: buildings, haze, sky, vehicles and sand within about 15 %; the HUD measured on captures of the original.
 - **Network research**: two sessions between an original client and server recorded; transport, server query, master server, 51 game events and every recorded object update decoded ([network.md](docs/formats/network.md)); our own server, `obf_server`, runs a level with its bots and several people can join it from the game's window (`--connect`) over the original's protocol (an original client joins it and plays on Berlin, El Alamein, Midway and Kursk; early, with known gaps).
 
 > [!NOTE]
-> **Early prototype.** Only parts have been tried by a person and many values are still guesses. The original main menu works but for the campaign and the internet list; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. Multiplayer is only beginning (the original game on our server, tried by one person on Berlin, El Alamein, Midway and Kursk), and bots still get stuck in places.
+> **Alpha.** It can be played from start to finish, against bots and over a network, but one person has tried it, on a few levels, and many values are still guesses. The original main menu works but for the campaign and the internet list; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. The original game plays on our server (tried by one person on Berlin, El Alamein, Midway and Kursk), but two people at once have not been tried, and bots still get stuck in places.
 
 > [!IMPORTANT]
 > **No game content is included — bring your own data.** This repository is source code only: no executables, archives, maps, models, textures or sounds. The engine reads them from a copy of Battlefield 1942 that **you legally own**, referred to here as `<BF1942_DIR>`.
@@ -98,7 +98,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 3. **AI** (navigation and strategic AI in place; bots still get stuck in places), **audio** (most sounds in), **HUD** (laid out as the original; a few pieces open).
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
-6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu reaches a skirmish).
+6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu works but for the campaign and the internet list).
 7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on foot and in tanks on Berlin and El Alamein; servers in LAN mode without the content check only, so far).
 8. **Rendering**, **distribution** (Windows and Linux packages on every release; widescreen, mods).
 
