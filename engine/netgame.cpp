@@ -516,7 +516,7 @@ void GameServer::welcome(Peer& p) {
         put(p, player_event(i, static_cast<int>(i) != p.who));
         if (static_cast<int>(i) == p.who) continue;
         if (!s.dead) put(p, make(kScoreMsg, {7, n}));
-        put(p, make(kSetTeam, {n, static_cast<uint32_t>(s.team)}));
+        put(p, make(kSetTeam, {static_cast<uint32_t>(s.team), n}));
         if (s.item) put(p, make(kSetVehicle, {n, s.item}));
     }
     put(p, make(kDataBaseComplete, {kSpawnsId, kScoreId}));
@@ -605,7 +605,7 @@ void GameServer::receive(Server& link, const Event& e) {
         } else if (g.id == kSpawnRequest && p.who >= 0) {
             game_->human_spawn(p.who, static_cast<int>(g.n[0]), static_cast<int>(g.n[1]));
         } else if (g.id == kSetTeam && p.who >= 0) {  // whose it says is not looked at, as in the original
-            if (p.sides.pass(static_cast<float>(tick_) / kTickRate)) game_->change_side(p.who, static_cast<int>(g.n[1]));
+            if (p.sides.pass(static_cast<float>(tick_) / kTickRate)) game_->change_side(p.who, static_cast<int>(g.n[0]));
         } else if (g.id == kRadioMessage && p.who >= 0) {
             radio(p, g);
         }
@@ -737,7 +737,7 @@ void GameServer::update() {
         if (s.team != b.team) {
             s.team = b.team;
             things_.at(player_camera(who)).o.states[0].position = waiting_place(*con_, s.team);
-            if (s.name == b.name && s.human == b.human) broadcast(make(kSetTeam, {n, static_cast<uint32_t>(s.team)}));
+            if (s.name == b.name && s.human == b.human) broadcast(make(kSetTeam, {static_cast<uint32_t>(s.team), n}));
         }
         if (s.name != b.name || s.human != b.human) {  // the place changed hands
             s.name = b.name, s.human = b.human;
@@ -1080,7 +1080,7 @@ void GameClient::handle(const GameEvent& e) {
             break;
         }
         case kSetTeam:
-            if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.team = static_cast<int>(e.n[1]);
+            if (auto p = players_.find(static_cast<int>(e.n[1])); p != players_.end()) p->second.team = static_cast<int>(e.n[0]);
             break;
         case kSetVehicle:
             if (auto p = players_.find(static_cast<int>(e.n[0])); p != players_.end()) p->second.controls = id(1);
@@ -1158,7 +1158,7 @@ void GameClient::receive(const Event& e) {
     while (!unread_.empty() && sent_ - static_cast<int32_t>(unread_.size()) + 1 <= applied) unread_.pop_front();
 }
 
-void GameClient::change_side(int team) { events_.push(make(kSetTeam, {0, static_cast<uint32_t>(team)})); }  // as the original: our number is not in it
+void GameClient::change_side(int team) { events_.push(make(kSetTeam, {static_cast<uint32_t>(team), 255})); }  // as the original: no player's number in it
 
 void GameClient::spawn(int kit, int at) {
     if (at >= 0) {

@@ -1,6 +1,6 @@
 **Test build of OpenBF1942-Plus for Windows and Linux (64-bit).** An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
-**The news: it looks, sounds and hits like the original, and there is a Linux package.** Light, water, fog, shadows and damage now follow the original's own rules, and the classic theme plays in the menu.
+**The news: the original's menu works.** Create a game and play it with friends on your network, change keys, video and mods, all by mouse or keyboard. In battle, tanks can be aimed from inside and their shells are seen in flight.
 
 **Play on Windows:** unzip, run `play.bat`: SINGLEPLAY → INSTANT BATTLE → a level → START. The first start can take a minute or two with nothing on screen: the programs are not signed, and some antivirus programs check them first.
 
@@ -10,7 +10,7 @@
 
 **New since v0.5.1:**
 - MULTIPLAY → CREATE GAME works: choose a game type, levels and settings, and START LOCAL opens a server and joins it; friends on the network see it under LOCAL. Bots play in CO-OP, as in the original.
-- On a server you can change sides: the AXIS and ALLIED tabs of the spawn screen (Enter).
+- On a server you can change sides: the AXIS and ALLIED tabs of the spawn screen (Enter). From the original game too, whose menu allows it once.
 - The scoreboard counts the rounds each side has won on a server.
 - The menu works with the keyboard: left and right along the buttons, down to open, Backspace to go back, up and down in the lists, Enter to start or join.
 - Inside a vehicle the view leans with it, so the sight of a tank on a slope is straight and can be aimed; in aircraft too.

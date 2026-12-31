@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Changing sides with the original client
+
+- It could not: SetTeam is side, then player, and we had them the other way round at both ends, so our own check agreed with itself. Our client now sends a nonsense player number, as the original does, and the check fails if the order is wrong.
+- The original's menu asks once only (`AllowTeamChange`), so a refused request cannot be repeated.
+
 ## 2026-12-31 — An icon
 
 - `dist/icon/`: our own drawing (an olive tank and a gold plus), chosen by the maintainer of three; the original's icon is game data and is not used. In both Windows programs as a resource, on the window elsewhere.
