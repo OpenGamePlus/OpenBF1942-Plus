@@ -878,6 +878,8 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     Uint64 last = SDL_GetPerformanceCounter();
     float mouse_dt = 0, mouse_sum[2] = {}, mouse_rate[2] = {};
     std::vector<float> projectiles;
+    std::optional<Music> end_music;
+    int ended = 0;  // the round's winner, once its music has begun
     Uint32 next_at = 0;  // --maplist: when the next level loads
     bool next = false, closed = false;
     const int round = online ? online->round : 0;
@@ -1011,6 +1013,13 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         }
         game.pose();
         const Uint64 ph_game = SDL_GetPerformanceCounter();  // phases of this frame, for the timing line
+        if (const int winner = game.hud_info().winner; shot.empty() && winner != std::exchange(ended, winner)) {
+            end_music.reset();  // none in a draw (Mac client DebriefingMenu::debriefing)
+            if (winner > 0) {
+                end_music.emplace(argv[1], argv[2], winner == game.hud_info().team ? "game.setWinMusicFilename" : "game.setLoseMusicFilename");
+                end_music->volume = music_volume(profile);
+            }
+        }
         if (rotate && shot.empty()) {  // shortcut: 10 s between rounds, the server's own delay is unread
             if (!next_at && game.hud_info().winner) next_at = SDL_GetTicks() + 10000;
             if (next_at && SDL_GetTicks() >= next_at) running = false, next = true;

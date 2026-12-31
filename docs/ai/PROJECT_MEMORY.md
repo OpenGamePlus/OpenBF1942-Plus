@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — A round ends with music
+
+- The winners hear `setWinMusicFilename`, the losers `setLoseMusicFilename`, and nobody anything in a draw, as the Mac client's `DebriefingMenu::debriefing` ([sound.md](../formats/sound.md#music)). Not listened to yet.
+
 ## 2026-12-30 — Grenades are thrown as hard as one likes
 
 - The trigger throws at full strength, the alternate one by how long it is held, with the HUD's strength bar; what is thrown leaves the hand after its `fireDelay` ([weapons.md](../formats/weapons.md)). On a server too.
