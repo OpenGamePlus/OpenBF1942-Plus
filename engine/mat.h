@@ -58,6 +58,9 @@ inline Mat4 perspective(float fovy, float aspect, float zn, float zf) {
     return r;
 }
 
+// How far a frame leans to its right (radians): the roll view() needs beside the yaw and pitch of its z axis.
+inline float lean_of(const Mat4& m) { return std::atan2(-m.m[1], m.m[5]); }
+
 // Camera in game coordinates; yaw 0 looks along +z, pitch > 0 looks up.
 inline Mat4 view(float x, float y, float z, float yaw, float pitch, float roll = 0) {  // roll > 0: leans to the right
     float fx = std::sin(yaw) * std::cos(pitch), fy = std::sin(pitch), fz = std::cos(yaw) * std::cos(pitch);

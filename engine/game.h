@@ -263,7 +263,7 @@ float shot_lift(const WeaponDef& w, bool aboard);        // m/s upwards a shot g
 
 struct Camera {
     float x = -1, y = 0, z = 0, yaw = 0.6f, pitch = -0.5f;  // x < 0: not set (default corner)
-    float roll = 0;    // the shaking view only (Game::seen)
+    float roll = 0;    // leaning right: a seat's own view with its vehicle, and the shaking one (Game::seen)
     float fov = 1.0f;  // vertical field of view (radians); the hand weapon's zoomFov when zoomed
 };
 
@@ -647,6 +647,9 @@ private:
     std::map<uint16_t, int> shown_thrown_;                  // client: the server's object -> our shot
     std::map<std::string, WeaponDef> throwers_;             // the weapon of a projectile template
     void follow_thrown();
+    struct Shell { std::string mesh; Mat4 at; int trail = -1; };
+    std::map<int, Shell> shells_;                           // by shot id: tank shells, rockets, bombs, torpedoes in flight
+    void follow_shells();
     void show_thrown(const std::map<uint16_t, Thrown>& all);
     int scout_camera_ = 0;                                  // the number of the last one
     void place_scout_camera(const Bot& b, size_t bi);

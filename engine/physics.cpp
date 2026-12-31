@@ -425,6 +425,9 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         if (a.empty()) continue;
         if (k == "networkableinfo" || k == "setnetworkableinfo") wd.networked = true;
         else if (k == "geometry") wd.mesh = mesh_file(con, a[0]);
+        else if (k == "addtemplate") {
+            if (const ConObject* c = find(con, a[0]); c && lower(c->type) == "effectbundle") wd.trail = lower(a[0]);
+        }
         else if (k == "material") wd.material = std::atoi(a[0].c_str());
         else if (k == "material2") wd.material2 = std::atoi(a[0].c_str());
         else if (k == "gravitymodifier") wd.gravity = std::clamp(num(a), -10.0f, 10.0f);

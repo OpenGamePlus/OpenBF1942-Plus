@@ -98,6 +98,7 @@ struct WeaponDef {
     std::string projectile;             // lower-case projectile template (its sound script plays in flight)
     bool bounce = false;                // dieAfterColl 0 with hasCollisionEffect 0 (grenades, mines, explosive packs)
     std::string mesh;                   // that template's drawn mesh (standardmesh/<file>.sm)
+    std::string trail;                  // its EffectBundle child (e_PanzShootTrail, e_rocketFume): follows it in flight
     bool networked = false;             // it names a networkable info: the server alone moves it (grenades, mines, packs)
     float near = 0;                     // explodeNearEnemyDistance (mines), 0: none
     bool heals = false;                 // magType 1: a medic pack ("healing type"), fires no projectile

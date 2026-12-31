@@ -1421,7 +1421,7 @@ int main() {
     // dieAfterColl 0 bounces only without a collision effect: grenades rest until their fuse, bombs burst on contact.
     {
         Vfs vfs;
-        std::string w = "ObjectTemplate.create Projectile Bomb\nObjectTemplate.material 230\nObjectTemplate.dieAfterColl 0\n"
+        std::string w = "ObjectTemplate.create EffectBundle e_Trail\nObjectTemplate.create Projectile Bomb\nObjectTemplate.addTemplate e_Trail\nObjectTemplate.material 230\nObjectTemplate.dieAfterColl 0\n"
                         "ObjectTemplate.hasCollisionEffect 1\n"
                         "ObjectTemplate.create Projectile Nade\nObjectTemplate.dieAfterColl 0\nObjectTemplate.hasCollisionEffect 0\n"
                         "ObjectTemplate.create FireArms Thrower\nObjectTemplate.projectileTemplate Nade\nObjectTemplate.velocity 10\n"
@@ -1436,6 +1436,7 @@ int main() {
         assert(rack.name == "rack" && rack.alt && rack.velocity == 0 && rack.mag_size == 2 && rack.material == 230 && !rack.bounce);
         assert(weapon_def(con, "Thrower").bounce && weapon_def(con, "Thrower").tracer_every == 2 && rack.tracer_every == 0);
         assert(weapon_def(con, "Dud").name.empty());
+        assert(rack.trail == "e_trail" && weapon_def(con, "Thrower").trail.empty());
         assert(rack.barrels.empty() && rack.rounds_a_shot() == 1);
         // Numbered barrels (addFireArmsPosition), all at once or in turn; two turrets of one kind on a trigger and the
         // same kind in the next seat: each its own visit of the template.
@@ -3060,6 +3061,10 @@ int main() {
         const float top[3] = {1 + std::sin(0.5f), 3, 3 + std::cos(0.5f)};  // something above the middle goes left when the view leans right
         const auto across = [&](const Mat4& m) { return m.m[0] * top[0] + m.m[4] * top[1] + m.m[8] * top[2] + m.m[12]; };
         assert(std::fabs(across(level)) < 1e-5f && across(lean) < -0.1f);
+        // A seat's view leans with its vehicle: the frame's own axes are the screen's.
+        const Mat4 tilted = rotation_ypr(30, -10, 25);
+        const Mat4 seat = view(0, 0, 0, std::atan2(tilted.m[8], tilted.m[10]), std::asin(tilted.m[9]), lean_of(tilted)) * tilted;
+        assert(std::fabs(seat.m[0] - 1) < 1e-5f && std::fabs(seat.m[5] - 1) < 1e-5f && std::fabs(seat.m[1]) < 1e-5f);
     }
     {  // Bink sound: one picture of one 44.1 kHz stereo track (cosine), whose first coefficient is 1 on the left
         std::vector<uint8_t> f = {'B', 'I', 'K', 'i'};

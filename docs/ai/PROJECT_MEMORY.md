@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — The view from inside leans, and shells are seen
+
+- Maintainer could not aim from inside a tank: the seat's view kept the horizon level while hull, gun and sight leaned, so turning the turret moved the aim aslant. The view now leans with the seat's `Camera`, in aircraft too.
+- Shells, rockets, bombs and torpedoes are drawn in flight with their trails; before, only what is thrown was.
+
 ## 2026-12-31 — The menu by keyboard
 
 - The menu files say what each key does; the engine only had to send them ([meme.md](../formats/meme.md), Keys). `--key <button>` presses one in `--shot` runs.

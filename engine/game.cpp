@@ -631,6 +631,10 @@ void Game::flag_line(const ConquestFlag& f, int was) {
     else if (was == team) announce(1);
 }
 
+static Mat4 facing(const float v[3]) {  // z along v
+    return rotation_ypr(std::atan2(v[0], v[2]) * 57.29578f, -std::atan2(v[1], std::hypot(v[0], v[2])) * 57.29578f, 0);
+}
+
 int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], int ignore_vehicle, int ignore_character, int tag, int from_seat) {
     float vel[3] = {vel_in[0], vel_in[1], vel_in[2]}, carried[3] = {};
     if (ignore_vehicle >= 0 && w.root_speed) phys.velocity(ignore_vehicle, carried);
@@ -641,6 +645,11 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
         Throw& th = thrown_[id];
         th.tmpl = w.projectile, th.team = tag, th.mesh = w.mesh, th.own = ignore_character >= 0 && ignore_character == player, th.flat = w.ttl > 60;
         th.at = translate(pos[0], pos[1], pos[2]);
+    }
+    // What bursts is seen flying. shortcut: bullets have a mesh too (bullet_m1), too small and fast to see; not drawn
+    if (!opt.server && !w.networked && !w.mesh.empty() && w.radius > 0 && id >= 0) {
+        const Mat4 at = translate(pos[0], pos[1], pos[2]) * facing(vel);
+        shells_[id] = {w.mesh, at, w.trail.empty() ? -1 : effects.spawn(w.trail, at, vel)};
     }
     if (w.tracer_every > 0 && ++tracer_rounds_[w.name] % w.tracer_every == 0) tracers_.insert(id);
     {  // who fired it, for the kill message: a soldier by its character, a vehicle's weapon by the seat holding it
@@ -1466,8 +1475,32 @@ void Game::follow_thrown() {
     }
 }
 
+// Before each step of the effects: the shells in flight, nose first, and their trails with them.
+void Game::follow_shells() {
+    if (shells_.empty()) return;
+    std::vector<int> ids;
+    std::vector<float> pv;
+    phys.projectile_ids(ids);
+    phys.projectiles(pv);
+    std::set<int> live;
+    for (size_t i = 0; i < ids.size() && 6 * i + 5 < pv.size(); ++i) {
+        auto s = shells_.find(ids[i]);
+        if (s == shells_.end()) continue;
+        live.insert(ids[i]);
+        const float *p = &pv[6 * i], *v = p + 3;
+        s->second.at = translate(p[0], p[1], p[2]) * facing(v);
+        if (s->second.trail >= 0) effects.move(s->second.trail, s->second.at, v);
+    }
+    for (auto s = shells_.begin(); s != shells_.end();) {
+        if (live.count(s->first)) { ++s; continue; }
+        if (s->second.trail >= 0) effects.stop(s->second.trail);
+        s = shells_.erase(s);
+    }
+}
+
 std::vector<MeshParticle> Game::effect_meshes() const {
     std::vector<MeshParticle> out = effects.meshes();
+    for (const auto& [id, s] : shells_) out.push_back({s.at, &s.mesh, {1, 1, 1, 1}});
     for (const auto& [id, th] : thrown_)
         if (!th.over && !th.mesh.empty()) out.push_back({th.at, &th.mesh, {1, 1, 1, 1}});
     return out;
@@ -3518,6 +3551,7 @@ void Game::step(float t, float dt, const GameInput& keys) {
     footsteps(t, dt);
     landing_gear(dt);
     armor_effects();
+    follow_shells();
     effects.step(dt);
 }
 
@@ -3598,6 +3632,7 @@ void Game::demo_play(float sim_seconds) {
         phys.step(1.0f / 60);
         apply_hits();
         armor_effects();
+        follow_shells();
         effects.step(1.0f / 60);
         now += 1.0f / 60;
     };
@@ -3671,6 +3706,7 @@ void Game::demo_vehicle() {
         phys.step(1.0f / 60);
         apply_hits();
         armor_effects();
+        follow_shells();
         effects.step(1.0f / 60);
         Mat4 t = phys.transform(v.id);
         if (i % 30 == 29) std::printf("t %.1f s: pos %.1f %.1f %.1f, up %.2f %.2f %.2f, speed %.1f m/s\n", (i + 1) / 60.0, t.m[12], t.m[13], t.m[14], t.m[4], t.m[5], t.m[6], phys.speed(v.id));
@@ -3753,6 +3789,7 @@ void Game::pose() {
         std::vector<DrawItem> wreck = build_object(con, vfs, v.name, v.wrecked ? t : hidden, skipped, nullptr, nullptr, true);
         for (size_t i = 0; i < wreck.size() && i < v.wreck_parts; ++i) scene[v.wreck_first + i].world = wreck[i].world;
     }
+    cam.roll = 0;
     if (cur >= 0) {  // chase camera behind the vehicle, distance from its length (Fletcher ~110 m)
         const Veh& v = vehicles[static_cast<size_t>(cur)];
         Mat4 t = phys.transform(v.id);
@@ -3778,11 +3815,11 @@ void Game::pose() {
                 cam.pitch -= std::atan2(up, 60.0f);  // from above the barrel: its line crosses the screen centre 60 m out
             }
         }
-        if (gunner_view && has_eye_) {  // the seat's Camera node: position and facing (turret yaw, gun pitch)
+        if (gunner_view && has_eye_) {  // the seat's Camera node: position, facing (turret yaw, gun pitch) and lean
             const Mat4& e = eye_;
             float fl = std::sqrt(e.m[8] * e.m[8] + e.m[10] * e.m[10]);
             cam.x = e.m[12], cam.y = e.m[13], cam.z = e.m[14];
-            cam.yaw = std::atan2(e.m[8], e.m[10]), cam.pitch = std::atan2(e.m[9], fl);
+            cam.yaw = std::atan2(e.m[8], e.m[10]), cam.pitch = std::atan2(e.m[9], fl), cam.roll = lean_of(e);
         }
     }
     soldiers.clear();
@@ -3939,7 +3976,7 @@ Camera Game::seen() const {
     c.y += s[1] * up + s[2] * ahead;
     c.z += -s[0] * fx - s[1] * ahead * fz + s[2] * up * fz;
     constexpr float kRad = 3.14159265f / 180;
-    c.pitch -= t[0] * kRad, c.yaw += t[1] * kRad, c.roll = t[2] * kRad;
+    c.pitch -= t[0] * kRad, c.yaw += t[1] * kRad, c.roll += t[2] * kRad;
     return c;
 }
 
@@ -3953,7 +3990,7 @@ HudInfo Game::hud_info() const {
     if (weapon_bar_.open(now) && cur < 0 && !player_dead) h.weapon_icons = weapon_icons(), h.weapon_chosen = weapon_bar_.chosen;
     // teammates in sight within 100 m (range guessed), named above the head (2 m)
     if (!player_dead || cur >= 0) {
-        Mat4 vp = perspective(cam.fov, 1.0f, 0.5f, 4000.0f) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+        Mat4 vp = perspective(cam.fov, 1.0f, 0.5f, 4000.0f) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, cam.roll);
         const float eye[3] = {cam.x, cam.y, cam.z};
         for (const Bot& b : bots) {
             if (b.dead || b.team != team || b.ch < 0) continue;

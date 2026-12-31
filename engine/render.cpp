@@ -1459,7 +1459,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glBindVertexArray(vao);
         if (fov1p > 0) {  // the 1p rig sits 0.2-0.5 m from the eye: a near plane of 5 cm, depth cleared
             glClear(GL_DEPTH_BUFFER_BIT);
-            Mat4 vp1 = perspective(fov1p, static_cast<float>(W) / static_cast<float>(H), 0.05f, 50.0f) * view(hands.x, hands.y, hands.z, hands.yaw, hands.pitch);
+            Mat4 vp1 = perspective(fov1p, static_cast<float>(W) / static_cast<float>(H), 0.05f, 50.0f) * view(hands.x, hands.y, hands.z, hands.yaw, hands.pitch, hands.roll);
             glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp1.m);
             for (size_t i = 0; i < scene.size(); ++i)
                 if (overlay[i]) draw_item(i, false);
