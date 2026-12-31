@@ -2847,7 +2847,13 @@ int main() {
         auto f = menu_layout(frame, li, 800, 600);
         const MenuInput::List& l = li.lists["L"];
         assert(l.visible == 8 && l.selected == 1 && f.calls == std::vector<std::string>{"L/Select"});
-        assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.y == 120 && q.w == 190 && q.rgba[1] == 0.5f; }));
+        assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.x == 102 && q.y == 122 && q.w == 180 && q.rgba[1] == 0.5f; }));
+        // the scroll bar: 8 of 10 rows shown, 25 down, white
+        assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.x == 290 && q.y == 125 && q.w == 6 && std::fabs(q.h - 44) < 0.01f; }));
+        li.lists["L"].first = 0, li.click = false, li.wheel = -1;  // the wheel over it: a row on
+        menu_layout(frame, li, 800, 600);
+        assert(l.first == 1 && l.selected == 1);
+        li.wheel = 0, li.click = true;
         li.lists["L"].first = 5;  // scrolled past the end: clamped to the last full page
         li.mouse_x = 10, li.mouse_y = 10;
         f = menu_layout(frame, li, 800, 600);

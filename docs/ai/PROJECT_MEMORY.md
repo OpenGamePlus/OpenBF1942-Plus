@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The menus' lists as the original draws them
+
+- Rows, columns, frame, selection and scroll bar by the Mac client's code and the Windows executable's numbers ([meme.md](../formats/meme.md)): the first row no longer covers the header; bar and wheel scroll.
+- Levels carry the lexicon's names in its order (WAKE ISLAND, OPERATION ABERDEEN) and the expansions' marks; the version is the game files' (`BF1942 v1.61`).
+
 ## 2026-12-30 — The menu's movies play
 
 - `engine/bink.*` decodes Bink pictures too (ours, checked against ffmpeg on the 12 movies: [bink.md](../formats/bink.md)). The menu's background moves, each mod's its own.

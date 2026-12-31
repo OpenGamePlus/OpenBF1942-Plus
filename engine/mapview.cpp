@@ -237,6 +237,15 @@ constexpr int kWantsPassword = -1;  // JoinFailed::why
 constexpr int kResume = 5, kLeave = 6;  // run_menu() over a game: back to it, or it was given up; 0 quits
 enum class MenuAt { Start, Back, Paused };  // the program's start, after a game, over a paused game
 
+// A level's name as the menus show it: the lexicon's for its folder, whatever the case (Mac client
+// LevelManager::initLevels), else the folder's.
+std::string level_name(const std::map<std::string, std::string>& words, std::string folder) {
+    for (const auto& [k, v] : words)
+        if (k.size() == folder.size() && lower(k) == lower(folder)) return v;
+    std::replace(folder.begin(), folder.end(), '_', ' ');
+    return folder;
+}
+
 // The level list of the skirmish screen: the levels of the mod stack with single player scripts, which a skirmish
 // loads, with the game calls behind that screen. shortcut: the original's own filter (flags of its level list) is unread.
 struct Skirmish {
@@ -251,15 +260,18 @@ struct Skirmish {
     int failed = 0;                   // why the last one could not be joined: JoinFailed::why
 };
 
-void skirmish_levels(const Vfs& vfs, Skirmish& sk, MenuInput::List& list) {
+void skirmish_levels(const Vfs& vfs, const std::map<std::string, std::string>& words, Skirmish& sk, MenuInput::List& list) {
     const std::string tail = "/singleplayeraxis.con";
     for (const std::string& p : vfs.paths("bf1942/levels/"))
         if (p.size() > tail.size() && p.compare(p.size() - tail.size(), tail.size(), tail) == 0 && p.find('/', 14) == p.size() - tail.size())
             sk.levels.push_back(p.substr(14, p.size() - tail.size() - 14));
-    std::sort(sk.levels.begin(), sk.levels.end());
-    for (std::string n : sk.levels) {
-        std::replace(n.begin(), n.end(), '_', ' ');
-        list.rows.push_back(n);
+    std::sort(sk.levels.begin(), sk.levels.end(), [&](const auto& a, const auto& b) { return level_name(words, a) < level_name(words, b); });
+    list.columns = {8, 200};  // SkirmishMenu::registerMenuData, initSkirmish: the mod's mark, the name
+    for (const std::string& n : sk.levels) {
+        list.rows.push_back("\t" + level_name(words, n));
+        list.looks.emplace_back(), list.looks.back().icon_x = -5, list.looks.back().icon_y = 14;
+        const std::string con = "bf1942/levels/" + n + "/menu/init.con";
+        if (vfs.has(con)) list.looks.back().icon = con_arg(text(vfs, con), "game.setServerInfoIcon");
     }
     list.selected = sk.levels.empty() ? -1 : 0;  // a level is always chosen (ours; the original's start row unread)
 }
@@ -346,7 +358,12 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     const std::map<std::string, std::string> words = all_words(argv[1], argv[2]);
     in.words = &words;
     MenuInput::List& levels = in.lists["Skirmish/SkirmishLevelsList"];
-    skirmish_levels(vfs, sk, levels);
+    skirmish_levels(vfs, words, sk, levels);
+    // Game::getFullVersion, with the number the game's files give
+    if (MemeObject* v = meme.named("Version")) {
+        const std::vector<uint8_t> con = whole_file(loose_file(std::filesystem::path(argv[1]) / "Mods" / "bf1942", "init.con"));
+        v->fields["value"].str = "BF1942 v" + con_arg({con.begin(), con.end()}, "game.setCustomGameVersion");
+    }
     // the profiles, read at the start as the original's MenuManager::initProfile does; unverified: which mod's
     // Settings a mod without Profile.con uses (bf1942's here)
     if (profiles.settings.empty()) profiles.settings = settings_folder(argv[1], argv[2]);
@@ -444,7 +461,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     const Uint32 start = SDL_GetTicks();
     for (int frame = 0, running = 1; running; ++frame) {
         SDL_Event ev;
-        in.click = false, in.typed.clear(), in.keys.clear();
+        in.click = false, in.wheel = 0, in.typed.clear(), in.keys.clear();
         const float before = in.now;
         in.now = shot.empty() ? static_cast<float>(SDL_GetTicks() - start) / 1000.0f : static_cast<float>(frame) / 10;
         if (post_show > 0) {  // counted down by the frame time from 2 to below 1, then IsMainMenu (Mac client updateMainMenu)
@@ -473,6 +490,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             if (ev.type == SDL_MOUSEMOTION)
                 in.mouse_x = static_cast<float>(ev.motion.x) * kMenuW / static_cast<float>(ww), in.mouse_y = static_cast<float>(ev.motion.y) * kMenuH / static_cast<float>(wh);
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) in.click = true;
+            if (ev.type == SDL_MOUSEWHEEL) in.wheel += ev.wheel.y;
         }
         if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
             in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = true;
@@ -657,12 +675,11 @@ public:
         root_ = meme_.file("LoadMenu");
         const std::string con = "bf1942/levels/" + lower(level) + "/menu/init.con", key = "game.setloadpicture ";
         const std::string t = vfs_.has(con) ? lower(text(vfs_, con)) : "";
-        std::string name = level, picture;
+        std::string picture;
         if (const size_t at = t.find(key); at != std::string::npos) std::istringstream(t.substr(at + key.size())) >> picture;
-        for (char& c : name) c = c == '_' ? ' ' : static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         const auto word = [&](const char* k) { auto w = words_.find(k); return w == words_.end() ? std::string(k) : w->second; };
         if (!picture.empty()) set("Load/LoadPicture")->str = picture;
-        set("Load/LevelName")->str = word("BRIEFING_LOADING") + " " + name;
+        set("Load/LevelName")->str = word("BRIEFING_LOADING") + " " + level_name(words_, level);
         set("Briefing/EscapeToCancel")->str = word("LOADING_PRESS_ESCAPE_TO_CANCEL");
         set("StartingGame")->num = 3, set("Load/LoadState")->num = 2;  // as SkirmishMenu::restartStartSkirmish leaves them
         in_.fonts = menu_fonts(vfs_), in_.words = &words_;

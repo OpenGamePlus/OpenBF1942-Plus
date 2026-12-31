@@ -116,8 +116,9 @@ struct Painter {
         return w;
     }
 
-    // str in a .dif font at the top of the rectangle; align: the style's class (left for others)
-    void label(const std::string& str, const std::string& name, const std::string& align, const State& s) {
+    // str in a .dif font at the top of the rectangle; align: the style's class (left for others); room: the letter that
+    // crosses it is the last
+    void label(const std::string& str, const std::string& name, const std::string& align, const State& s, float room = 1e6f) {
         const DifFont* fp = font(name);
         if (str.empty() || !fp) return;
         const DifFont& f = *fp;
@@ -126,7 +127,9 @@ struct Painter {
         if (align == "CenterAlignedStyle" || align == "BfCenterStyle") x += (s.w - w) / 2;
         else if (align == "RightAlignedStyle") x += s.w - w;
         const float tw = static_cast<float>(f.tex_w), th = static_cast<float>(f.tex_h);
+        const float end = x + room;
         for (unsigned char ch : str) {
+            if (x > end) break;
             const DifFont::Glyph& g = f.glyphs[ch];
             if (ch != ' ' && g.x1 > g.x0 && g.y1 > g.y0) {  // the space's glyph is a texel of the image's corner
                 float gx = x + static_cast<float>(g.left), gy = s.y + static_cast<float>(f.ascent - g.top);
@@ -157,34 +160,58 @@ struct Painter {
         return in.mouse_x >= s.x && in.mouse_x < s.x + w && in.mouse_y >= s.y && in.mouse_y < s.y + h;
     }
 
-    // The rows of the game's list in the rectangle, row_height apart, the selected one on select_color. Our reading
-    // (unverified): a row's height free above and below (where the files put the scroll arrows), the scroll bar
-    // (scrollbar_width) and scrollbar_offset_from_border free on the right.
+    // The game's list in the rectangle (Mac client BfNewListBoxNode::onPaint, onButtonPress; the numbers are the
+    // executable's): the ground, a frame under a heading's height, the rows from there on with the selected one on
+    // select_color, and the scroll bar, 25 down from the top.
     void list_box(const MemeObject* n, const State& s) {
+        const auto f = [&](const char* k) { return static_cast<float>(n->num(k)); };
+        const auto bar = [&](float x, float y, float w, float h, const std::string& colour) {
+            State b = s;
+            b.x = s.x + x, b.y = s.y + y, b.w = w, b.h = h;
+            const char* k[4] = {"_red", "_green", "_blue", "_alpha"};
+            if (!colour.empty())
+                for (int c = 0; c < 4; ++c) b.rgba[c] *= f((colour + k[c]).c_str());
+            if (b.rgba[3] > 0) picture("", b);
+        };
+        const float rh = f("row_height"), sw = f("scrollbar_width"), off = f("scrollbar_offset_from_border");
+        bar(0, 0, s.w, s.h, "background_color");
+        if (n->num("border_or_not") != 0) {
+            bar(0, rh, s.w, 2, "frame_color"), bar(0, s.h - rh, s.w, 2, "frame_color");
+            bar(0, rh + 2, 2, s.h - 2 * rh - 2, "frame_color"), bar(s.w - 2, rh + 2, 2, s.h - 2 * rh - 2, "frame_color");
+        }
         const MemeObject* data = n->obj("listbox_data");
         auto it = data ? in.lists.find(data->name) : in.lists.end();
-        const float rh = static_cast<float>(n->num("row_height"));
         if (it == in.lists.end() || rh <= 0) return;
         MenuInput::List& l = it->second;
-        const float pad = static_cast<float>(n->num("scrollbar_offset_from_border"));
+        const int total = static_cast<int>(l.rows.size());
         l.visible = std::max(0, static_cast<int>(s.h / rh) - 2);
-        l.first = std::clamp(l.first, 0, std::max(0, static_cast<int>(l.rows.size()) - l.visible));
+        const float mx = in.mouse_x - s.x, my = in.mouse_y - s.y;  // the mouse in the box
+        const bool inside = mx >= 0 && mx < s.w && my >= 0 && my < s.h;
+        if (inside) l.first -= in.wheel;
+        const int more = std::max(0, total - l.visible);
+        const float bar_x = s.w - off - sw, top = 25, room = s.h - top;
+        const float bar_h = more ? std::max(4.0f, (room - 2 * rh) * static_cast<float>(l.visible) / static_cast<float>(total)) : room - 1.5f * rh - 5;
+        const float track = s.h - bar_h - 52;
+        const auto bar_y = [&] { return top + (more ? track * static_cast<float>(l.first) / static_cast<float>(more) : 0); };
+        l.first = std::clamp(l.first, 0, more);
+        if (in.click && inside && my >= 2 * rh - 2 && my <= s.h - 2 * rh + 2 && mx >= bar_x - 4 && mx <= s.w - off + 4) {
+            if (my < bar_y()) l.first -= l.visible;
+            else if (my > bar_y() + bar_h) l.first += l.visible;
+            else in.drag = n, in.grab = my - bar_y();
+        } else if (in.click && inside && total && n->num("isselectable") != 0 && mx < bar_x - 4 - off && my > 2 * rh - 12 && my < s.h - 2 * rh + 12) {
+            l.selected = std::clamp(l.first + static_cast<int>((my - rh) / rh), 0, total - 1);  // under the last row: the last
+            if (n->obj("focus_action")) due.push_back(n->obj("focus_action"));
+        }
+        if (in.drag == n && track > 0) l.first = static_cast<int>(std::lround((my - in.grab - top) / track * static_cast<float>(more)));
+        l.first = std::clamp(l.first, 0, more);
+        if (l.bar && total) bar(bar_x, bar_y(), sw, bar_h, "");
         State r = s;
-        r.w = s.w - static_cast<float>(n->num("scrollbar_width")) - pad, r.h = rh;
-        for (int i = 0; i < l.visible && l.first + i < static_cast<int>(l.rows.size()); ++i) {
+        r.h = rh;
+        for (int i = 0; i < l.visible && l.first + i < total; ++i) {
             r.y = s.y + static_cast<float>(i + 1) * rh;
-            if (in.click && hover(r, r.w, rh) && n->num("isselectable") != 0) {
-                l.selected = l.first + i;
-                if (n->obj("focus_action")) due.push_back(n->obj("focus_action"));
-            }
-            if (l.first + i == l.selected) {
-                State sel = r;
-                const char* k[4] = {"select_color_red", "select_color_green", "select_color_blue", "select_color_alpha"};
-                for (int j = 0; j < 4; ++j) sel.rgba[j] *= static_cast<float>(n->num(k[j]));
-                picture("", sel);
-            }
-            // Cells start 10 in, on a baseline two rows down for the first (BfNewListBoxNode::onPaint; the two numbers
-            // are fitted to the scoreboard's headings).
+            if (l.first + i == l.selected && n->num("isselectable") != 0) bar(2, static_cast<float>(i + 1) * rh + 2, s.w - 6 - sw - 2 * off, rh, "select_color");
+            // Cells start 10 in, on a baseline two rows down for the first; each ends 20 before the next, the last 50
+            // before the right side, or with the letter that crosses that
             State t = r;
             t.x += 10, t.y += rh;
             if (const size_t at = static_cast<size_t>(l.first + i); at < l.looks.size()) {
@@ -194,16 +221,18 @@ struct Painter {
                 p.rgba[0] = p.rgba[1] = p.rgba[2] = 0, p.rgba[3] = look.back;
                 if (look.back > 0) picture("", p);
                 p.rgba[0] = p.rgba[1] = p.rgba[2] = p.rgba[3] = 1, p.w = 16;
+                p.x += look.icon_x, p.y += 11 - look.icon_y;
                 if (!look.icon.empty()) picture(look.icon, p);
                 std::copy(look.text, look.text + 3, t.rgba);
             }
-            if (const DifFont* f = font(n->str("font"))) t.y -= static_cast<float>(f->ascent);
+            if (const DifFont* face = font(n->str("font"))) t.y -= static_cast<float>(face->ascent);
             std::istringstream row(l.rows[static_cast<size_t>(l.first + i)]);
             const float left = t.x;  // columns are offsets from it (Mac client: addColumn(250) for the profile list's second)
             std::string cell;
             for (size_t c = 0; std::getline(row, cell, '\t') && c <= l.columns.size(); ++c) {
-                t.x = left + (c ? l.columns[c - 1] : 0);
-                label(cell, n->str("font"), "", t);
+                const float x = c ? l.columns[c - 1] : 0, end = c < l.columns.size() ? l.columns[c] : s.w - 30;
+                t.x = left + x;
+                label(cell, n->str("font"), "", t, end - x - 20);
             }
         }
     }
@@ -357,7 +386,7 @@ struct Painter {
                 if (whole) data->fields["value"].num = std::clamp(std::atof(v.c_str()), std::min(n->num("min_value"), n->num("max_value")), n->num("max_value"));
             }
         }
-        label(whole && in.focus == n ? in.number : text(data, in), n->str("font"), "", s);
+        label(whole && in.focus == n ? in.number : whole ? std::to_string(static_cast<long>(num(data))) : text(data, in), n->str("font"), "", s);
         const DifFont* f = font(n->str("font"));
         if (in.focus == n && f && std::fmod(in.now, 0.8f) < 0.4f) {
             State c = s;

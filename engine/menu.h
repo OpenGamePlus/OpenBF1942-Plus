@@ -32,6 +32,7 @@ struct MenuInput {
     float mouse_x = -1, mouse_y = -1;                        // menu units
     bool click = false;                                      // left button pressed this frame
     bool down = false;                                       // and still held (a slider's drag)
+    int wheel = 0;                                           // the wheel's turn this frame, up +: scrolls the list under the mouse
     float now = 0;                                           // seconds
     bool movie = false;                                      // the renderer has a picture of the movie asked for ("@movie")
     std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state,
@@ -55,7 +56,12 @@ struct MenuInput {
         std::vector<std::string> rows;
         int selected = -1, first = 0, visible = 0;
         std::vector<float> columns = {250};  // where the texts after each tab of a row start
-        struct Look { std::string icon; float text[3] = {1, 1, 1}, back = 0; };  // 16 x 16 at the left; back: a black ground's alpha
+        struct Look {
+            std::string icon;  // 16 x 16 at the left, this much over and above the text's line
+            float text[3] = {1, 1, 1}, back = 0;  // back: a black ground's alpha
+            float icon_x = 0, icon_y = 11;
+        };
+        bool bar = true;                     // with its scroll bar
         std::vector<Look> looks;             // by row; none: as the state's colour
     };
     std::map<std::string, List> lists;
@@ -67,7 +73,7 @@ struct MenuInput {
     const MemeObject* focus = nullptr;
     size_t caret = 0;
     std::string number;  // a number box's text while it is typed in
-    // Kept by menu_layout: the slider dragged, and where in its cursor the mouse holds it.
+    // Kept by menu_layout: the slider or scroll bar dragged, and where in its cursor the mouse holds it.
     const MemeObject* drag = nullptr;
     float grab = 0;
 };

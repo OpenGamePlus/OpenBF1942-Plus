@@ -36,7 +36,8 @@ SpawnScreen::SpawnScreen(const Vfs& vfs, std::map<std::string, DifFont> fonts, c
     set("ChangeTeam/ShowChangeTeam", 0);  // shortcut: nobody changes sides (Game::human_spawn)
     set("Scoreboard/GameStatusSinglePlayer", 1);  // shortcut: always, which hides the votes, buddies and admin buttons; we have none
     set("Scoreboard/SpawnScoreBoard", 1), set("Scoreboard/FromSpawnScoreboard", 1);
-    for (const char* list : {"Scoreboard/AlliedScoreboardList", "Scoreboard/AxisScoreboardList"}) in_.lists[list].columns = {25, 150, 175, 210, 245, 280};
+    for (const char* list : {"Scoreboard/AlliedScoreboardList", "Scoreboard/AxisScoreboardList"})
+        in_.lists[list].columns = {25, 150, 175, 210, 245, 280}, in_.lists[list].bar = false;  // Scoreboard::registerMenuData
 }
 
 void SpawnScreen::set(const std::string& name, double v) {
