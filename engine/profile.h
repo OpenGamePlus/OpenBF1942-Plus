@@ -36,6 +36,11 @@ struct Profiles {
     std::string options(const std::string& file) const;
     bool set_file(const std::string& file, const std::function<std::string(const std::string& old)>& change);  // likewise, as a whole
     bool set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values);
+    // The same for a file of the Settings folder itself (ServerSettings.con), "" and false likewise; save_setting writes one
+    // whole, or into the system's temporary folder where it may not: the file written, empty if neither.
+    std::string setting(const std::string& file) const;
+    bool set_setting(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values);
+    std::filesystem::path save_setting(const std::string& file, const std::string& body) const;
     // Delete a profile folder; refused (false) for Custom, Default, the current one and anything not a folder under
     // Profiles/.
     bool remove(const std::string& folder);

@@ -55,6 +55,7 @@ struct MenuInput {
     struct List {
         std::vector<std::string> rows;
         int selected = -1, first = 0, visible = 0;
+        float clicked = -10;                 // kept by menu_layout: when a row was last clicked, for a double click (select_action)
         std::vector<float> columns = {250};  // where the texts after each tab of a row start
         struct Look {
             std::string icon;  // 16 x 16 at the left, this much over and above the text's line

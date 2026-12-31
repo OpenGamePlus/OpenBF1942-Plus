@@ -18,6 +18,7 @@
 #include "audio.h"
 #include "bink.h"
 #include "shake.h"
+#include "hostgame.h"
 #include "hud.h"
 #include "conscript.h"
 #include "conquest.h"
@@ -2855,6 +2856,23 @@ int main() {
         assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.x == 102 && q.y == 122 && q.w == 180 && q.rgba[1] == 0.5f; }));
         // the scroll bar: 8 of 10 rows shown, 25 down, white
         assert(std::any_of(f.quads.begin(), f.quads.end(), [](const HudQuad& q) { return q.u0 < 0 && q.x == 290 && q.y == 125 && q.w == 6 && std::fabs(q.h - 44) < 0.01f; }));
+        // the same row again within half a second: the select action; later, or a third time, the focus action
+        box->fields["select_action"].obj = call("L/Take");
+        for (const auto& [at, called] : {std::pair{0.3f, "L/Take"}, {0.4f, "L/Select"}, {2.0f, "L/Select"}}) li.now = at, assert(menu_layout(frame, li, 800, 600).calls == std::vector<std::string>{called});
+        {  // a text broken to its rectangle's width and height; a line end counts, the blank it breaks at goes
+            MenuInput ti;
+            ti.fonts["x.dif"] = d;  // A and the blank are 6 and 3 wide, 7 high
+            MemeObject* words = obj("TextNode", "", {});
+            words->fields["string"].obj = obj("StringData", "", {});
+            words->fields["string"].obj->fields["value"].str = "AA AA A\nA A A A A A A A A";
+            words->fields["style"].obj = obj("BfStyle", "", {});
+            words->fields["style"].obj->fields["font_handle"].str = "x.dif";
+            MemeObject* room = obj("TransformNode", "", {{"x", 0}, {"y", 0}, {"width", 30}, {"height", 40}});
+            room->fields["transformed_node"].obj = words;
+            std::map<float, int> rows;
+            for (const HudQuad& q : menu_layout(room, ti, 800, 600).quads) ++rows[q.y];
+            assert(rows.size() == 4 && rows.begin()->second == 4);  // "AA AA", "A", then two lines of the last; no room for a fifth
+        }
         li.lists["L"].first = 0, li.click = false, li.wheel = -1;  // the wheel over it: a row on
         menu_layout(frame, li, 800, 600);
         assert(l.first == 1 && l.selected == 1);
@@ -3070,6 +3088,49 @@ int main() {
         std::ofstream(pr / "Some_Body" / "GeneralOptions.con", std::ios::binary) << "rem *** Generated ***\r\n\r\ngame.setPlayerName \"Ann Example\"\r\ngame.setConnection 4\r\n";
         std::ofstream(pr / "Some_Body" / "Controls" / "Air.con", std::ios::binary) << "rem air\n";
         std::ofstream(pr / "Custom" / "GeneralOptions.con", std::ios::binary) << "game.setPlayerNameColor 1\ngame.setPlayerName Bob\n";
+        {  // CREATE GAME: levels by game type, the two lists, and the server asked for
+            Vfs v;
+            for (const char* f : {"alpha/conquest.con", "alpha/coop.con", "beta/conquest.con", "gamma/tdm.con", "gamma/other.con", "delta/menu/conquest.con"}) v.add(std::string("bf1942/levels/") + f, bytes("rem\n"));
+            v.add("bf1942/levels/beta/menu/init.con", bytes("game.setServerInfoIcon b.tga\n"));
+            const std::map<std::string, std::string> words = {{"ALPHA", "Zeta"}, {"BETA", ""}};
+            HostGame h;
+            h.find(v, words, "BF1942");
+            assert(h.levels.size() == 3 && h.levels[0].folder == "alpha" && h.levels[1].name == "beta" && h.modes == (std::vector<std::string>{"conquest", "coop", "tdm"}));
+            const std::vector<std::pair<const char*, int>> vars = {{"Host/Create/MaxPlayers", 4}, {"Host/Create/NrOfRounds", 4}, {"Host/Create/Dedicated", 3}, {"Host/Create/ServerName", 2}, {"Host/Create/Password", 2}, {"Host/Create/GameType", 4}};
+            std::string file = meme_str("MemeFile 2.0") + meme_str("dice::meme::DataListData") + meme_str("dice::meme::StringData") + meme_str("dice::meme::BoolData") + meme_str("dice::meme::IntData");
+            for (const auto& [name, cls] : vars) file += meme_str(name);
+            file += meme_str("") + std::string{char(0x01), 0};
+            for (size_t i = 0; i < vars.size(); ++i) file += meme_rec(static_cast<int>(5 + i), vars[i].second, vars[i].second == 3 ? std::string("\x01") : meme_u32(0));
+            file += meme_rec(0, 0, "");
+            Meme m([file](const std::string&) { return meme_bytes(file); });
+            m.file("Data");
+            Profiles p;
+            p.settings = st;
+            std::ofstream(st / "ServerSettings.con") << "game.serverName \"Old one\"\ngame.serverDedicated 1\ngame.serverNumberOfRounds -1\ngame.serverPunkBuster 0\n";
+            std::map<std::string, MenuInput::List> lists;
+            const auto call = [&](const char* c) { return host_call(std::string("Host/") + c, h, p, m, lists, words); };
+            assert(call("Create/InitCreateGame") && !call("Create/Other") && !host_call("Join/X", h, p, m, lists, words));
+            MenuInput::List &open = lists["Host/Create/LevelsList"], &chosen = lists["Host/Create/SelectedLevelsList"];
+            assert(open.rows == (std::vector<std::string>{"\tZeta", "\tbeta"}) && open.looks[1].icon == "b.tga" && lists["Host/Create/GameTypeList"].selected == 0);
+            assert(m.named("Host/Create/ServerName")->str("value") == "Old one" && m.named("Host/Create/Dedicated")->num("value") == 0 && m.named("Host/Create/MaxPlayers")->num("value") == 32);
+            assert(call("Lan/HostLanGame") && h.error == "ERROR_SERVER_LIST" && h.args.empty());
+            call("Create/AddLevel"), call("Create/AddLevel"), call("Create/AddLevel");  // the third has nothing to take
+            assert(open.rows.empty() && chosen.rows == (std::vector<std::string>{"\tZeta", "\tbeta"}) && chosen.selected == 1);
+            call("Create/MoveUpLevelsList"), call("Create/MoveUpLevelsList");
+            m.named("Host/Create/ServerName")->fields["value"].str = "My \"game\"\n";
+            assert(call("Lan/HostLanGame") && h.error.empty() && h.args[0] == "beta" && h.args.back() == "--no-bots");
+            const auto after = [&](const char* o) { return *(std::find(h.args.begin(), h.args.end(), o) + 1); };
+            assert(after("--mode") == "conquest" && after("--name") == "My game" && after("--rounds") == "-1" && after("--max-players") == "32");
+            const auto maps = read_maplist(after("--maplist"));
+            assert(maps.size() == 2 && maps[0] == (std::array<std::string, 3>{"beta", "conquest", "bf1942"}) && maps[1][0] == "alpha");
+            const std::string kept = p.setting("ServerSettings.con");
+            assert(con_arg(kept, "game.serverName") == "My game" && con_arg(kept, "game.serverPunkBuster") == "0" && con_arg(kept, "game.serverNumberOfRounds") == "-1");
+            m.named("Host/Create/Password")->fields["value"].str = "a b";
+            assert(call("Lan/HostLanGame") && h.error == "ERROR_PASSWORD" && h.args.empty());
+            lists["Host/Create/GameTypeList"].selected = 2, call("Create/SelectGameType");
+            assert(open.rows == std::vector<std::string>{"\tgamma"} && chosen.rows.empty() && m.named("Host/Create/GameType")->num("value") == 3);
+            fs::remove(st / "ServerSettings.con"), fs::remove(st / "maplist.con");
+        }
         assert(con_arg("  GAME.setprofile  \"X Y\"\r\n", "game.setProfile") == "X Y" && con_arg("game.setProfileZ 1", "game.setProfile").empty());
 
         // the menu's data: Profile/ProfileName, Options/General/PlayerName, Profile/ShowMainProfile, ShowProfileError

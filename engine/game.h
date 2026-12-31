@@ -60,6 +60,8 @@ struct GameOptions {
     // --friendly-fire, percent: game.serverSoldierFriendlyFire, ...VehicleFriendlyFire and both ...OnSplash at once
     // (retail ServerSettings.con: 100 each); the server scales damage to the shooter's own team by it, clamped to 0-200 %
     float friendly_fire = 1;
+    float spawn_time = 20;   // --spawn-time, seconds between respawn waves: game.serverSpawnTime (retail 20)
+    float ticket_ratio = 1;  // --ticket-ratio, percent: game.serverTicketRatio (retail 100), of the level's tickets
     int max_players = 32;    // --max-players: game.serverMaxPlayers (retail 32); bots fill the places the player leaves
     // A skirmish's settings (skirmish()); the defaults are a server's (serverCoopAiSkill 75, team ratios 1)
     float ai_skill = 0.75f;           // 0-1: how well bots aim
@@ -676,7 +678,7 @@ private:
     float game_time() const { return now; }
     // Respawn waves (the dedicated server's gameStatusPlaying, game.serverSpawnTime 20 / serverSpawnDelay 3, the retail
     // ServerSettings): the dead come back at the first wave, every 20 s from the start, at least 3 s after dying.
-    static float next_wave(float died) { return std::ceil((died + 3) / 20) * 20; }
+    float next_wave(float died) const { return opt.spawn_time > 0 ? std::ceil((died + 3) / opt.spawn_time) * opt.spawn_time : died + 3; }
     Tally own_tally_;
     int own_ping_ = 0;
     void player_dies(int tag = 0, const Killer* k = nullptr, const float* from = nullptr, bool head = false);  // tag: the side of who did it, 0 nobody

@@ -175,6 +175,8 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     // their team owns: a SpawnPoint's setGroup is a ControlPoint's spawnGroupId, owned by that flag's team (0: nobody).
     game = conquest_from(con, opt.max_players, opt.bot_share);
     opt.max_players = game.players;
+    if (game.tickets_count())  // unverified: where in the scaling the original rounds
+        for (size_t s : {1u, 2u}) game.start_tickets[s] = game.tickets[s] = std::max(1.0f, std::floor(game.tickets[s] * opt.ticket_ratio));
     game.score_limit = opt.score_limit, game.time_limit = opt.time_limit * 60;
     // Strategic AI: co-op's mode script runs the level's ai.con (as the original's single player); in conquest we
     // run it as well (ours: the original has no bots there), so bots of both modes follow the level's strategies.

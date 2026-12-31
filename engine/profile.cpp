@@ -142,8 +142,10 @@ bool Profiles::set_file(const std::string& file, const std::function<std::string
     return old && write(settings / "Profiles" / e->folder / file, change(*old));
 }
 
-bool Profiles::set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values) {
-    return set_file(file, [&](const std::string& old) {
+namespace {
+
+// A file's text with these lines (command, value) replaced or added
+std::string with_lines(const std::string& old, const std::vector<std::pair<std::string, std::string>>& values) {
     std::istringstream in(old);
     std::string body;
     std::vector<bool> put(values.size());
@@ -159,7 +161,26 @@ bool Profiles::set_options(const std::string& file, const std::vector<std::pair<
     for (size_t i = 0; i < values.size(); ++i)
         if (!put[i]) body += values[i].first + " " + values[i].second + "\n";
     return body;
-    });
+}
+
+}  // namespace
+
+bool Profiles::set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values) {
+    return set_file(file, [&](const std::string& old) { return with_lines(old, values); });
+}
+
+std::string Profiles::setting(const std::string& file) const { return read(settings / file).value_or(""); }
+
+bool Profiles::set_setting(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values) {
+    const std::optional<std::string> old = read(settings / file);
+    return old && write(settings / file, with_lines(*old, values));
+}
+
+fs::path Profiles::save_setting(const std::string& file, const std::string& body) const {
+    std::error_code ec;
+    for (const fs::path& to : {settings, fs::temp_directory_path(ec)})
+        if (!to.empty() && write(to / file, body)) return to / file;
+    return {};
 }
 
 namespace {

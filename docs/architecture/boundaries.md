@@ -39,6 +39,7 @@
 | `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `conscript` |
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
 | `engine/profile.*` | player profiles in the install's `Settings` (read, created, used, deleted through temporary files) and the menu's `Profile/…`, sound and mouse option calls | `controls` (`con_arg`), `meme`, `menu` (types), `std::filesystem` |
+| `engine/hostgame.*` | the menu's CREATE GAME: its lists, `ServerSettings.con` and `maplist.con`, the options `obf_server` is started with (`obf_mapview` starts it) |
 | `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `render`, `sound`, `controls`, `menu`, `profile`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL; `--net` a server and clients in one process | `game`, `netgame`, `conscript` |
 | `engine/server.cpp` | executable `obf_server`: dedicated server and test client, headless | `game`, `netgame`, `netconn`, `vfs`, `conscript` |

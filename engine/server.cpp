@@ -74,6 +74,7 @@ struct Round {
 
 static const char* const kUsage =
     "usage: obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--maplist file [--rounds n]] [--port 14567] [--password p] [--seconds n]\n"
+    "                  [--score-limit n] [--spawn-time s] [--ticket-ratio %] [--friendly-fire %] [--ai-skill 0-100] [--ai-cpu %] [--axis-ratio n] [--allied-ratio n]\n"
     "       obf_server [--port 14567] [--password p] [--seconds n]\n"
     "       obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--seconds n]\n";
 
@@ -99,6 +100,14 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--time-limit") && i + 1 < argc) opt.time_limit = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 600.0f);
         else if (!std::strcmp(argv[i], "--maplist") && i + 1 < argc) maplist = argv[++i];
         else if (!std::strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = std::max(-1, std::atoi(argv[++i])), rounds = rounds == 0 ? 1 : rounds;
+        else if (!std::strcmp(argv[i], "--score-limit") && i + 1 < argc) opt.score_limit = std::max(0, std::atoi(argv[++i]));
+        else if (!std::strcmp(argv[i], "--spawn-time") && i + 1 < argc) opt.spawn_time = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 999.0f);
+        else if (!std::strcmp(argv[i], "--ticket-ratio") && i + 1 < argc) opt.ticket_ratio = std::clamp(static_cast<float>(std::atof(argv[++i])), 10.0f, 1000.0f) / 100;
+        else if (!std::strcmp(argv[i], "--friendly-fire") && i + 1 < argc) opt.friendly_fire = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 200.0f) / 100;
+        else if (!std::strcmp(argv[i], "--ai-skill") && i + 1 < argc) opt.ai_skill = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 100.0f) / 100;
+        else if (!std::strcmp(argv[i], "--ai-cpu") && i + 1 < argc) opt.look_every = 6.0f / static_cast<float>(std::clamp(std::atoi(argv[++i]), 5, 100));  // as GameOptions::skirmish
+        else if (!std::strcmp(argv[i], "--axis-ratio") && i + 1 < argc) opt.team_ratio[0] = static_cast<float>(std::clamp(std::atoi(argv[++i]), 1, 10));
+        else if (!std::strcmp(argv[i], "--allied-ratio") && i + 1 < argc) opt.team_ratio[1] = static_cast<float>(std::clamp(std::atoi(argv[++i]), 1, 10));
         else if (!std::strcmp(argv[i], "--no-bots")) opt.bots = false;
         else if (argv[i][0] != '-' && what.size() < 3) what.push_back(argv[i]);
         else what.assign(4, "");  // not understood

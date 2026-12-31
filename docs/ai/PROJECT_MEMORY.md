@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — CREATE GAME and CUSTOM GAME
+
+- `engine/hostgame.*` and `OwnServer` (`engine/mapview.cpp`): START runs `obf_server` as a child process and joins it ([profiles.md](../formats/profiles.md#server-settings)); checked by hidden clicks with conquest and co-op, two at once on neighbouring ports.
+- The retail `ServerSettings.con` says dedicated 1: the original's screen ignores it, and so must ours, or the program turns into a server.
+- `obf_server` without arguments serves until stopped (transport only): never run it bare in a script to see its usage.
+
 ## 2026-12-30 — The controls page changes keys
 
 - `KeyMap` (`engine/controls.*`) reads the profile's four files, takes a key as the original does and writes them back ([profiles.md](../formats/profiles.md#keys)); punctuation, keypad signs and mouse buttons 4 and 5 work in the game too.

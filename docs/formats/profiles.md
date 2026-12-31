@@ -97,6 +97,26 @@ A click on a box sets `WaitForKey`, `ActiveKey` and `Alternate`; the next key, m
 
 `KeyMap` (`engine/controls.*`) reads and writes them, keeping every line it does not know in place. Which input a number is follows from the row it is on and the Default profile's keys (the original's table is data we have not read): the camera rows read their number from a variable of another name (INSIDE from `ChaseRearIndex`). Number 77 is on two rows, AIR's fourth position and LAND & SEA's depth charge: ours is the first. Unlike the original, a mouse axis goes only to actions in pairs, and joystick lines are kept but not taken or used.
 
+## Server settings
+
+CREATE GAME (`Host/…`) works on two files of the `Settings` folder itself, not of a profile. `ServerSettings.con` holds the dedicated server's settings, one `game.server…` line each; the screen reads and writes those below and keeps the others (Mac client `CreateGameMenu::loadServerSettings`, `saveServerSettings`). `maplist.con` is written anew at START: a `game.addLevel <level> <GPM_…> <mod>` per level chosen, then `game.setCurrentLevel` with the first.
+
+| Line | On the screen | `obf_server` |
+|---|---|---|
+| `game.serverName`, `serverPassword` | name, password (no blanks) | `--name`, `--password` |
+| `game.serverMaxPlayers` | 2 to 32, dedicated to 64 | `--max-players` |
+| `game.serverGameTime`, `serverScoreLimit` | round time limit (minutes), score limit (CTF, TDM) | `--time-limit`, `--score-limit` |
+| `game.serverNumberOfRounds` | rounds; 0 is written as -1, for ever | `--rounds` |
+| `game.serverSpawnTime` | seconds between spawn waves | `--spawn-time` |
+| `game.serverTicketRatio` | percent of the level's tickets | `--ticket-ratio` |
+| `game.serverSoldierFriendlyFire`, `…VehicleFriendlyFire`, both `…OnSplash` | one percentage for the four (that all four are written: unverified) | `--friendly-fire` |
+| `game.serverAxisTeamRatio`, `serverAlliedTeamRatio` | 1 to 10 | `--axis-ratio`, `--allied-ratio` |
+| `game.serverCoopAiSkill`, `serverCoopCpu` | co-op: skill, share of the CPU | `--ai-skill`, `--ai-cpu` |
+| `game.serverGameStartDelay`, `game.objectiveAttackerTicketsMod` | seconds, percent | stored only |
+| `game.serverDedicated`, `serverInternet` | dedicated (always off when the screen opens), which button | see below |
+
+`engine/hostgame.*` has the screen: the game types are the scripts the levels have (`conquest`, `coop`, `ctf`, `objectivemode`, `tdm`), a level is listed for each it has, and the first expansion lists its own levels alone (`game.setMapId`), as `CreateGameMenu::selectGameType` does. START runs `obf_server` beside the program with these options on the first free port from 14567, waits for it behind the loading screen and joins it; it ends with the game. A dedicated one takes the program's place (Windows: a console of its own). As in the original, only co-op has bots. shortcut: START INTERNET does the same as START LOCAL: no server list is told; who has the address can join.
+
 ## In the engine
 
 `engine/profile.*`: `Profiles::load`, `use`, `remove` and `profile_call` (the functions above). `obf_mapview <BF1942_DIR> <mod> --menu` reads the profiles at the start and writes to the install as the original does; `--profiles <Settings dir>` points it at another folder (a copy, for tests). How the writes are kept safe:

@@ -56,6 +56,7 @@ double num(const MemeObject* o, int depth) {
     if (!o || depth > kMaxEval) return 0;
     const std::string& c = o->cls;
     if (c == "BoolData" || c == "IntData" || c == "FloatData") return o->num("value");
+    if (c == "StringData") return std::atof(o->str("value").c_str());
     if (c == "NotData") return num(o->obj("data"), depth + 1) == 0;
     if (c == "BfLocaleData") return num(o->obj("valid"), depth + 1);
     const MemeObject *a = o->obj("data_1"), *b = o->obj("data_2");
@@ -142,6 +143,27 @@ struct Painter {
         }
     }
 
+    // A text broken at its blanks and line ends to fit the rectangle's width, as far as its height goes (Mac client
+    // BfStyle, BfStyle2 and BfCenterStyle ::onPaint: lines 1.5, 1.25 and 1.5 font heights apart).
+    void paragraph(const std::string& str, const std::string& name, const std::string& style, State s) {
+        const DifFont* f = font(name);
+        if (!f) return;
+        const float step = static_cast<float>(f->ascent) * (style == "BfStyle2" ? 1.25f : 1.5f), bottom = s.y + s.h;
+        std::string line;
+        const auto put = [&] { label(line, name, style, s), line.clear(), s.y += step; };
+        for (size_t at = 0; at < str.size() && s.y + static_cast<float>(f->ascent) < bottom;) {
+            if (str[at] == '\n' || str[at] == '\r') {
+                at += str[at] == '\r' && at + 1 < str.size() && str[at + 1] == '\n' ? 2 : 1, put();
+                continue;
+            }
+            const size_t end = std::min(str.find_first_of(" \r\n", at + 1), str.size());  // a word, with the blank before it
+            std::string word = str.substr(at, end - at);
+            if (!line.empty() && width(line + word, *f) >= s.w) put(), word.erase(0, word[0] == ' ' ? 1 : 0);
+            line += word, at = end;
+        }
+        if (!line.empty() && s.y + static_cast<float>(f->ascent) < bottom) put();
+    }
+
     void effect(const MemeObject* e, State& s) {
         if (!e) return;
         float m[4] = {1, 1, 1, 1};
@@ -200,8 +222,10 @@ struct Painter {
             else if (my > bar_y() + bar_h) l.first += l.visible;
             else in.drag = n, in.grab = my - bar_y();
         } else if (in.click && inside && total && n->num("isselectable") != 0 && mx < bar_x - 4 - off && my > 2 * rh - 12 && my < s.h - 2 * rh + 12) {
-            l.selected = std::clamp(l.first + static_cast<int>((my - rh) / rh), 0, total - 1);  // under the last row: the last
-            if (n->obj("focus_action")) due.push_back(n->obj("focus_action"));
+            const int row = std::clamp(l.first + static_cast<int>((my - rh) / rh), 0, total - 1);  // under the last row: the last
+            const bool twice = row == l.selected && in.now - l.clicked < 0.5f;  // half a second: ours
+            l.selected = row, l.clicked = twice ? -10 : in.now;
+            if (const char* what = twice ? "select_action" : "focus_action"; n->obj(what)) due.push_back(n->obj(what));
         }
         if (in.drag == n && track > 0) l.first = static_cast<int>(std::lround((my - in.grab - top) / track * static_cast<float>(more)));
         l.first = std::clamp(l.first, 0, more);
@@ -284,7 +308,11 @@ struct Painter {
                 picture(text(n->obj("background_picture"), in), s);
                 if (!out.movie.empty() && in.movie) out.quads.back().tex = "@movie", out.quads.back().u0 = 0;
             } else if (c == "TextNode" || c == "BfTextNode") {
-                if (const MemeObject* style = n->obj("style")) label(text(n->obj("string"), in), style->str("font_handle"), style->cls, s);
+                if (const MemeObject* style = n->obj("style")) {
+                    const std::string str = text(n->obj("string"), in), &how = style->cls;
+                    if (how == "BfStyle" || how == "BfStyle2" || how == "BfCenterStyle") paragraph(str, style->str("font_handle"), how, s);
+                    else label(str, style->str("font_handle"), how, s);
+                }
             } else if (c == "BfEditNode" || c == "BfEditNodeInt") {
                 edit_box(n, s);
             } else if (c == "BfButtonNode" || c == "BfNavigationButtonNode") {
@@ -361,7 +389,7 @@ struct Painter {
             std::string& v = whole ? in.number : data->fields["value"].str;
             if (in.click && hover(s, s.w, s.h)) {
                 if (in.focus != n) {
-                    if (whole) v = std::to_string(static_cast<long>(data->num("value")));
+                    if (whole) v = std::to_string(static_cast<long>(num(data)));
                     in.focus = n, in.caret = v.size();
                 }
             } else if (in.click && in.focus == n) in.focus = nullptr;
@@ -384,7 +412,11 @@ struct Painter {
                         break;
                     }
                 }
-                if (whole) data->fields["value"].num = std::clamp(std::atof(v.c_str()), std::min(n->num("min_value"), n->num("max_value")), n->num("max_value"));
+                if (whole) {
+                    MemeObject::Value& to = data->fields["value"];
+                    to.num = std::clamp(std::atof(v.c_str()), std::min(n->num("min_value"), n->num("max_value")), n->num("max_value"));
+                    if (data->cls == "StringData") to.str = std::to_string(static_cast<long>(to.num));  // CREATE GAME's start delay
+                }
             }
         }
         label(whole && in.focus == n ? in.number : whole ? std::to_string(static_cast<long>(num(data))) : text(data, in), n->str("font"), "", s);

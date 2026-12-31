@@ -1,5 +1,17 @@
 // Map viewer and game window: arguments, window, input; the game is engine/game.*, drawing engine/render.*.
 // Usage in docs/ai/SYSTEM_SUMMARY.md.
+#ifdef _WIN32
+#define NOMINMAX
+#include <winsock2.h>
+#include <windows.h>
+#else
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
+#endif
 #define SDL_MAIN_HANDLED  // plain main() on Windows too; no SDL2main to link
 #include <SDL.h>
 
@@ -28,6 +40,7 @@
 #include "bink.h"
 #include "controls.h"
 #include "game.h"
+#include "hostgame.h"
 #include "mat.h"
 #include "menu.h"
 #include "netconn.h"
@@ -290,15 +303,6 @@ constexpr int kWantsPassword = -1;  // JoinFailed::why
 constexpr int kResume = 5, kLeave = 6;  // run_menu() over a game: back to it, or it was given up; 0 quits
 enum class MenuAt { Start, Back, Paused };  // the program's start, after a game, over a paused game
 
-// A level's name as the menus show it: the lexicon's for its folder, whatever the case (Mac client
-// LevelManager::initLevels), else the folder's.
-std::string level_name(const std::map<std::string, std::string>& words, std::string folder) {
-    for (const auto& [k, v] : words)
-        if (k.size() == folder.size() && lower(k) == lower(folder)) return v;
-    std::replace(folder.begin(), folder.end(), '_', ' ');
-    return folder;
-}
-
 // The level list of the skirmish screen: the levels of the mod stack with single player scripts, which a skirmish
 // loads, with the game calls behind that screen. shortcut: the original's own filter (flags of its level list) is unread.
 struct Skirmish {
@@ -310,6 +314,9 @@ struct Skirmish {
     bool loaded = false;
     std::string join, join_mod, password;  // or the server to join, its mod (empty: the menu's) and the password typed
     std::string wants, wants_mod;     // the server that asked for a password
+    std::vector<std::string> host;    // the server to start first, which join is: obf_server's arguments after <dir> <mod>
+    bool dedicated = false;           // it alone: this program ends
+    std::string mod;                  // or the mod to go on with (CUSTOM GAME)
     int failed = 0;                   // why the last one could not be joined: JoinFailed::why
 };
 
@@ -356,6 +363,42 @@ bool skirmish_call(const std::string& call, Skirmish& sk, MenuInput::List& list,
             if (sk.levels[i] == lower(map)) list.first = list.selected = static_cast<int>(i);  // menu_layout clamps first
     } else return call == "Skirmish/SelectSkirmishLevel";  // the list keeps the choice
     return true;
+}
+
+// The CUSTOM GAME screen: the mods (folders of Mods/ with an init.con). Mac client CustomGameMenu
+struct Mods {
+    struct Entry { std::string folder, name, version, url, info; };
+    std::vector<Entry> list;
+};
+
+void show_mod(const Mods& mods, const MenuInput::List& list, const Meme& meme, const std::map<std::string, std::string>& words) {
+    if (list.selected < 0 || list.selected >= static_cast<int>(mods.list.size())) return;
+    const Mods::Entry& e = mods.list[static_cast<size_t>(list.selected)];
+    const auto w = words.find(e.info);
+    if (MemeObject* v = meme.named("CustomGame/CustomGameInfo")) v->fields["value"].str = w != words.end() ? w->second : level_name({}, e.info);
+    if (MemeObject* v = meme.named("CustomGame/CustomGameUrl")) v->fields["value"].str = e.url;
+}
+
+void find_mods(const std::filesystem::path& dir, const std::string& current, Mods& mods, MenuInput::List& list, const std::map<std::string, std::string>& words) {
+    std::error_code ec;
+    mods.list.clear(), list.rows.clear(), list.looks.clear(), list.selected = -1;
+    list.columns = {8, 170, 210};  // CustomGameMenu::registerMenuData: the mod's mark, name, version
+    for (const auto& d : std::filesystem::directory_iterator(dir / "Mods", ec)) {
+        const std::vector<uint8_t> bytes = whole_file(loose_file(d.path(), "init.con"));
+        const std::string con(bytes.begin(), bytes.end());
+        const auto of = [&](const char* what) {  // both forms are in the retail files
+            const std::string v = con_arg(con, std::string("game.setCustomGame") + what);
+            return v.empty() ? con_arg(con, std::string("game.customGame") + what) : v;
+        };
+        if (std::string name = of("Name"); !name.empty()) mods.list.push_back({d.path().filename().string(), name, of("Version"), of("Url"), of("Info")});
+    }
+    std::sort(mods.list.begin(), mods.list.end(), [](const auto& a, const auto& b) { return lower(a.folder) < lower(b.folder); });
+    for (const Mods::Entry& e : mods.list) {
+        list.rows.push_back("\t" + level_name(words, e.name) + "\t" + e.version);
+        list.looks.emplace_back();
+        if (lower(e.folder) == lower(current)) list.selected = static_cast<int>(list.rows.size()) - 1;
+        else std::fill(std::begin(list.looks.back().text), std::end(list.looks.back().text), 0.8f);
+    }
 }
 
 // --menu: the original front end from menu/Battlefield (C4: drawn, buttons switch screens; the skirmish screen's
@@ -428,6 +471,10 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     std::vector<net::FoundServer> shown;  // the list's rows
     MenuInput::List& servers = in.lists["Join/Lan/LanServerList"];
     servers.columns = {69, 223, 283, 323, 419};  // LanMenu::registerMenuData
+    HostGame hosting;
+    hosting.find(vfs, words, argv[2]);
+    Mods mods;
+    MenuInput::List& mod_list = in.lists["CustomGame/CustomGameList"];
     // The dialog why a server could not be joined is part of the loading screen
     MemeObject* const main_root = root;
     if (failed) {
@@ -636,6 +683,25 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             } else if (c == "Options/Video/ScrollDownDisplayModeList") {
                 ++modes.first;
             } else if (c == "Options/Video/SelectDisplayModeList") {  // the list keeps the choice
+            } else if ((c == "Host/Lan/HostLanGame" && !sure("Host/Lan/ShowLanHostDisconnectConfirm")) || (c == "Host/Internet/HostInternetGame" && !sure("Host/Internet/ShowInternetHostDisconnectConfirm"))
+                       || (c == "CustomGame/ActivateCustomGame" && !sure("CustomGame/ShowCustomGameDisconnectConfirm"))) {
+            } else if (host_call(c, hosting, profiles, meme, in.lists, words)) {
+                if (!hosting.error.empty()) show_error(meme, words, std::exchange(hosting.error, ""));
+                else if (!hosting.args.empty()) sk.host = std::exchange(hosting.args, {}), sk.dedicated = hosting.dedicated, sk.password = hosting.password, sk.join = "127.0.0.1", running = 0;
+            } else if (c == "CustomGame/InitCustomGame") {
+                find_mods(argv[1], argv[2], mods, mod_list, words), show_mod(mods, mod_list, meme, words);
+            } else if (c == "CustomGame/SelectCustomGame") {
+                show_mod(mods, mod_list, meme, words);
+            } else if (c == "CustomGame/ScrollUpCustomGameList") {
+                --mod_list.first;
+            } else if (c == "CustomGame/ScrollDownCustomGameList") {
+                ++mod_list.first;
+            } else if (c == "CustomGame/ActivateCustomGame") {
+                if (mod_list.selected >= 0 && mod_list.selected < static_cast<int>(mods.list.size())) sk.mod = mods.list[static_cast<size_t>(mod_list.selected)].folder, running = 0;
+            } else if (c == "CustomGame/VisitWebPage") {  // web addresses alone: a mod's file names it
+                const MemeObject* v = meme.named("CustomGame/CustomGameUrl");
+                const std::string url = v ? v->str("value") : "";
+                if (shot.empty() && (lower(url).rfind("http://", 0) == 0 || lower(url).rfind("https://", 0) == 0)) SDL_OpenURL(url.c_str());
             } else if (c == "Join/FailedToJoin" || c == "Password/CancelPassword") {
                 root = main_root;
             } else if (c == "Password/JoinPassword") {
@@ -828,9 +894,140 @@ struct FromMenu {
 
 int play_online(int argc, char** argv);
 
+// The server beside this program (obf_server), for a game created in the menu; it ends with this object, or with us.
+class OwnServer {
+public:
+    OwnServer(const std::vector<std::string>& args, bool dedicated);
+    ~OwnServer();
+    OwnServer(const OwnServer&) = delete;
+    OwnServer& operator=(const OwnServer&) = delete;
+    bool running();
+
+    static std::string program() {
+        char* base = SDL_GetBasePath();
+        const std::string dir = base ? base : "";
+        SDL_free(base);
+#ifdef _WIN32
+        return dir + "obf_server.exe";
+#else
+        return dir + "obf_server";
+#endif
+    }
+
+private:
+#ifdef _WIN32
+    PROCESS_INFORMATION process_{};
+    HANDLE job_ = nullptr;
+#else
+    pid_t pid_ = -1;
+#endif
+};
+
+#ifdef _WIN32
+OwnServer::OwnServer(const std::vector<std::string>& args, bool dedicated) {
+    std::string line;
+    for (const std::string& a : args) {  // quoted as CommandLineToArgvW reads it
+        line += line.empty() ? "\"" : " \"";
+        size_t slashes = 0;
+        for (char c : a) {
+            if (c == '"') line.append(slashes + 1, '\\');
+            slashes = c == '\\' ? slashes + 1 : 0, line += c;
+        }
+        line.append(slashes, '\\'), line += '"';
+    }
+    STARTUPINFOA si{};
+    si.cb = sizeof si;
+    if (!CreateProcessA(args[0].c_str(), line.data(), nullptr, nullptr, FALSE, dedicated ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW, nullptr, nullptr, &si, &process_)) throw std::runtime_error("the server did not start: " + args[0]);
+    if (dedicated) return;
+    job_ = CreateJobObjectA(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &info, sizeof info);
+    AssignProcessToJobObject(job_, process_.hProcess);
+}
+OwnServer::~OwnServer() {
+    if (job_) TerminateProcess(process_.hProcess, 0), CloseHandle(job_);
+    CloseHandle(process_.hThread), CloseHandle(process_.hProcess);
+}
+bool OwnServer::running() { return WaitForSingleObject(process_.hProcess, 0) == WAIT_TIMEOUT; }
+#else
+OwnServer::OwnServer(const std::vector<std::string>& args, bool dedicated) {
+    std::vector<char*> a;
+    for (const std::string& s : args) a.push_back(const_cast<char*>(s.c_str()));
+    a.push_back(nullptr);
+    if (access(a[0], X_OK) != 0) throw std::runtime_error("the server did not start: " + args[0]);
+    if (dedicated) {  // in our place, in our terminal: Ctrl+C ends it
+        execv(a[0], a.data());
+        throw std::runtime_error("the server did not start: " + args[0]);
+    }
+    const pid_t us = getpid();
+    pid_ = fork();
+    if (pid_ < 0) throw std::runtime_error("the server did not start: " + args[0]);
+    if (pid_ == 0) {
+#ifdef __linux__
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        if (getppid() != us) _exit(1);
+#else
+        (void)us;
+#endif
+        execv(a[0], a.data());
+        _exit(127);
+    }
+}
+OwnServer::~OwnServer() {
+    if (pid_ > 0) kill(pid_, SIGTERM), waitpid(pid_, nullptr, 0);
+}
+bool OwnServer::running() {
+    if (pid_ > 0 && waitpid(pid_, nullptr, WNOHANG) == pid_) pid_ = -1;
+    return pid_ > 0;
+}
+#endif
+
+// Starts the server the menu asked for and waits until it answers, behind the loading screen; sk.join becomes its address.
+std::unique_ptr<OwnServer> start_server(char** argv, Skirmish& sk, bool hidden) {
+    std::vector<std::string> args = {OwnServer::program(), argv[1], argv[2]};
+    const std::string level = sk.host[0];
+    args.insert(args.end(), sk.host.begin(), sk.host.end());
+    sk.host.clear();
+    uint16_t port = 14567;
+    for (;; ++port) try {
+            net::Socket free(net::Address{0, port});
+            break;
+        } catch (const std::runtime_error&) {  // taken, by another server
+            if (port == 14599) throw;
+        }
+    args.insert(args.end(), {"--port", std::to_string(port)});
+    auto server = std::make_unique<OwnServer>(args, sk.dedicated);
+    if (sk.dedicated) return server;
+    sk.join = "127.0.0.1:" + std::to_string(port);
+    std::optional<LoadScreen> loading;
+    if (!hidden) loading.emplace(argv[1], argv[2], level, false);
+    net::Socket socket;
+    const auto knock = [&] { return net::Client(net::Address::parse(sk.join), sk.password, net::clock_ms()); };
+    net::Client door = knock();
+    for (const uint32_t from = net::clock_ms(); door.state() != net::Client::Connected; SDL_Delay(20)) {  // it answers once the level is loaded
+        if (!server->running()) throw std::runtime_error("the server ended before it answered");
+        if (net::clock_ms() - from > 180000) throw std::runtime_error("the server does not answer");
+        if (door.state() == net::Client::Closed) door = knock();
+        net::pump(socket, door, net::clock_ms());
+        if (loading) loading->tick();
+    }
+    door.disconnect(), net::pump(socket, door, net::clock_ms());
+    return server;
+}
+
 // A game on the server the menu's choice names; why it could not be joined goes to sk.failed. False: the program closed.
 bool join_from_menu(int argc, char** argv, Skirmish& sk) {
     std::string mod = argv[2];
+    std::unique_ptr<OwnServer> own;  // ends with the game
+    if (!sk.host.empty()) try {
+            own = start_server(argv, sk, std::any_of(argv + 4, argv + argc, [](const char* s) { return !std::strcmp(s, "--shot"); }));
+            if (sk.dedicated) return false;
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "error: %s\n", e.what());
+            sk.join.clear(), sk.host.clear(), sk.failed = 1;
+            return true;
+        }
     if (!sk.join_mod.empty() && sk.join_mod.find_first_of("/\\:") == std::string::npos && std::filesystem::is_directory(std::filesystem::path(argv[1]) / "Mods" / sk.join_mod)) mod = sk.join_mod;
     std::vector<std::string> args = {argv[0], argv[1], mod, "--connect", sk.join};
     if (!sk.password.empty()) args.insert(args.end(), {"--password", sk.password});
@@ -857,13 +1054,16 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     if (argc >= 4 && !std::strcmp(argv[3], "--menu")) {
         Skirmish sk;
         FromMenu from{argc, argv, sk};
+        std::string mod = argv[2];
         for (bool again = false, shot = false;; again = true) {  // the menu, a game, and back to the menu
+            if (!sk.mod.empty()) mod = std::exchange(sk.mod, ""), argv[2] = mod.data();
             if (sk.start.empty() && sk.join.empty()) run_menu(argc, argv, sk, again ? MenuAt::Back : MenuAt::Start);
             if (!sk.join.empty()) {
                 if (!join_from_menu(argc, argv, sk)) return kClosed;
                 if (!sk.failed && std::any_of(argv + 4, argv + argc, [](const char* s) { return !std::strcmp(s, "--shot"); })) return 0;
                 continue;
             }
+            if (!sk.mod.empty()) continue;  // the menu again, of that mod
             if (sk.start.empty()) return 0;
             // the game as these options start it (the menu's --shot and --gles carried over); --rounds 1: it ends, 10 s
             // after the round
@@ -1147,7 +1347,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             if (audio) SDL_PauseAudioDevice(audio, 1);
             const int r = run_menu(menu->argc, menu->argv, menu->sk, MenuAt::Paused);
             if (r != kResume) {  // given up, another skirmish chosen, or the program closed
-                closed = r == 0 && menu->sk.start.empty() && menu->sk.join.empty();
+                closed = r == 0 && menu->sk.start.empty() && menu->sk.join.empty() && menu->sk.mod.empty();
                 break;
             }
             window.take();
