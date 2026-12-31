@@ -33,7 +33,6 @@ SpawnScreen::SpawnScreen(const Vfs& vfs, std::map<std::string, DifFont> fonts, c
     } catch (const std::exception& e) {
         std::printf("spawn screen: %s\n", e.what());
     }
-    set("ChangeTeam/ShowChangeTeam", 0);  // shortcut: nobody changes sides (Game::human_spawn)
     set("Scoreboard/GameStatusSinglePlayer", 1);  // shortcut: always, which hides the votes, buddies and admin buttons; we have none
     set("Scoreboard/SpawnScoreBoard", 1), set("Scoreboard/FromSpawnScoreboard", 1);
     for (const char* list : {"Scoreboard/AlliedScoreboardList", "Scoreboard/AxisScoreboardList"})
@@ -54,6 +53,7 @@ std::vector<HudQuad> SpawnScreen::frame(Game& game, float x, float y, bool click
         if (const HudInfo::SpawnMark* s = spawn_at(hud, x, y)) game.spawn.group = s->group, game.spawn.chosen = true, game.spawn.lost = false;
     if (!root_) return {};
     set("Kit/ShowKit", hud.team), set("Kit/IsAlive", !game.dead()), set("Kit/SelectedKit", game.spawn.kit);
+    set("ChangeTeam/ShowChangeTeam", game.online());  // alone the side is chosen beforehand
     const auto counts = game.kit_counts();
     const char* const classes[5] = {"Scout", "Assault", "AT", "Medic", "Engineer"};
     for (int k = 0; k < 5; ++k) {
@@ -75,7 +75,10 @@ std::vector<HudQuad> SpawnScreen::frame(Game& game, float x, float y, bool click
             const int kit = static_cast<int>(meme_.named("Kit/SelectedKit")->num("value"));
             if (kit >= 0 && kit < 5) game.spawn.kit = kit;
         } else if (c == "Kit/DoneSpawnInterface" || c == "Kit/CloseSpawnInterface") game.spawn.open = false;
-        else if (c == "Suicide/Suicide") game.give_up();
+        else if (c == "ChangeTeam/ChangeTeam") {
+            const int side = static_cast<int>(meme_.named("ChangeTeam/NewTeam")->num("value"));
+            if (side != hud.team) game.side_wish = side, game.spawn.chosen = game.spawn.lost = false, game.spawn.group = 0;
+        } else if (c == "Suicide/Suicide") game.give_up();
         else if (c == "Kit/ScoreboardSpawnInterface") board = board_ != nullptr;
     return std::move(f.quads);
 }

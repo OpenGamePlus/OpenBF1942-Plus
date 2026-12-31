@@ -293,6 +293,8 @@ public:
     void serve(float t, float dt);                       // one step
     int add_human(const std::string& name, int team, int place = -1);  // takes a bot's place (team 0: the side with fewer people) or the given one; -1: full
     void remove_human(int who);                          // a bot takes the place over
+    void change_side(int who, int team);                 // a person's (0: the side with fewer people): it kills them, and a bot takes their place there
+    void take_side(int who, int team);                   // that place's side from now on
     void human_input(int who, const GameInput& in, float turn, float up);  // for the next step; turn, up: degrees, on foot
     void human_spawn(int who, int group, int kit);       // the spawn screen's answer: comes with the next wave, there if its side has it, else anywhere; 0 takes it back
     std::vector<SoldierState> soldier_states() const;
@@ -335,6 +337,8 @@ public:
     std::string kit_word(int kit, const std::string& prop) const;  // of the player's side's kit: setKitIcon, setKitName, setKitActiveName
     std::vector<ScoreRow> scores() const;                          // everyone, the best first
     std::array<int, 5> kit_counts() const;                         // living team mates by kit
+    bool online() const { return opt.client; }
+    int side_wish = 0;                                             // the side the player asks the server for: Follower sends it
     void give_up();                                                // the screen's suicide button
     std::array<float, 3> player_position() const;
     int take_radio() { return std::exchange(radio_sent_, 0); }  // the message the player sent since the last call; 0 none
@@ -629,6 +633,8 @@ private:
         }
     } ammo_off_, pose_off_;
     void show_player(const SoldierState& s, int veh, int seat);
+    void joined(const std::string& who, int team);  // the message of a change of sides
+    void show_side(int team);  // the player's own, as the server has it
     void show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int seat);
     void show_vehicle(Veh& v, const VehicleState& s, const VehicleState* before, bool fresh);
     void wreck(Veh& v);                                     // it is destroyed: from now a wreck, with the explosion
@@ -708,6 +714,8 @@ private:
     int seat = 0;  // the player's seat in vehicle `cur`
     void take_seat(int s);
     size_t sol_first = 0, sol_parts = 0;
+    struct Body { std::string tmpl; size_t first = 0, parts = 0, fp_first = 0, fp_parts = 0; };
+    std::map<int, Body> bodies_;  // a client's player: the models of either side
     std::map<int, std::string> team_skins;
     // setMinimapIcon / setMinimapIconSize of a template: "Minimap/x.tga" as menu/texture/minimap/x; empty: none
     std::string minimap_icon(const std::string& tmpl, float* size) const;

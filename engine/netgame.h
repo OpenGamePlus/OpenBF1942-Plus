@@ -81,7 +81,7 @@ private:
         int32_t last = -1;          // the last action applied; -1 none yet
         Action prev;
         uint16_t control = 0;
-        RadioLimit radio;
+        RadioLimit radio, sides;  // sides: a change costs a bot of the other side its life, so not without end
         bool hit = false;           // a shot of its hit someone since the last packet
         int team = 0;
     };
@@ -131,6 +131,7 @@ public:
 
     void receive(const Event& e);
     void spawn(int kit, int group = -1);          // asks to come back with that kit at a spawn group: -1 one of its side's, 0 takes it back
+    void change_side(int team);                   // asks for that side: the server says when it is so
     void say(int number, bool to_team);           // a radio message (Game::RadioLine)
     void send(Client& link, const Action& a);     // once per tick
 

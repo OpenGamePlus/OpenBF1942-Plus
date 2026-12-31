@@ -386,6 +386,7 @@ void GameServer::start(const Con& con, Game& game) {
     const float none[3] = {};
     if (con_) {  // players, cameras and flags stay, and so do the clients' numbers for them
         clear_round();
+        for (size_t i = 0; i < places_.size(); ++i) game.take_side(static_cast<int>(i), places_[i].team);  // as people chose them
         for (Peer& p : peers_) {
             if (p.who >= 0) game.add_human(places_[static_cast<size_t>(p.who)].name, 0, p.who);
             p.seen.erase(p.seen.lower_bound(kept_), p.seen.end()), p.flying.clear(), p.control = 0;
@@ -603,6 +604,8 @@ void GameServer::receive(Server& link, const Event& e) {
             put(p, make(kSimulation, {1}, {0.2f}));
         } else if (g.id == kSpawnRequest && p.who >= 0) {
             game_->human_spawn(p.who, static_cast<int>(g.n[0]), static_cast<int>(g.n[1]));
+        } else if (g.id == kSetTeam && p.who >= 0) {  // whose it says is not looked at, as in the original
+            if (p.sides.pass(static_cast<float>(tick_) / kTickRate)) game_->change_side(p.who, static_cast<int>(g.n[1]));
         } else if (g.id == kRadioMessage && p.who >= 0) {
             radio(p, g);
         }
@@ -731,6 +734,11 @@ void GameServer::update() {
         Place& s = places_[i];
         const int who = static_cast<int>(i);
         const uint32_t n = static_cast<uint32_t>(i);
+        if (s.team != b.team) {
+            s.team = b.team;
+            things_.at(player_camera(who)).o.states[0].position = waiting_place(*con_, s.team);
+            if (s.name == b.name && s.human == b.human) broadcast(make(kSetTeam, {n, static_cast<uint32_t>(s.team)}));
+        }
         if (s.name != b.name || s.human != b.human) {  // the place changed hands
             s.name = b.name, s.human = b.human;
             broadcast(make(kDestroyPlayer, {n}));
@@ -1149,6 +1157,8 @@ void GameClient::receive(const Event& e) {
     while (!unread_.empty() && sent_ - static_cast<int32_t>(unread_.size()) + 1 <= applied) unread_.pop_front();
 }
 
+void GameClient::change_side(int team) { events_.push(make(kSetTeam, {0, static_cast<uint32_t>(team)})); }  // as the original: our number is not in it
+
 void GameClient::spawn(int kit, int at) {
     if (at >= 0) {
         events_.push(make(kSpawnRequest, {static_cast<uint32_t>(std::min(at, 255)), static_cast<uint32_t>(std::clamp(kit, 0, 4))}));
@@ -1352,6 +1362,7 @@ void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& 
     if (const int at = game.spawn_request(), kit = game.spawn.kit;
         net.playing() && game.dead() && (at != asked_group_ || kit != asked_kit_ || (at != 0 && t - asked_ > 2)))
         net.spawn(kit, at), asked_ = t, asked_group_ = at, asked_kit_ = kit;
+    if (const int side = std::exchange(game.side_wish, 0); side && net.playing()) net.change_side(side);
     game.step(t, dt, in);
     if (net.hits != hits_) hits_ = net.hits, game.mark_hit();
     for (const auto& [who, number] : std::exchange(net.radio, {})) game.hear_radio(who, number);

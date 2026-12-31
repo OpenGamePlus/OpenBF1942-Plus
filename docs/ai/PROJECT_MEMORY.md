@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Changing sides on a server
+
+- The spawn screen's AXIS and ALLIED tabs work on a server by the original's rules ([network.md](../formats/network.md)): it kills you, and a bot takes your place. `obf_sim --net` has both clients change, before and after a new round.
+- A client loads both sides' models of its player at the start (`Game::bodies_`): the renderer takes no new meshes later.
+- Rejected: moving people to another place in the list. The place is the player's number for every client.
+
 ## 2026-12-31 — Pilots sit in their cockpit
 
 - Seen by the maintainer: pilots stood in their aircraft, feet out below. Half-body seats now show a sitting soldier without legs, by the original's rule ([vehicles.md](../formats/vehicles.md)); tank gunners in their hatch too.

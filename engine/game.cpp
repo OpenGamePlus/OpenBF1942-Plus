@@ -157,13 +157,19 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         float cell = info.world_size / static_cast<float>(hm.n);
         int r = std::clamp(static_cast<int>(sz / cell), 0, hm.n - 1), c = std::clamp(static_cast<int>(sx / cell), 0, hm.n - 1);
         player = phys.add_character(sx, std::max(hm.height(r, c), info.water_level - 1.4f) + 0.5f, sz);
-        for (DrawItem& item : build_object(con, vfs, soldier_tmpl, Mat4::identity(), skipped, nullptr, hide_1p)) {
-            ++sol_parts;
-            scene.push_back(std::move(item));
+        const auto body = [&](const std::string& tmpl) {
+            Body b{tmpl, scene.size(), 0, 0, 0};
+            for (DrawItem& item : build_object(con, vfs, tmpl, translate(0, -10000, 0), skipped, nullptr, hide_1p)) ++b.parts, scene.push_back(std::move(item));
+            b.fp_first = scene.size();
+            for (DrawItem& item : build_object(con, vfs, tmpl, translate(0, -10000, 0), skipped, nullptr, hide_3p)) ++b.fp_parts, scene.push_back(std::move(item));
+            return b;
+        };
+        const Body own = body(soldier_tmpl);
+        sol_first = own.first, sol_parts = own.parts, fp_first = own.fp_first, fp_parts = own.fp_parts;
+        if (opt.client) {  // people change sides there
+            bodies_[team] = own;
+            if (team_skins.count(3 - team)) bodies_[3 - team] = body(team_skins[3 - team]);
         }
-        fp_first = scene.size();
-        for (DrawItem& item : build_object(con, vfs, soldier_tmpl, translate(0, -10000, 0), skipped, nullptr, hide_3p))
-            ++fp_parts, scene.push_back(std::move(item));
         first_person = !opt.shot && fp_parts > 0;  // live play starts in first person, as the original
         chute_first = scene.size();
         for (DrawItem& item : build_object(con, vfs, "Parachute", translate(0, -10000, 0), skipped)) ++chute_parts, scene.push_back(std::move(item));
@@ -407,7 +413,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         for (int tm = 1; tm <= 2; ++tm) {
             if (!team_skins.count(tm)) continue;
             const std::vector<const SpawnPt*>& at = places[tm];
-            const size_t want = static_cast<size_t>(count[tm] - (tm == team));
+            const size_t want = static_cast<size_t>(count[tm] - (tm == team && !opt.client));  // a client's player may leave its side to another
             for (size_t i = 0; i < want; ++i) {
                 const SpawnPt* sp = !opt.bots ? nullptr : want <= at.size() ? at[i * at.size() / want] : i < at.size() ? at[i] : nullptr;
                 Bot b;
@@ -461,7 +467,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
         for (const auto& [side, name] : kits)
             for (const std::string& w : kit_weapons(side.first, side.second))
                 for (auto* models : {&armory_, &own_armory_})
-                    if ((models == &armory_ ? opt.client : side.first == team) && !models->count(lower(w))) {
+                    if ((models == &armory_ ? opt.client : opt.client || side.first == team) && !models->count(lower(w))) {
                         const size_t first = scene.size();
                         (*models)[lower(w)] = {first, add_weapon_items(w)};
                     }

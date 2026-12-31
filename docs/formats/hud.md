@@ -132,7 +132,9 @@ The kit panel, its flag and the buttons under the map are part of `menu/InGame`:
 | `Kit/Icons/KitIcon<1-5>`, `Kit/Strings/KitName<1-5>`, `Kit/Strings/ActiveKitName<1-5>` | the kit template's `setKitIcon`, `setKitName`, `setKitActiveName <place> "<value>"` |
 | `Kit/NrOfScout`, `Assault`, `AT`, `Medic`, `Engineer` | living team mates with that kit, the player left out |
 | `Kit/IsAlive` | the buttons: CLOSE and DONE when dead, SUICIDE and RESUME when alive |
-| `ChangeTeam/ShowChangeTeam` | the tabs to change sides; ours keeps 0 |
+| `ChangeTeam/ShowChangeTeam` | the tabs to change sides: the original hides them in the campaign and in instant battle (Mac client `SpawnInterface::update`), so ours shows them on a server |
+| `ChangeTeam/NewTeam` | the side of the tab clicked, before it calls `ChangeTeam/ChangeTeam`, which asks the server for it and clears the chosen spawn group |
+| `ChangeTeam/AllowTeamChange`, `NrOfAllowedTeamChanges` | the changes made, and the files' limit of 1; ours does not count them, as where the original starts anew was not found (unverified) |
 | `ChangeTeam/AxisTeamFlag`, `AlliedTeamFlag` | `icon_flag_*` of the side's soldier flag |
 
 A click on the map takes the side's active spawn group nearest to it, within 0.15 of the map's width (`MenuMapNode::onButtonPress`). Groups are drawn as rings 16 units across, the chosen one twice (`onPaint`); unverified: which two pictures, ours are `map_circle` and `map_dot`. The choice stays for later lives until the group is lost. While the screen is open the original hides the soldier's and vehicle's displays and the radio bar.

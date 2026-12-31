@@ -195,6 +195,39 @@ void Game::remove_human(int who) {
     equip(b);
 }
 
+void Game::take_side(int who, int tm) {
+    Bot& b = bots.at(static_cast<size_t>(who));
+    if (b.team == tm || !team_skins.count(tm)) return;
+    b.team = tm, b.tmpl = team_skins[tm], b.spawn_group = 0, b.wants_spawn = false;
+    if (!b.human) b.name = bot_name(tm), b.tally = {};
+    equip(b);
+}
+
+// As the original's GameServer::setTeam: the side first, then the death of whoever was alive, which is nobody's kill.
+// The bot that takes the place over is ours, so that the sides stay as large as they were.
+void Game::change_side(int who, int tm) {
+    Bot& b = bots.at(static_cast<size_t>(who));
+    if (!b.human) return;
+    int people[3] = {}, swap = -1;
+    for (const Bot& o : bots)
+        if (o.human && &o != &b) ++people[std::clamp(o.team, 0, 2)];
+    if (tm != 1 && tm != 2) tm = people[1] == people[2] ? b.team : people[1] < people[2] ? 1 : 2;
+    const int from = b.team;
+    if (tm == from || !team_skins.count(tm)) return;
+    for (size_t i = 0; i < bots.size(); ++i)  // a dead one first
+        if (const Bot& o = bots[i]; o.team == tm && !o.human && (swap < 0 || (!bots[static_cast<size_t>(swap)].dead && o.dead))) swap = static_cast<int>(i);
+    take_side(who, tm);
+    if (!b.dead) leave(b), hurt(b, b.hp, 0);
+    if (swap < 0) return;
+    Bot& o = bots[static_cast<size_t>(swap)];
+    if (!o.dead) {
+        leave(o);
+        phys.kill_character(o.ch);
+        o.dead = true, o.died_at = now;
+    }
+    take_side(swap, from);
+}
+
 void Game::human_input(int who, const GameInput& in, float turn, float up) {
     Bot& b = bots.at(static_cast<size_t>(who));
     const GameInput held = b.in;  // pressed since the last step and not yet used
@@ -212,8 +245,6 @@ void Game::human_input(int who, const GameInput& in, float turn, float up) {
 void Game::human_spawn(int who, int group, int kit) {
     Bot& b = bots.at(static_cast<size_t>(who));
     if (!b.dead) return;
-    // shortcut: the side stays the one given on joining (each place has its team's soldier model); let people change it
-    // once places are not tied to a side
     b.spawn_group = group, b.kit = std::clamp(kit, 0, 4), b.wants_spawn = group != 0;
 }
 
@@ -363,6 +394,7 @@ void Game::show(const Shown& s) {
             ++i;
             continue;
         }
+        if (p != s.soldiers.end() && p->second.team != b.team && p->second.name == b.name) joined(b.name, p->second.team);
         phys.kill_character(b.ch);
         b.dead = true, b.life = 0, b.veh = -1, b.pos[1] = -10000;
         i = shown_places_.erase(i);
@@ -581,7 +613,23 @@ void Game::show_soldier(Bot& b, size_t bi, const SoldierState& s, int veh, int s
     std::copy(at, at + 3, b.pos);
 }
 
+void Game::joined(const std::string& who, int tm) { note(who + " " + word("JOINED_THE") + " " + word(tm == 1 ? "AXIS_TEAM" : "ALLIED_TEAM"), "", tm); }
+
+void Game::show_side(int tm) {
+    const auto b = bodies_.find(tm);
+    if (tm == team || b == bodies_.end()) return;
+    for (const auto& [first, parts] : {std::pair(sol_first, sol_parts), std::pair(fp_first, fp_parts)})
+        for (size_t i = 0; i < parts; ++i) scene[first + i].world = translate(0, -10000, 0);
+    team = tm, soldier_tmpl = b->second.tmpl;
+    sol_first = b->second.first, sol_parts = b->second.parts, fp_first = b->second.fp_first, fp_parts = b->second.fp_parts;
+    spawn.chosen = spawn.lost = false, spawn.group = 0;
+    parachute_of(soldier_tmpl);
+    std::printf("you are on team %d now\n", team);
+    joined(opt.player_name, team);
+}
+
 void Game::show_player(const SoldierState& s, int veh, int at) {
+    show_side(s.team);
     if (s.life != 0 && s.life != player_life_ && !s.dead) {  // spawned
         player_life_ = s.life, player_dead = false, lying = false, posture = 0;
         equip_player(s.kit);

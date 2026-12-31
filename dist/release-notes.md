@@ -10,6 +10,7 @@
 
 **New since v0.5.1:**
 - MULTIPLAY → CREATE GAME works: choose a game type, levels and settings, and START LOCAL opens a server and joins it; friends on the network see it under LOCAL. Bots play in CO-OP, as in the original.
+- On a server you can change sides: the AXIS and ALLIED tabs of the spawn screen (Enter).
 - CUSTOM GAME lists the mods installed and switches between them.
 - Esc in a game on a server shows the menu, with DISCONNECT, while the game goes on; Esc again goes back.
 - Keys can be changed: OPTIONS → CONTROLS, click a box and press the key (Escape empties it).
@@ -65,6 +66,6 @@ From another PC, use the server PC's address.
 
 Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `play.log` or `server.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
 
-**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign, the internet list, CREATE GAME, video and key settings do nothing yet; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign and the internet list do nothing yet; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
 
 Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the Windows zip; on Linux, SDL2 and libepoxy come from your distribution.

@@ -58,6 +58,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
     bool counting = false;
     std::unique_ptr<Game> shown;
     std::map<std::array<int, 3>, int> heard;  // at the standstill: hearer, sender, message
+    int chosen[2] = {};            // the side each client changed to
     int levels = 0, level_of = 0;  // levels the clients were told to load; how many when `shown` was made
     Follower follow;
     const int moving = static_cast<int>(seconds * kTickRate), still = 90;
@@ -91,6 +92,10 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             const auto me = all.find(s->view.me());
             const bool dead = me == all.end() || me->second.dead, scout = s != sides.front();  // the second one always a scout
             if (s->view.playing() && dead && ++s->wait % 60 == 1) s->view.spawn(scout ? 0 : static_cast<int>(rng() % 5));
+            if (s->view.playing() && me != all.end() && tick < moving) {  // before the new round, which keeps the sides, and after it
+                if (s == sides.front() && shown && level_of == levels && tick == moving / 4) shown->side_wish = 3 - me->second.team, chosen[0] = shown->side_wish;
+                if (scout && tick == moving * 3 / 4) chosen[1] = 3 - me->second.team, s->view.change_side(chosen[1]);
+            }
             GameInput in;
             const bool on_foot = dead || me->second.veh < 0;
             const int beat = tick % 300;
@@ -160,6 +165,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
         const GameClient& c = sides[k]->view;
         const auto men = c.soldiers();
         const auto cars = c.vehicles();
+        if (chosen[k]) check(k, "side changed to", men.count(c.me()) ? men.at(c.me()).team : 0, chosen[k], 0);
         check(k, "playing", c.playing(), 1, 0), check(k, "updates of unknown objects", static_cast<double>(c.unknown), 0, 0);
         check(k, "number of players", static_cast<double>(men.size()), static_cast<double>(soldiers.size()), 0);
         check(k, "number of vehicles", static_cast<double>(cars.size()), static_cast<double>(vehicles.size()), 0);
@@ -260,6 +266,7 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
             const SoldierState& r = soldiers[i];
             const std::string who = "shown " + r.name + " ";
             if (static_cast<int>(i) == me) {
+                check(0, who + "side", shown->hud_info().team, r.team, 0);
                 check(0, who + "dead", shown->dead(), r.dead, 0), check(0, who + "vehicle", shown->riding(), ridden(r.veh), 0);
                 check(0, who + "view off the server's, degrees", follow.worst_turn, 0, 5);  // Omaha: 4 for a moment
                 check(0, who + "corrected by the server", follow.compared > 0 || r.dead || r.veh >= 0 || r.lower.find("fall") != std::string::npos, 1, 0);
