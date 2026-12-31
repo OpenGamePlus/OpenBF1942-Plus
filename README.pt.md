@@ -78,7 +78,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sem janela: 
 | Controles | |
 |---|---|
 | Mover, olhar | WASD, mouse (capturado; F10 libera), shift anda, espaço pula, 9 abre o paraquedas na queda |
-| Armas | botão esquerdo atira, botão direito dá zoom, R recarrega, 1–9 armas do kit (ou a roda: atirar pega a destacada na barra), com as cargas explosivas o botão direito pega o detonador e atirar as detona; em um veículo o botão direito (ou o 0 do teclado numérico) solta bombas ou dispara a metralhadora coaxial |
+| Armas | botão esquerdo atira, botão direito dá zoom, R recarrega, 1–9 armas do kit (ou a roda: atirar pega a destacada na barra), com as cargas explosivas o botão direito pega o detonador e atirar as detona; as granadas saem com força total no botão esquerdo e, no direito, mais forte quanto mais ele é segurado; em um veículo o botão direito (ou o 0 do teclado numérico) solta bombas ou dispara a metralhadora coaxial |
 | Postura, visão | ctrl esquerdo agacha, Z deita, C ou V primeira / terceira pessoa |
 | Surgimento, mapa | escolha um ponto de surgimento no mapa e uma classe (mouse ou 1–5), depois DONE; Enter abre essa tela a qualquer momento, M mostra o mapa grande, Tab pressionado o placar |
 | Veículos | E entra / sai, 1–8 troca de assento, WASD dirige, o mouse mira as torres |

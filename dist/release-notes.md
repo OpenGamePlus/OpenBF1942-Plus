@@ -8,6 +8,12 @@
 
 `README.txt` in each package has the controls.
 
+**New since v0.5.1:**
+- Grenades go as far as you want: the left button throws at full strength, the right one the harder the longer you hold it. The bar beside the ammunition shows how hard. They leave the hand when the arm has swung, not at the click.
+- The view shakes when you are hit, near explosions, when a machine gun fires and with each step.
+- A round ends with the original's music for the side that won and the one that lost.
+- Bots at the wheel with no flag to take drive to a post and guard it instead of standing where they got in, and give up on a vehicle that is caught on something.
+
 **New since v0.4.0, on screen:**
 - Light, fog, ground and water drawn as the original does; buildings in the level's own colours.
 - Vehicles and soldiers cast shadows; metal and glass mirror the sky; doorways are dark from afar.
@@ -50,6 +56,6 @@ From another PC, use the server PC's address.
 
 Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `play.log` or `server.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
 
-**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign, the internet list, CREATE GAME, video and key settings do nothing yet; no music at the end of a round; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign, the internet list, CREATE GAME, video and key settings do nothing yet; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
 
 Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the Windows zip; on Linux, SDL2 and libepoxy come from your distribution.

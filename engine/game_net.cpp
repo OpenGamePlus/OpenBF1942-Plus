@@ -140,6 +140,7 @@ void Game::shoot(Bot& b, size_t bi, float power) {
     float pos[3], vel[3];
     for (int i = 0; i < 3; ++i) pos[i] = b.pos[i] + d[i] * 0.6f, vel[i] = d[i] * b.weapon.velocity * power;
     pos[1] += eye_height(b.posture);
+    if (b.weapon.fire_delay > 0) b.windup.gone_at = now;
     deviate(vel, b.dev.total, rng, b.in.number > 0 ? b.in.number - 1 : b.in.number);
     b.dev.shot(b.weapon);
     if (opt.client && b.weapon.networked) return;  // the server's own object shows it
@@ -237,6 +238,7 @@ void Game::soldier_view(const Bot& b, SoldierView& v) const {
     v.upper = w.empty() ? "" : upper;
     if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture, b.raised);
     flinching(b.ch, b.last_shot, v);
+    if (b.windup.empty_hand(b.weapon, now)) v.held_parts = 0;
     if (seat) v.lower = seat->lower, v.upper = seat->upper, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
     else if (b.veh < 0) motion_states(b.ch, b.human ? b.move_f : b.moving ? 1.0f : 0.0f, v);
 }
