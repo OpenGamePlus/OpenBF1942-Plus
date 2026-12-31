@@ -3074,6 +3074,7 @@ int main() {
             std::ofstream(mod / "Init.con") << "Game.setMenuMusicFilename \"music/song.bik\"\nGame.setLoadMusicFilename \"../m/music/song.bik\"\n";
             std::ofstream(mod / "Music" / "Song.bik") << "x";
             assert(music_file(game.string(), "m", "game.setMenuMusicFilename") == mod / "Music" / "Song.bik");
+            assert(fs::equivalent(folder_in(game.string(), "mods/M/"), mod) && folder_in(game.string(), "Mods/none") == game / "Mods" / "none");
             assert(music_file(game.string(), "m", "game.setLoadMusicFilename").empty() && music_file(game.string(), "none", "game.setMenuMusicFilename").empty());
             Profiles p;
             p.settings = st, p.load(), p.current = "Custom";

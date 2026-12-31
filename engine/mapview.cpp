@@ -108,7 +108,7 @@ std::string key_token(SDL_Scancode code) {
 std::map<std::string, std::string> all_words(const char* dir, const char* mod) {
     std::map<std::string, std::string> words;
     for (const char* m : {mod, "bf1942"}) {
-        std::ifstream lex(std::filesystem::path(dir) / "Mods" / m / "lexiconAll.dat", std::ios::binary);
+        std::ifstream lex(folder_in(dir, std::string("Mods/") + m) / "lexiconAll.dat", std::ios::binary);
         words.merge(lexicon_parse(std::vector<uint8_t>((std::istreambuf_iterator<char>(lex)), std::istreambuf_iterator<char>())));
     }
     return words;
@@ -405,7 +405,8 @@ void find_mods(const std::filesystem::path& dir, const std::string& current, Mod
 
 // --menu: the original front end from menu/Battlefield (C4: drawn, buttons switch screens; the skirmish screen's
 // calls are run, the other game calls printed). A started skirmish leaves its level, team and settings in sk.
-int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
+// behind: a server's game goes on under its menu, run once a frame until false closes the menu.
+int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function<bool()>& behind = {}) {
     const int failed = sk.failed;
     const bool typed = !sk.password.empty();  // it was not the right one
     const std::string wants = sk.wants, wants_mod = sk.wants_mod;
@@ -438,11 +439,11 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     MemeObject* root = meme.file("Battlefield");
     // the game's side: no menu file sets InitEffect to 0, which starts the opening (background, then the menu after
     // 2 s); unverified, read from menu/Background and menu/BattlefieldMenu
-    // over a paused game there is no opening, and the menu offers to leave it (2: a single player game; 0: a skirmish)
+    // over a paused game there is no opening, and the menu offers to leave it (2: a single player game, 1: a server's; 0: a skirmish, 2: a server's)
     if (MemeObject* v = meme.named("InitEffect"); v && at != MenuAt::Paused) v->fields["value"].num = 0;
     if (MemeObject* v = meme.named("Profile/ShowMainProfile"); v && at != MenuAt::Start) v->fields["value"].num = 0;  // the profile is chosen already
     if (at == MenuAt::Paused)
-        for (auto [name, value] : {std::pair{"Join/Disconnect/ShowDisconnect", 2}, {"StartingGame", 0}, {"FocusEffect/Init/ShowBackground", 1}, {"FocusEffect/Init/AlphaRight", 1}})
+        for (auto [name, value] : {std::pair{"Join/Disconnect/ShowDisconnect", behind ? 1 : 2}, {"StartingGame", behind ? 2 : 0}, {"FocusEffect/Init/ShowBackground", 1}, {"FocusEffect/Init/AlphaRight", 1}})
             if (MemeObject* v = meme.named(name)) v->fields["value"].num = value;
     for (auto& [layer, screen] : paths) {  // as a SetPathAction would
         MemeObject *l = meme.named(layer), *d = meme.named(screen);
@@ -459,7 +460,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     skirmish_levels(vfs, words, sk, levels);
     // Game::getFullVersion, with the number the game's files give
     if (MemeObject* v = meme.named("Version")) {
-        const std::vector<uint8_t> con = whole_file(loose_file(std::filesystem::path(argv[1]) / "Mods" / "bf1942", "init.con"));
+        const std::vector<uint8_t> con = whole_file(loose_file(folder_in(argv[1], "Mods/bf1942"), "init.con"));
         v->fields["value"].str = "BF1942 v" + con_arg({con.begin(), con.end()}, "game.setCustomGameVersion");
     }
     // the profiles, read at the start as the original's MenuManager::initProfile does; unverified: which mod's
@@ -646,6 +647,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
                 if (s.get("password") == "1") servers.looks.back().icon = "Menu/serverinfo/menu_icon_password_16x16.tga";
             }
         }
+        if (behind && !behind()) return kResume;
         // Over a game the menu asks first: yes sets the question's variable to 2 and calls again
         const auto sure = [&](const char* question) {
             const MemeObject* game = meme.named("Join/Disconnect/ShowDisconnect");
@@ -662,7 +664,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             background_name = f.movie, background.reset(), background_start = in.now;
             std::filesystem::path file;
             for (const char* m : {const_cast<const char*>(argv[2]), "bf1942"})
-                if (file.empty() && !f.movie.empty()) file = loose_file(std::filesystem::path(argv[1]) / "Mods" / m, f.movie + ".bik");
+                if (file.empty() && !f.movie.empty()) file = loose_file(folder_in(argv[1], std::string("Mods/") + m), f.movie + ".bik");
             try {
                 if (!file.empty()) background = std::make_unique<Movie>(file);
             } catch (const std::exception& e) {
@@ -817,6 +819,10 @@ struct Online {
     }
 };
 
+struct GivenUp : std::runtime_error {  // Escape while a level loads: back to the menu, no fault to tell of
+    GivenUp() : std::runtime_error("loading given up") {}
+};
+
 // The original's loading screen (menu/LoadMenu) while a level loads: the picture its menu/init.con names with
 // game.setLoadPicture, the level's name and a bar. It draws itself as files are read, until it goes. Escape gives up.
 // shortcut: the bar counts files against what the retail levels read (4,400 to 5,900); the original keeps each level's
@@ -851,7 +857,7 @@ public:
         if (!given_up_ && now - drawn_ < 33 && drawn_ != 0) return;
         SDL_PumpEvents();
         given_up_ |= SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0;
-        if (given_up_) throw std::runtime_error("loading given up");
+        if (given_up_) throw GivenUp();
         drawn_ = now;
         SDL_Window* const other = SDL_GL_GetCurrentWindow();
         const SDL_GLContext game = SDL_GL_GetCurrentContext();
@@ -894,7 +900,7 @@ struct FromMenu {
     Skirmish& sk;
 };
 
-int play_online(int argc, char** argv);
+int play_online(int argc, char** argv, FromMenu* menu = nullptr);
 
 // The server beside this program (obf_server), for a game created in the menu; it ends with this object, or with us.
 class OwnServer {
@@ -1025,12 +1031,15 @@ bool join_from_menu(int argc, char** argv, Skirmish& sk) {
     if (!sk.host.empty()) try {
             own = start_server(argv, sk, std::any_of(argv + 4, argv + argc, [](const char* s) { return !std::strcmp(s, "--shot"); }));
             if (sk.dedicated) return false;
+        } catch (const GivenUp&) {
+            sk.join.clear();
+            return true;
         } catch (const std::exception& e) {
             std::fprintf(stderr, "error: %s\n", e.what());
             sk.join.clear(), sk.host.clear(), sk.failed = 1;
             return true;
         }
-    if (!sk.join_mod.empty() && sk.join_mod.find_first_of("/\\:") == std::string::npos && std::filesystem::is_directory(std::filesystem::path(argv[1]) / "Mods" / sk.join_mod)) mod = sk.join_mod;
+    if (!sk.join_mod.empty() && sk.join_mod.find_first_of("/\\:") == std::string::npos && std::filesystem::is_directory(folder_in(argv[1], "Mods/" + sk.join_mod))) mod = sk.join_mod;
     std::vector<std::string> args = {argv[0], argv[1], mod, "--connect", sk.join};
     if (!sk.password.empty()) args.insert(args.end(), {"--password", sk.password});
     sk.wants = sk.join, sk.wants_mod = sk.join_mod, sk.failed = 0;
@@ -1041,10 +1050,12 @@ bool join_from_menu(int argc, char** argv, Skirmish& sk) {
     for (std::string& s : args) a.push_back(s.data());
     sk.join.clear(), sk.join_mod.clear();
     try {
-        return play_online(static_cast<int>(a.size()), a.data()) != kClosed;
+        FromMenu from{argc, argv, sk};
+        return play_online(static_cast<int>(a.size()), a.data(), &from) != kClosed;
     } catch (const JoinFailed& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         sk.failed = e.why;
+    } catch (const GivenUp&) {
     } catch (const std::exception& e) {  // no address, or a level that does not load
         std::fprintf(stderr, "error: %s\n", e.what());
         sk.failed = 1;
@@ -1347,17 +1358,29 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         if (pause && running) {  // the original's: a single player game stands still and silent behind its menu
             const Uint32 from = SDL_GetTicks();
             if (audio) SDL_PauseAudioDevice(audio, 1);
-            const int r = run_menu(menu->argc, menu->argv, menu->sk, MenuAt::Paused);
+            const Skirmish joined = menu->sk;
+            Uint64 then = SDL_GetPerformanceCounter();
+            const auto behind = [&] {  // a server's goes on, with nobody at our controls
+                online->poll();
+                if (online->round != round) return false;
+                const Uint64 at = SDL_GetPerformanceCounter();
+                const float dt = static_cast<float>(at - std::exchange(then, at)) / static_cast<float>(SDL_GetPerformanceFrequency());
+                online->follow.step(online->view, online->link, game, {}, static_cast<float>(SDL_GetTicks() - start) / 1000.0f, dt);
+                game.pose();
+                return true;
+            };
+            const int r = run_menu(menu->argc, menu->argv, menu->sk, MenuAt::Paused, online ? std::function<bool()>(behind) : nullptr);
             if (r != kResume) {  // given up, another skirmish chosen, or the program closed
                 closed = r == 0 && menu->sk.start.empty() && menu->sk.join.empty() && menu->sk.mod.empty();
                 break;
             }
+            menu->sk = joined;
             window.take();
             profile.load(), sounds.mixer.volume = master_volume(profile), use_options();  // they may have changed there
             if (!controls.load(argv[1], argv[2])) controls.load(argv[1], "bf1942");
             actx.last = 0;
             if (audio) SDL_PauseAudioDevice(audio, 0);
-            const Uint32 away = SDL_GetTicks() - from;
+            const Uint32 away = online ? 0 : SDL_GetTicks() - from;
             start += away, next_at += next_at ? away : 0;
             last = SDL_GetPerformanceCounter(), look = false;
         }
@@ -1524,7 +1547,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
 }
 
 // --connect: waits for the server's level, plays it, and again with the next.
-int play_online(int argc, char** argv) {
+int play_online(int argc, char** argv, FromMenu* menu) {
     const std::string dir = argv[1], mod = argv[2];
     std::string to, password, name = Controls::player_name(argv[1], argv[2]);
     if (name.empty()) name = Controls::player_name(argv[1], "bf1942");
@@ -1556,7 +1579,7 @@ int play_online(int argc, char** argv) {
         args.insert(args.end(), rest.begin(), rest.end());
         std::vector<char*> a;
         for (std::string& s : args) a.push_back(s.data());
-        const int r = run(static_cast<int>(a.size()), a.data(), &online);
+        const int r = run(static_cast<int>(a.size()), a.data(), &online, menu);
         if (r != kNext) return r;
     }
 }

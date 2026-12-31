@@ -20,6 +20,7 @@ Playing
    The profile panel (USE, NEW, DELETE) saves to your game's
    Mods\bf1942\Settings, as the original does. Esc in the game pauses
    it and shows the menu; Esc again goes on, END CURRENT GAME leaves it.
+   A game on a server goes on behind the menu; DISCONNECT leaves it.
    To start a level directly, from a command prompt in this folder:
 
      play.bat Wake --play 1

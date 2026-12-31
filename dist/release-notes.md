@@ -11,6 +11,7 @@
 **New since v0.5.1:**
 - MULTIPLAY → CREATE GAME works: choose a game type, levels and settings, and START LOCAL opens a server and joins it; friends on the network see it under LOCAL. Bots play in CO-OP, as in the original.
 - CUSTOM GAME lists the mods installed and switches between them.
+- Esc in a game on a server shows the menu, with DISCONNECT, while the game goes on; Esc again goes back.
 - Keys can be changed: OPTIONS → CONTROLS, click a box and press the key (Escape empties it).
 - OPTIONS works: CUSTOMIZE (name, crosshair colour, minimap) and VIDEO (screen size, view distance, shadows, reflections, effects, presets), with DEFAULT and SAVE. The game opens in the size your profile says: the whole screen if that is your desktop's.
 - The menu's lists look and scroll like the original's (bar, wheel), and levels have their proper names.

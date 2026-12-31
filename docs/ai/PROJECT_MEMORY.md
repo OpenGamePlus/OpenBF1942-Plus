@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — The menu over a server's game
+
+- Esc in a game joined or created from the menu shows the menu with DISCONNECT while the game goes on behind it (`behind` in `run_menu`: without it the server drops a silent client).
+- `folder_in` (`engine/vfs.*`) finds a mod's folder whatever its case: map lists and servers name it in lower case, which failed on Linux.
+- Giving up a level's loading (`GivenUp`) goes back to the menu without an error.
+
 ## 2026-12-30 — CREATE GAME and CUSTOM GAME
 
 - `engine/hostgame.*` and `OwnServer` (`engine/mapview.cpp`): START runs `obf_server` as a child process and joins it ([profiles.md](../formats/profiles.md#server-settings)); checked by hidden clicks with conquest and co-op, two at once on neighbouring ports.

@@ -1,5 +1,6 @@
 // Virtual file system over a mod stack. Same rules as tools/conscript.py Vfs.
 #pragma once
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -28,5 +29,9 @@ private:
     std::unordered_map<std::string, RfaEntry> files_;
     std::unordered_map<std::string, std::vector<uint8_t>> mem_;
 };
+
+// A folder below the game's, whatever the case it is written in: "Mods/BF1942/" and a map list's "xpack1" name
+// folders that may be spelt otherwise on Linux. The path as given where there is none.
+std::filesystem::path folder_in(const std::string& game_dir, const std::string& path);
 
 }  // namespace obf

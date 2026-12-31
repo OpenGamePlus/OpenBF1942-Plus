@@ -2,6 +2,7 @@
 
 #include "controls.h"
 
+#include "vfs.h"
 #include <functional>
 #include <map>
 #include <algorithm>
@@ -462,13 +463,13 @@ fs::path loose_file(const fs::path& root, std::string name) {
 }
 
 fs::path music_file(const std::string& dir, const std::string& mod, const std::string& which) {
-    const fs::path root = fs::path(dir) / "Mods" / mod;
+    const fs::path root = folder_in(dir, "Mods/" + mod);
     std::ifstream in(loose_file(root, "init.con"), std::ios::binary);
     return loose_file(root, con_arg({std::istreambuf_iterator<char>(in), {}}, which));
 }
 
 std::string intro_movie(const std::string& dir, const std::string& mod) {
-    std::ifstream in(loose_file(fs::path(dir) / "Mods" / mod, "init.con"), std::ios::binary);
+    std::ifstream in(loose_file(folder_in(dir, "Mods/" + mod), "init.con"), std::ios::binary);
     for (std::string line; std::getline(in, line);) {
         std::istringstream words(line);
         std::string what, whose, file;
@@ -478,8 +479,8 @@ std::string intro_movie(const std::string& dir, const std::string& mod) {
 }
 
 fs::path settings_folder(const std::string& dir, const std::string& mod) {
-    const fs::path own = fs::path(dir) / "Mods" / mod / "Settings";
-    return fs::exists(own / "Profile.con") ? own : fs::path(dir) / "Mods" / "bf1942" / "Settings";
+    const fs::path own = folder_in(dir, "Mods/" + mod) / "Settings";
+    return fs::exists(own / "Profile.con") ? own : folder_in(dir, "Mods/bf1942") / "Settings";
 }
 
 bool Profiles::remove(const std::string& folder) {

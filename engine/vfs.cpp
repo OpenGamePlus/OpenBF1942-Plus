@@ -10,6 +10,20 @@ namespace fs = std::filesystem;
 
 namespace obf {
 
+fs::path folder_in(const std::string& game_dir, const std::string& path) {
+    fs::path p = game_dir;
+    std::istringstream parts(path);
+    for (std::string part; std::getline(parts, part, '/');) {
+        if (part.empty()) continue;
+        fs::path next = p / part;
+        if (!fs::exists(next) && fs::is_directory(p))
+            for (auto& e : fs::directory_iterator(p))
+                if (Vfs::key(e.path().filename().string()) == Vfs::key(part)) next = e.path();
+        p = next;
+    }
+    return p;
+}
+
 std::string Vfs::key(std::string p) {
     for (auto& c : p) c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return p;
@@ -29,7 +43,7 @@ void Vfs::mount(const std::string& mod_dir) {
 }
 
 void Vfs::mount_mod(const std::string& game_dir, const std::string& mod) {
-    fs::path init = fs::path(game_dir) / "Mods" / mod / "init.con";
+    fs::path init = folder_in(game_dir, "Mods/" + mod) / "init.con";
     std::ifstream f(init);
     if (!f) throw std::runtime_error("cannot open " + init.string());
     std::vector<std::string> paths;
@@ -49,21 +63,7 @@ void Vfs::mount_mod(const std::string& game_dir, const std::string& mod) {
         else if (cmd == "game.addmodpath" && in >> arg) paths.push_back(arg);
     }
     if (paths.empty()) paths.push_back("Mods/" + mod + "/");
-    for (auto it = paths.rbegin(); it != paths.rend(); ++it) {
-        // Mod paths are written "Mods/BF1942/" but folders may differ in case on Linux.
-        fs::path p = fs::path(game_dir);
-        std::istringstream parts(*it);
-        std::string part;
-        while (std::getline(parts, part, '/')) {
-            if (part.empty()) continue;
-            fs::path next = p / part;
-            if (!fs::exists(next) && fs::is_directory(p))
-                for (auto& e : fs::directory_iterator(p))
-                    if (key(e.path().filename().string()) == key(part)) next = e.path();
-            p = next;
-        }
-        mount(p.string());
-    }
+    for (auto it = paths.rbegin(); it != paths.rend(); ++it) mount(folder_in(game_dir, *it).string());
 }
 
 std::vector<std::string> Vfs::paths(const std::string& prefix) const {
