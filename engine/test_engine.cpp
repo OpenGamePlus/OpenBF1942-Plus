@@ -2866,6 +2866,27 @@ int main() {
         // the same row again within half a second: the select action; later, or a third time, the focus action
         box->fields["select_action"].obj = call("L/Take");
         for (const auto& [at, called] : {std::pair{0.3f, "L/Take"}, {0.4f, "L/Select"}, {2.0f, "L/Select"}}) li.now = at, assert(menu_layout(frame, li, 800, 600).calls == std::vector<std::string>{called});
+        {  // keys: down moves the list; Enter goes to the screen, but not while a question drawn over it takes any key
+            MenuInput ki;
+            ki.lists["L"].rows = {"a", "b", "c"}, ki.lists["L"].selected = 0;
+            MemeObject* enter = obj("CullEventActionNode", "", {});
+            enter->fields["event"].obj = obj("ExtendedButtonEvent", "", {{"event_type", 1}, {"button_type", 18}});
+            enter->fields["action"].obj = call("L/Enter");
+            MemeObject* any = obj("CullVariableAndEventActionNode", "", {});
+            any->fields["event"].obj = obj("AnyKeyEvent", "", {{"event_type", 1}});
+            any->fields["variable"].obj = obj("BoolData", "Asks", {{"value", 1}});
+            any->fields["action"].obj = obj("RemoveEventAction", "", {});
+            MemeObject* over = obj("SplitNode", "", {});
+            over->fields["split_node"].obj = enter, over->fields["next_node"].obj = any;
+            enter->fields["next_node"].obj = frame;
+            const auto key = [&](int k) { return ki.keys = {k}, menu_layout(over, ki, 800, 600).calls; };
+            assert(key(18).empty() && key(8).empty() && ki.lists["L"].selected == 0);
+            any->fields["variable"].obj->fields["value"].num = 0;
+            assert(key(18) == std::vector<std::string>{"L/Enter"});
+            assert(key(8) == std::vector<std::string>{"L/Select"} && ki.lists["L"].selected == 1);
+            key(12), assert(ki.lists["L"].selected == 2), assert(key(8).empty()), key(6), assert(ki.lists["L"].selected == 1);
+            enter->fields["next_node"].obj = nullptr;
+        }
         {  // a text broken to its rectangle's width and height; a line end counts, the blank it breaks at goes
             MenuInput ti;
             ti.fonts["x.dif"] = d;  // A and the blank are 6 and 3 wide, 7 high

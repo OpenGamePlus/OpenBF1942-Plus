@@ -66,8 +66,11 @@ struct MenuInput {
         std::vector<Look> looks;             // by row; none: as the state's colour
     };
     std::map<std::string, List> lists;
-    // Typing, set by the caller each frame: the text typed (Latin-1) and the edit keys pressed as ButtonEvent button
-    // indices (Cancel 2 for Esc, Leftwards 5, Rightwards 7, Home 9, End 10, Delete 14, Backspace 15, Enter 18).
+    std::string list;  // the one the arrow keys move, if it is drawn; else they move the first drawn
+    // Typing, set by the caller each frame: the text typed (Latin-1) and the keys pressed as ButtonEvent button indices.
+    // For an edit box: Cancel 2 for Esc, Leftwards 5, Rightwards 7, Home 9, End 10, Delete 14, Backspace 15, Enter 18.
+    // Without one, for the screens: Back 3, Leftwards 5, Upwards 6, Rightwards 7, Downwards 8, PageUp 11, PageDown 12,
+    // Delete 14, Tab 16, Enter 18.
     std::string typed;
     std::vector<int> keys;
     // Kept by menu_layout: the edit box (BfEditNode) a click focused, while it is drawn, and its caret (bytes in).

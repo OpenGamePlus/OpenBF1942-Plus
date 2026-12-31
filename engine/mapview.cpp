@@ -413,7 +413,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
     sk = {};
     int result = 0;
     std::string shot;
-    std::vector<std::array<float, 2>> clicks;  // --click x y (repeatable): with --shot, clicks there (menu units) at 4 s, 5 s, ...
+    std::vector<std::array<float, 2>> clicks;  // --click x y, --key button (repeatable): with --shot, clicks there (menu units), or that key (menu.h: keys), at 4 s, 5 s, ...
     std::vector<std::array<std::string, 2>> paths;  // --path layer screen (repeatable): show a screen at the start
     float advance = -1;  // --menu-time s: with --shot, the shot s seconds after the last click, else after 4 s (default: 1 with clicks, else 0)
     std::map<int, std::string> typing;  // --type text: with --shot, typed one frame after the click before it
@@ -424,6 +424,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
         else if (!std::strcmp(argv[i], "--path") && i + 2 < argc) paths.push_back({argv[i + 1], argv[i + 2]}), i += 2;
         else if (!std::strcmp(argv[i], "--click") && i + 2 < argc) clicks.push_back({std::stof(argv[i + 1]), std::stof(argv[i + 2])}), i += 2;
         else if (!std::strcmp(argv[i], "--menu-time") && i + 1 < argc) advance = std::stof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--key") && i + 1 < argc) clicks.push_back({-1, std::stof(argv[++i])});
         else if (!std::strcmp(argv[i], "--type") && i + 1 < argc) typing[40 + 10 * (static_cast<int>(clicks.size()) - 1) + 1] = argv[++i];
         else if (!std::strcmp(argv[i], "--profiles") && i + 1 < argc) profiles.settings = argv[++i];
         else if (!std::strcmp(argv[i], "--gles")) {
@@ -567,6 +568,9 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
     // keys of an edit box, as the menus' button indices (menu.h)
     const std::map<SDL_Keycode, int> edit_keys = {{SDLK_ESCAPE, 2}, {SDLK_LEFT, 5}, {SDLK_RIGHT, 7}, {SDLK_HOME, 9}, {SDLK_END, 10},
                                                   {SDLK_DELETE, 14}, {SDLK_BACKSPACE, 15}, {SDLK_RETURN, 18}, {SDLK_KP_ENTER, 18}};
+    // and those the screens themselves know (Mac client Ref2System::onPreUpdate, with the retail Controls.con)
+    const std::map<SDL_Keycode, int> menu_keys = {{SDLK_BACKSPACE, 3}, {SDLK_LEFT, 5}, {SDLK_UP, 6}, {SDLK_RIGHT, 7}, {SDLK_DOWN, 8}, {SDLK_PAGEUP, 11}, {SDLK_PAGEDOWN, 12},
+                                                  {SDLK_DELETE, 14}, {SDLK_TAB, 16}, {SDLK_RETURN, 18}, {SDLK_KP_ENTER, 18}};
     const Uint32 start = SDL_GetTicks();
     for (int frame = 0, running = 1; running; ++frame) {
         SDL_Event ev;
@@ -609,6 +613,8 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
                 if (auto k = edit_keys.find(ev.key.keysym.sym); k != edit_keys.end()) in.keys.push_back(k->second);
             } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE && !ev.key.repeat)  // a repeat: still held from the game
                 running = 0, result = at == MenuAt::Paused ? kResume : 0;
+            else if (ev.type == SDL_KEYDOWN && (!ev.key.repeat || ev.key.keysym.sym == SDLK_UP || ev.key.keysym.sym == SDLK_DOWN))
+                if (auto k = menu_keys.find(ev.key.keysym.sym); k != menu_keys.end()) in.keys.push_back(k->second);
             if (ev.type == SDL_TEXTINPUT)  // UTF-8 to the fonts' Latin-1; other characters dropped
                 for (const char* t = ev.text.text; *t; ++t) {
                     unsigned char a = static_cast<unsigned char>(t[0]), b = static_cast<unsigned char>(t[1]);
@@ -620,7 +626,9 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
             if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) in.click = true;
             if (ev.type == SDL_MOUSEWHEEL) in.wheel += ev.wheel.y;
         }
-        if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
+        if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size() && clicks[static_cast<size_t>(frame / 10 - 4)][0] < 0)
+            in.keys.push_back(static_cast<int>(clicks[static_cast<size_t>(frame / 10 - 4)][1]));  // --key
+        else if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
             in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = !waits_for_key(meme);
         in.down = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
         if (MemeObject* v = meme.named("Skirmish/SkirmishOverallDifficulty")) {  // the Mac client's SkirmishMenu::update
@@ -1102,7 +1110,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     }
     if (argc < 4) {
         std::fprintf(stderr,
-                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; in a game: pause it behind this menu, and back; profiles from <mod>/Settings, written there);\n"
+                     "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y | --key button]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; in a game: pause it behind this menu, and back; profiles from <mod>/Settings, written there);\n"
                      "  a skirmish started there plays as <level> --play <team> --mode singleplayeraxis|singleplayerallied --skirmish ... (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--kit 0-4] [--shot out.ppm [--sim s]] [--gles]   play on an obf_server\n"
                      "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"

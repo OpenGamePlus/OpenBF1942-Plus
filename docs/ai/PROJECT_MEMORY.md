@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — The menu by keyboard
+
+- The menu files say what each key does; the engine only had to send them ([meme.md](../formats/meme.md), Keys). `--key <button>` presses one in `--shot` runs.
+- Ours: the screen drawn on top is asked first, so that Enter in a question does not start the game behind it.
+
 ## 2026-12-31 — Rounds won
 
 - The server counts them (`GameServer::won_`) and sends them in the score state's own field; the scoreboard shows them. Checked on a two-round game; not with the original client.

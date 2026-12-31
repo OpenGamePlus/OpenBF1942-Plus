@@ -192,7 +192,7 @@ bool host_call(const std::string& call, HostGame& h, Profiles& p, const Meme& me
         if (!name.empty()) h.args.insert(h.args.end(), {"--name", name});
         if (!h.password.empty()) h.args.insert(h.args.end(), {"--password", h.password});
         if (mode != "coop") h.args.push_back("--no-bots");  // as the original's
-    } else return what == "ToggleLevelsListFocus";  // the Tab key: nothing to do here
+    } else return what == "ToggleLevelsListFocus";  // the Tab key, which the menu's files turn off
     return true;
 }
 

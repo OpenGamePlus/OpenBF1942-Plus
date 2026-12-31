@@ -224,6 +224,7 @@ struct Painter {
         } else if (in.click && inside && total && n->num("isselectable") != 0 && mx < bar_x - 4 - off && my > 2 * rh - 12 && my < s.h - 2 * rh + 12) {
             const int row = std::clamp(l.first + static_cast<int>((my - rh) / rh), 0, total - 1);  // under the last row: the last
             const bool twice = row == l.selected && in.now - l.clicked < 0.5f;  // half a second: ours
+            in.list = data->name;
             l.selected = row, l.clicked = twice ? -10 : in.now;
             if (const char* what = twice ? "select_action" : "focus_action"; n->obj(what)) due.push_back(n->obj(what));
         }
@@ -321,6 +322,15 @@ struct Painter {
                 if (c == "BfNavigationButtonNode" && n->obj("current_clicked_index") && num(n->obj("current_clicked_index")) == n->num("index") &&
                     !n->str("clicked_picture").empty())
                     pic = n->str("clicked_picture");
+                MemeObject* lit = c == "BfNavigationButtonNode" ? n->obj("current_mouseover_index") : nullptr;  // the arrow keys move it too
+                if (lit && lit->fields.count("value")) {
+                    float& was = in.started.emplace(n, 0.0f).first->second;
+                    double& at = lit->fields["value"].num;
+                    if (over && was == 0) at = n->num("index");
+                    else if (!over && was != 0 && at == n->num("index")) at = 0;
+                    was = over ? 1.0f : 0.0f;
+                    if (at == n->num("index")) pic = n->str("mouse_over_picture").empty() ? pic : n->str("mouse_over_picture");
+                }
                 if (over && !n->str("mouse_over_picture").empty()) pic = n->str("mouse_over_picture");
                 picture(pic, s);
                 if (over && in.click) {
@@ -432,7 +442,7 @@ struct Painter {
         if (!e) return false;
         if (e->cls == "TypeEvent") return e->num("event_type") == type;  // any button
         if (e->cls == "ButtonEvent" || e->cls == "ExtendedButtonEvent") return e->num("event_type") == type && e->num("button_type") == button;
-        return false;  // shortcut: AnyKeyEvent and keys (arrows, Enter, Back, ...) are not handled; with keyboard input
+        return false;
     }
 
     // An event action node runs its action on a matching event (and, with a variable, while it is true).
@@ -462,6 +472,37 @@ struct Painter {
             send(n->obj("transformed_node"), type, depth + 1);
             send(n->obj("split_node"), type, depth + 1);
         }
+    }
+
+    // A key: the first node that takes it keeps it from the rest, what is drawn last asked first. So a question's
+    // AnyKeyEvent with its RemoveEventAction holds the keys back from the screen under it. (The Mac client's
+    // ButtonPressIterator; it goes in the drawing order, by what was read of it, and the questions would hold nothing back.)
+    // TypeEvents, the buttons' sounds, are the pointer's alone: ours.
+    std::vector<const MemeObject*> boxes = {};  // the lists met, last drawn first
+    bool press(const MemeObject* n, int button, int depth = 0) {
+        if (!n || n->cls.empty() || depth > kMaxNest || ++visits > kMaxVisits) return false;
+        if (n->cls == "CullNode" && n->obj("data") && num(n->obj("data")) == 0) return false;
+        if (press(n->obj("next_node"), button, depth + 1) || press(n->obj("transformed_node"), button, depth + 1) || press(n->obj("split_node"), button, depth + 1)) return true;
+        if (n->cls == "BfNewListBoxNode" && n->num("isselectable") != 0) boxes.push_back(n);
+        const MemeObject* e = n->cls == "CullEventActionNode" || n->cls == "CullVariableAndEventActionNode" ? n->obj("event") : nullptr;
+        if (!e || e->num("event_type") != kButtonPress || e->cls == "TypeEvent" || !(e->cls == "AnyKeyEvent" || matches(e, kButtonPress, button))) return false;
+        if (n->obj("variable") && num(n->obj("variable")) == 0) return false;
+        if (n->obj("action")) due.push_back(n->obj("action"));
+        return true;
+    }
+
+    // A key no screen wanted: the arrows and page keys go through a list's rows.
+    void move_list(int button) {
+        const int by = button == 6 ? -1 : button == 8 ? 1 : button == 11 ? -10000 : button == 12 ? 10000 : 0;  // a page, below
+        const MemeObject* box = nullptr;
+        for (const MemeObject* n : boxes)
+            if (const MemeObject* data = n->obj("listbox_data"); data && in.lists.count(data->name) && !(box && box->obj("listbox_data")->name == in.list)) box = n;
+        if (!by || !box) return;
+        MenuInput::List& l = in.lists[box->obj("listbox_data")->name];
+        const int to = std::clamp(l.selected + std::clamp(by, -std::max(1, l.visible), std::max(1, l.visible)), 0, static_cast<int>(l.rows.size()) - 1);
+        if (l.rows.empty() || to == l.selected) return;
+        l.selected = to, l.first = std::clamp(l.first, to - std::max(1, l.visible) + 1, to);
+        if (box->obj("focus_action")) due.push_back(box->obj("focus_action"));
     }
 
     // A screen's way in (show events) or out (hide events). Phase -2: not begun; -1 .. 0: waiting; 0 .. 1: fading;
@@ -587,7 +628,13 @@ MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
     in.prev_now = in.now;
     Painter p{in, static_cast<float>(w) / kMenuW, static_cast<float>(h) / kMenuH, {}, {}, 0, dt};
     if (!in.down && !in.click) in.drag = nullptr;
+    const bool typing = in.focus != nullptr;
     p.paint(root, {});
+    if (!typing)
+        for (int key : in.keys) {
+            p.boxes.clear(), p.visits = 0;
+            if (!p.press(root, key)) p.move_list(key);
+        }
     if (!p.focus_seen) in.focus = nullptr;  // hidden or gone: typing ends
     for (MemeObject* a : p.due) run(a, in, p.out.calls);
     return std::move(p.out);

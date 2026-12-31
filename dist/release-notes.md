@@ -12,6 +12,7 @@
 - MULTIPLAY → CREATE GAME works: choose a game type, levels and settings, and START LOCAL opens a server and joins it; friends on the network see it under LOCAL. Bots play in CO-OP, as in the original.
 - On a server you can change sides: the AXIS and ALLIED tabs of the spawn screen (Enter).
 - The scoreboard counts the rounds each side has won on a server.
+- The menu works with the keyboard: left and right along the buttons, down to open, Backspace to go back, up and down in the lists, Enter to start or join.
 - CUSTOM GAME lists the mods installed and switches between them.
 - Esc in a game on a server shows the menu, with DISCONNECT, while the game goes on; Esc again goes back.
 - Keys can be changed: OPTIONS → CONTROLS, click a box and press the key (Escape empties it).
