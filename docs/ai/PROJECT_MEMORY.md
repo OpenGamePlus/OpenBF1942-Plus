@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — An icon
+
+- `dist/icon/`: our own drawing (an olive tank and a gold plus), chosen by the maintainer of three; the original's icon is game data and is not used. In both Windows programs as a resource, on the window elsewhere.
+
 ## 2026-12-31 — The view from inside leans, and shells are seen
 
 - Maintainer could not aim from inside a tank: the seat's view kept the horizon level while hull, gun and sight leaned, so turning the turret moved the aim aslant. The view now leans with the seat's `Camera`, in aircraft too.

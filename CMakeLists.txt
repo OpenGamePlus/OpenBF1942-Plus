@@ -56,6 +56,18 @@ target_link_libraries(obf_sim PRIVATE obf)
 add_executable(obf_server engine/server.cpp)
 target_link_libraries(obf_server PRIVATE obf)
 
+# The icon: a resource of the Windows programs (SDL gives it to the window); elsewhere in the program, for its window.
+if(WIN32)
+  target_sources(obf_mapview PRIVATE dist/icon/icon.rc)
+  target_sources(obf_server PRIVATE dist/icon/icon.rc)
+else()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS dist/icon/icon.bmp)
+  file(READ dist/icon/icon.bmp icon HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," icon "${icon}")
+  file(CONFIGURE OUTPUT icon.inc CONTENT "${icon}\n")
+  target_include_directories(obf_mapview PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
 enable_testing()
 add_executable(test_engine engine/test_engine.cpp)
 target_link_libraries(test_engine PRIVATE obf)

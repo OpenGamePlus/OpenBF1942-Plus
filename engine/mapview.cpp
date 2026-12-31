@@ -144,6 +144,12 @@ struct Window {
         if (!shared) shared = SDL_CreateWindow("OpenBF1942-Plus", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
         win = shared;
         if (!win) throw std::runtime_error(SDL_GetError());
+#ifndef _WIN32  // there: the program's own icon
+        static const unsigned char picture[] = {
+#include "icon.inc"
+        };
+        if (SDL_Surface* icon = SDL_LoadBMP_RW(SDL_RWFromConstMem(picture, sizeof picture), 1)) SDL_SetWindowIcon(win, icon), SDL_FreeSurface(icon);
+#endif
         ctx = SDL_GL_CreateContext(win);
         if (!ctx) throw std::runtime_error(SDL_GetError());
         SDL_GL_SetSwapInterval(1);
