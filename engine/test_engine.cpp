@@ -673,37 +673,43 @@ int main() {
         assert(std::fabs(spin[1]) < 0.02f);  // let go, it stops within a second
     }
 
-    // Engine alone (a point mass): a T34 (3.5 x 3.5, 5 gears 0.95 / 0.45, 1 s throttle ramp) runs through its gears to
-    // the top-gear ratio, 3.5 x 3.5 / 0.94 m/s, reaching 5 m/s in 1.2-2.5 s; on 15 degrees it holds a low gear.
+    // Engine alone (a point mass) against the Berlin recording: a T34 reaches 5 and 10 m/s in 1.7 and 3.2 s, a T34-85 in 1.3
+    // and 2.5 s; they end near the top gear's ratio, 3.5 x differential / 0.94 m/s. On 15 degrees a T34 holds a middle gear.
     {
         VehicleDef t34;
-        t34.torque = 3.5f, t34.differential = 3.5f, t34.gears = 5, t34.gear_up = 0.95f, t34.gear_down = 0.45f, t34.throttle_rate = 1;
+        t34.torque = 3.5f, t34.differential = 3.5f, t34.gears = 5, t34.gear_up = 0.95f, t34.gear_down = 0.45f, t34.throttle_rate = 10, t34.tracked = true;
+        VehicleDef t85 = t34;
+        t85.torque = t85.differential = 4;
         assert(std::fabs(engine_ratio(t34, 1) - 3.5f) < 1e-4f && std::fabs(engine_ratio(t34, 5) - 13.032f) < 1e-2f);
-        auto run = [&](float slope_deg, float& t5) {
+        struct Run { float t5 = -1, t10 = -1, v = 0; int gear = 1; };
+        auto run = [&](const VehicleDef& d, float slope_deg) {
             EngineState e;
-            float v = 0, k = engine_drag(t34), g = 14.73f * std::sin(slope_deg * 3.14159265f / 180);
-            t5 = -1;
+            Run r;
+            const float g = 14.73f * std::sin(slope_deg * 3.14159265f / 180);
             for (int i = 0; i < 1200; ++i) {
-                v += (engine_pull(e, t34, 1, v, 1.0f / 60) - k * v * v - g) / 60;
-                if (t5 < 0 && v >= 5) t5 = static_cast<float>(i) / 60;
+                r.v += (engine_pull(e, d, 1, r.v, 1.0f / 60) - g) / 60;
+                if (r.t5 < 0 && r.v >= 5) r.t5 = static_cast<float>(i) / 60;
+                if (r.t10 < 0 && r.v >= 10) r.t10 = static_cast<float>(i) / 60;
             }
-            return std::make_pair(v, e.gear);
+            return r.gear = e.gear, r;
         };
-        float t5 = 0;
-        auto [top, gear] = run(0, t5);
-        assert(gear == 5 && std::fabs(top - 13.03f) < 0.4f && t5 > 1.2f && t5 < 2.5f);
-        auto [climb, low] = run(15, t5);
-        assert(climb > 2 && climb < 8 && low < 4);
+        const Run a = run(t34, 0), b = run(t85, 0), c = run(t34, 15);
+        std::printf("engine: T34 %.2f %.2f s, %.1f m/s; T34-85 %.2f %.2f s, %.1f m/s; 15 deg %.1f m/s in gear %d\n", a.t5, a.t10, a.v, b.t5, b.t10, b.v, c.v, c.gear);
+        assert(std::fabs(a.t5 - 1.7f) < 0.3f && std::fabs(a.t10 - 3.2f) < 0.4f && a.gear == 5 && std::fabs(a.v - 12.9f) < 0.5f);
+        assert(std::fabs(b.t5 - 1.3f) < 0.2f && std::fabs(b.t10 - 2.5f) < 0.3f && b.gear == 5 && std::fabs(b.v - 14.7f) < 0.5f);
+        assert(c.v > 3 && c.v < 9 && c.gear < 5);
         EngineState idle;
-        // Full steer: the inner track runs backwards. Recorded from 11.4 m/s: 9.9 after 0.8 s, 5.5 after 1.5 s, two gears down.
-        t34.tracked = true;
+        // Full steer: the inner track runs backwards. Recorded from 11.4 m/s: 9.9 after 26 ticks, 6.6 after 36, 5.2 after 48.
         EngineState turning{0.92f, 1, 5, 0};
-        float speed = 11.4f, k = engine_drag(t34);
-        for (int i = 0; i < 100; ++i) {
-            if (i == 48) assert(speed > 8.5f && speed < 10.5f && turning.gear == 5);
-            speed += (engine_pull(turning, t34, 1, speed, 1.0f / 60, 1) - k * speed * speed) / 60;
+        float speed = 11.4f, at[3] = {};
+        for (int i = 1; i <= 96; ++i) {
+            speed += engine_pull(turning, t34, 1, speed, 1.0f / 60, 1) / 60;
+            if (i == 52) at[0] = speed;
+            if (i == 72) at[1] = speed;
         }
-        assert(speed > 4 && speed < 8 && turning.gear <= 3);
+        at[2] = speed;
+        std::printf("engine: full steer %.1f %.1f %.1f m/s, gear %d\n", at[0], at[1], at[2], turning.gear);
+        assert(std::fabs(at[0] - 9.9f) < 1 && std::fabs(at[1] - 6.6f) < 1.7f && at[2] < 7.5f && turning.gear <= 3);
         assert(engine_pull(idle, VehicleDef{}, 1, 0, 1.0f / 60) == 0);  // no engine (torque 0): no pull
     }
 
@@ -717,7 +723,7 @@ int main() {
         Physics phys(hm, 128);
         VehicleDef tank;
         tank.mass = 25000, tank.drag = 2, tank.torque = 4, tank.differential = 4, tank.tracked = true;
-        tank.gears = 5, tank.gear_up = 0.95f, tank.gear_down = 0.45f, tank.throttle_rate = 1;
+        tank.gears = 5, tank.gear_up = 0.95f, tank.gear_down = 0.45f, tank.throttle_rate = 10;
         for (int i = 0; i < 6; ++i) {
             WheelDef w;
             w.pos[0] = i & 1 ? 1.2f : -1.2f, w.pos[1] = -0.8f, w.pos[2] = static_cast<float>(i / 2) * 2 - 2;

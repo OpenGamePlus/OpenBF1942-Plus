@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — Tanks and cars pull through their gears as the original's
+
+- The engine's state is integrated as in the Mac client, 30 times a second (its top speeds depend on that step), and the hull gets the average of its wheels' corrections. T34 0 → 5 / 0 → 10: 1.50 / 3.02 s (original 1.7 / 3.2; was 1.65 / 3.97); T34-85 1.35 / 2.65 (1.3 / 2.5; was 1.57 / 3.40), with the recorded jumps at each gear ([vehicles.md](../formats/vehicles.md#gearbox-cars-tanks-partly-verified)).
+- Only `c_PGFEngineGrip` wheels drive, and the throttle takes 0.1 s, not 1 s. Cars take the law unfitted and unmeasured: a Willys tops 30.7 m/s (24.6 before) and rolls on for long when let go. The Omaha climb is now too quick.
+- 36 levels, 2 minutes: boardings 664 → 635, stuck sidesteps 853 → 830, bot deaths 716 → 704, flags taken 41 → 42.
+
 ## 2026-12-30 — Drivers with no flag to take guard a post
 
 - They sat at the wheel where they had boarded: all of them at Battle of Britain, the Allies' tanks at Tobruk until a flag fell. They now follow the strategic AI's order, as those on foot ([weapons.md](../formats/weapons.md)).

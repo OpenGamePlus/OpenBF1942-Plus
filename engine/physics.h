@@ -26,7 +26,7 @@ struct WheelDef {
     float radius = 0.4f;
     float strength = 25, damping = 5;  // setStrength / setDamping
     float steer_deg = 0, steer_rate = 0;  // RotationalBundle on c_PIYaw above the spring: max angle, deg/s
-    bool driven = false;        // under the Engine
+    bool driven = false;        // under the Engine, with c_PGFEngineGrip
 };
 
 // Wing: a flat surface pushing along its normal (local y). Control input deflects it (flap lift).
@@ -139,7 +139,7 @@ struct VehicleDef {
     int gears = 1;                       // setNumberOfGears, 1-5
     float gear_up = 0.7f, gear_down = 0.3f;  // setGearUp / setGearDown: engine states that shift (Mac client defaults)
     float throttle_rate = 0;             // engine input change per second (the Engine's roll setAcceleration /
-                                         // setMaxSpeed); 0: follows the throttle at once
+                                         // setMaxRotation); 0: follows the throttle at once
     bool tracked = false;       // c_ETTank: the engine turns the hull (setInputToYaw) instead of steering wheels
     float turn_rate = 0;        // deg/s at full steer, tracked only
     bool plane = false;         // c_ETPlane: the engine is thrust, wheels roll freely
@@ -176,7 +176,9 @@ struct EngineState {
     float state = 0;  // engine state, -1 .. 1.2: the driven wheels chase state x ratio
     float input = 0;  // throttle as the engine sees it (ramped)
     int gear = 1;
-    float load = 0;   // the wheels' pull on the engine: state settles at 2 (input - load)
+    float load = 0;   // the wheels' pull on the engine: state goes to 2 (input - load)
+    float pull = 0;   // m/s^2 on the hull, held until the next update
+    float wait = 0;   // s until then: the original updates 30 times a second, and its top speeds depend on it
 };
 // Speed per unit of engine state in `gear`, m/s: differential x 3.5 / the gear table at gear / gears.
 float engine_ratio(const VehicleDef& d, int gear);
@@ -184,8 +186,6 @@ float engine_ratio(const VehicleDef& d, int gear);
 // (negative: the engine holds the vehicle back), before wheel grip.
 // steer (tracked vehicles, -1 .. 1) runs one track faster and the other slower or backwards, which slows the hull.
 float engine_pull(EngineState& e, const VehicleDef& d, float throttle, float v, float dt, float steer = 0);
-// Hull drag of a land vehicle, m^-1 (drag acceleration = this x speed^2): balances the full-throttle pull at top speed.
-float engine_drag(const VehicleDef& d);
 
 // FireArms / HandFireArms template and its projectile; empty name if it has none.
 WeaponDef weapon_def(const Con& con, const std::string& name);
