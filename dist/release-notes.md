@@ -9,6 +9,7 @@
 `README.txt` in each package has the controls.
 
 **New since v0.5.1:**
+- The menu's background moves, and the opening movies play as in the original: a key skips each, Escape skips them all. INTRO plays the intro.
 - Grenades go as far as you want: the left button throws at full strength, the right one the harder the longer you hold it. The bar beside the ammunition shows how hard. They leave the hand when the arm has swung, not at the click.
 - Tanks and cars pull away briskly and jump at each gear change, as the original's; jeeps are faster and roll on when you let go.
 - The view shakes when you are hit, near explosions, when a machine gun fires and with each step.

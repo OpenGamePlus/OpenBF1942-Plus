@@ -54,6 +54,10 @@ float music_volume(const Profiles& p);  // the music's own times the master one;
 // The file a mod's init.con names for `which` ("game.setMenuMusicFilename"), whatever its case on disk; empty: none
 std::filesystem::path music_file(const std::string& dir, const std::string& mod, const std::string& which);
 // The Settings folder of a mod's profiles: its own with a Profile.con in it, else bf1942's
+// A file named from a folder with / or \ between, whatever its case; empty without one.
+std::filesystem::path loose_file(const std::filesystem::path& root, std::string name);
+// The INTRO button's movie, from the install: menu.setIntroMoviePath <mod> <file> in the mod's init.con, else Movies/Intro.bik.
+std::string intro_movie(const std::string& dir, const std::string& mod);
 std::filesystem::path settings_folder(const std::string& dir, const std::string& mod);
 
 }  // namespace obf

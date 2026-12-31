@@ -33,6 +33,7 @@ struct MenuInput {
     bool click = false;                                      // left button pressed this frame
     bool down = false;                                       // and still held (a slider's drag)
     float now = 0;                                           // seconds
+    bool movie = false;                                      // the renderer has a picture of the movie asked for ("@movie")
     std::map<const MemeObject*, float> started;              // kept by menu_layout: timeout and variable action nodes' state,
                                                              // pointer in / out of event action nodes
     // Kept by menu_layout too: the last frame's time, the layers' screen transitions and the animations.
@@ -73,6 +74,7 @@ struct MenuInput {
 
 struct MenuFrame {
     std::vector<HudQuad> quads;      // window pixels, in drawing order
+    std::string movie;               // the BfBinkNode playing: its file, without .bik ("Movies/background")
     std::vector<std::string> calls;  // Function objects a click called (the game's side, not implemented)
 };
 

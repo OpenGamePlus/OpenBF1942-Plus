@@ -3135,6 +3135,49 @@ int main() {
         assert(!fs::exists(pr / "Some_Body") && fs::exists(pr / "New_One") && p.list.size() == 2 && list.rows.size() == 2);
         fs::remove_all(st.parent_path());
     }
+    // A Bink picture of 8 x 8: each plane one block of one colour. A cut file, or one of another kind, is refused.
+    {
+        std::vector<uint8_t> f(44 + 8, 0);
+        const auto word = [&](size_t at, uint32_t v) {
+            for (int i = 0; i < 4; ++i) f[at + static_cast<size_t>(i)] = static_cast<uint8_t>(v >> (8 * i));
+        };
+        std::memcpy(f.data(), "BIKi", 4), word(8, 1), word(20, 8), word(24, 8), word(28, 30), word(32, 1), word(44, 53);
+        f[48] = 0, f.resize(52), word(44, 52);
+        std::vector<bool> bits(32, false);
+        const auto put = [&](uint32_t v, int n) {
+            for (int i = 0; i < n; ++i) bits.push_back(v >> i & 1);
+        };
+        for (uint32_t colour : {200u, 90u, 160u}) {  // Y, V, U
+            put(0, 4), put(0, 4);                     // trees: types, those of big blocks
+            for (int i = 0; i < 17; ++i) put(0, 4);   // colours
+            for (int i = 0; i < 4; ++i) put(0, 4);    // patterns, moves, runs
+            put(1, 10), put(1, 1), put(6, 4);         // one block, filled
+            put(0, 9), put(1, 10), put(1, 1), put(colour >> 4, 4), put(colour & 15, 4);
+            for (int n : {10, 10, 10, 10, 10, 10}) put(0, n);
+            while (bits.size() % 32 != 0) bits.push_back(false);
+        }
+        for (size_t i = 0; i < bits.size(); i += 8) {
+            uint8_t b = 0;
+            for (size_t k = 0; k < 8; ++k) b = static_cast<uint8_t>(b | bits[i + k] << k);
+            f.push_back(b);
+        }
+        BinkVideo v(f);
+        assert(v.width == 8 && v.height == 8 && v.fps == 30 && v.pictures() == 1 && v.next() && !v.next());
+        assert(v.plane(0).now[63] == 200 && v.plane(1).now[0] == 160 && v.plane(2).now[0] == 90);
+        const std::vector<uint8_t> px = v.rgba();
+        assert(px.size() == 256 && px[2] > px[1] && px[1] > px[0] && px[3] == 255);  // blue most, red least
+        const auto refused = [](std::vector<uint8_t> file) {
+            try {
+                BinkVideo bad(std::move(file));
+                while (bad.next()) {}
+            } catch (const std::runtime_error&) { return true; }
+            return false;
+        };
+        std::vector<uint8_t> other = f, cut(f.begin(), f.begin() + 46), junk = f;
+        other[3] = 'b';
+        for (size_t i = 56; i < junk.size(); ++i) junk[i] = 0xff;
+        assert(refused(other) && refused(cut) && refused(junk));
+    }
     std::puts("engine tests ok");
     return 0;
 }

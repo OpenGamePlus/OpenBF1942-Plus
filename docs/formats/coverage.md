@@ -25,6 +25,6 @@ Every file type in the retail archives (bf1942 + XPack1 + XPack2) and how far it
 | `.dat` | 50 | — | not decoded | e.g. `loadcounter.dat` (4 bytes) |
 | `ai/*.con` (strategic AI) | 4 per AI level | — | areas, strategies, conditions read; first SAI | [ai.md](ai.md) |
 | no extension | 94 | 1 MB | container and all class layouts in the files decoded (63,730 objects) | menus: `MemeFile 2.0` (DICE serialisation, `dice::meme::*` classes), [meme.md](meme.md) |
-| `.bik` | movies | — | not planned | Bink video, outside the archives |
+| `.bik` | movies, music | — | standard | Bink video, outside the archives; pictures and sound read, [bink.md](bink.md) |
 | `Settings/` scripts (install) | — | — | profiles read and written | player profiles outside the archives, [profiles.md](profiles.md) |
 | `lexiconAll.dat` (install) | — | — | done | menu and radio texts, loose in `Mods/<mod>/`, [hud.md](hud.md#lexiconalldat-texts-loose-in-modsmod) |

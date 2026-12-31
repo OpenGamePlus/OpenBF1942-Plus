@@ -249,8 +249,10 @@ struct Painter {
                 const float part = std::clamp(static_cast<float>(num(n->obj("data")) / most), 0.0f, 1.0f);
                 if (n->num("horizontal_align") != 0) q.w *= part, q.u1 = part;  // shortcut: from the left only, all the menus' own bars need
                 else q.y += q.h * (1 - part), q.h *= part, q.v0 = 1 - part;
-            } else if (c == "BfBinkNode") {  // the movie is not played: its still
+            } else if (c == "BfBinkNode") {  // its still while it does not play (Mac client onPaint)
+                if (num(n->obj("play")) != 0) out.movie = text(n->obj("bink_filename"), in);
                 picture(text(n->obj("background_picture"), in), s);
+                if (!out.movie.empty() && in.movie) out.quads.back().tex = "@movie", out.quads.back().u0 = 0;
             } else if (c == "TextNode" || c == "BfTextNode") {
                 if (const MemeObject* style = n->obj("style")) label(text(n->obj("string"), in), style->str("font_handle"), style->cls, s);
             } else if (c == "BfEditNode" || c == "BfEditNodeInt") {

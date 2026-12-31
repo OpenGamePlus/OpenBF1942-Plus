@@ -245,22 +245,35 @@ float music_volume(const Profiles& p) {  // Mac client BfMenu::updateMusic: volu
     return master_volume(p) * (v.empty() ? 0.5f : std::clamp(static_cast<float>(std::atof(v.c_str())) / 100, 0.0f, 1.0f));
 }
 
-fs::path music_file(const std::string& dir, const std::string& mod, const std::string& which) {
-    const fs::path root = fs::path(dir) / "Mods" / mod;
+fs::path loose_file(const fs::path& root, std::string name) {
     std::error_code ec;
-    const auto inside = [&](const fs::path& at, const std::string& name) {  // whatever the case
-        if (name != "..")
+    const auto inside = [&](const fs::path& at, const std::string& part) {
+        if (part != "..")
             for (const auto& e : fs::directory_iterator(at, ec))
-                if (low(e.path().filename().string()) == low(name)) return e.path();
+                if (low(e.path().filename().string()) == low(part)) return e.path();
         return fs::path();
     };
-    std::ifstream in(inside(root, "init.con"), std::ios::binary);
-    std::string name = con_arg({std::istreambuf_iterator<char>(in), {}}, which);
     std::replace(name.begin(), name.end(), '\\', '/');
     fs::path at = root;
     std::istringstream parts(name);
     for (std::string part; !at.empty() && std::getline(parts, part, '/');) at = inside(at, part);
     return name.empty() || !fs::is_regular_file(at, ec) ? fs::path() : at;
+}
+
+fs::path music_file(const std::string& dir, const std::string& mod, const std::string& which) {
+    const fs::path root = fs::path(dir) / "Mods" / mod;
+    std::ifstream in(loose_file(root, "init.con"), std::ios::binary);
+    return loose_file(root, con_arg({std::istreambuf_iterator<char>(in), {}}, which));
+}
+
+std::string intro_movie(const std::string& dir, const std::string& mod) {
+    std::ifstream in(loose_file(fs::path(dir) / "Mods" / mod, "init.con"), std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream words(line);
+        std::string what, whose, file;
+        if (words >> what >> whose >> file && low(what) == "menu.setintromoviepath" && low(whose) == low(mod)) return file;
+    }
+    return "Movies/Intro.bik";
 }
 
 fs::path settings_folder(const std::string& dir, const std::string& mod) {

@@ -125,19 +125,26 @@ struct Window {
     Window& operator=(const Window&) = delete;
 };
 
-// The menu's or the loading screen's music, over and over, on a device of its own: SDL's audio thread decodes it as it
-// goes (about 1 ms a picture's worth). Silent without the file or a device.
+std::vector<uint8_t> whole_file(const std::filesystem::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// The menu's or the loading screen's music, over and over, or a movie's sound, once, on a device of its own: SDL's audio
+// thread decodes it as it goes (about 1 ms a picture's worth). Silent without the file or a device.
 class Music {
 public:
-    Music(const char* dir, const std::string& mod, const char* which) {
+    Music(const char* dir, const std::string& mod, const char* which)
+        : Music([&] {
+              const std::filesystem::path own = music_file(dir, mod, which);
+              return own.empty() ? music_file(dir, "bf1942", which) : own;
+          }(), true) {}
+    Music(const std::filesystem::path& file, bool again) : again_(again) {
         try {
-            std::filesystem::path file = music_file(dir, mod, which);
-            if (file.empty()) file = music_file(dir, "bf1942", which);
             if (file.empty()) return;
-            std::ifstream in(file, std::ios::binary);
-            song_ = std::make_unique<BinkAudio>(std::vector<uint8_t>(std::istreambuf_iterator<char>(in), {}));
+            song_ = std::make_unique<BinkAudio>(whole_file(file));
         } catch (const std::exception& e) {
-            std::printf("music: %s\n", e.what());
+            if (again) std::printf("music: %s\n", e.what());  // a movie may have no sound
             song_.reset();
             return;
         }
@@ -158,17 +165,71 @@ private:
     void play(float* out, size_t n) {
         const float v = volume;
         if (v <= 0) return std::fill(out, out + n, 0.0f);  // off: it stands still
-        for (int again = 0; ready_.size() < n && again < 2;)
-            if (!song_->next(ready_)) song_->rewind(), ++again;
+        for (int ends = 0; ready_.size() < n && ends < 2;)
+            if (!song_->next(ready_)) {
+                if (!again_) break;
+                song_->rewind(), ++ends;
+            }
         const size_t have = std::min(n, ready_.size());
         for (size_t i = 0; i < have; ++i) out[i] = std::clamp(ready_[i] * v, -1.0f, 1.0f);
         std::fill(out + have, out + n, 0.0f);
         ready_.erase(ready_.begin(), ready_.begin() + static_cast<std::ptrdiff_t>(have));
     }
     std::unique_ptr<BinkAudio> song_;
+    const bool again_;
     std::vector<float> ready_;
     SDL_AudioDeviceID device_ = 0;
 };
+
+// A movie's pictures by the clock, into the renderer's "@movie" texture.
+class Movie {
+public:
+    explicit Movie(const std::filesystem::path& file) : video_(whole_file(file)) {}
+    // The picture for `seconds` after its start; again: over and over. False once it is over.
+    bool show(Renderer& to, float seconds, bool again) {
+        const size_t n = video_.pictures(), due = static_cast<size_t>(std::max(seconds, 0.0f) * video_.fps);
+        if (due >= n && !again) return false;
+        bool fresh = false;
+        for (; done_ <= due; ++done_, fresh = true)
+            if (!video_.next()) video_.rewind(), video_.next();
+        if (fresh) to.movie(video_.width, video_.height, video_.rgba());
+        return true;
+    }
+
+private:
+    BinkVideo video_;
+    size_t done_ = 0;
+};
+
+enum class Watched { Over, Enough, Closed };  // the end or a key; Escape: none of the others either; the window was closed
+
+// A movie over the whole window with its sound; a key or button ends it once it has run `skip` seconds (the Mac client's
+// RenderSetup::renderBink). Escape ends it at once, and those after it: ours.
+Watched watch(const std::filesystem::path& file, float skip, float volume, Window& window, Renderer& renderer) try {
+    Movie movie(file);
+    Music sound(file, false);
+    sound.volume = volume;
+    SDL_ShowCursor(SDL_DISABLE);
+    struct Cursor { ~Cursor() { SDL_ShowCursor(SDL_ENABLE); } } back;
+    for (const Uint32 start = SDL_GetTicks();;) {
+        const float t = static_cast<float>(SDL_GetTicks() - start) / 1000.0f;
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT) return Watched::Closed;
+            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE && !ev.key.repeat) return Watched::Enough;
+            if (((ev.type == SDL_KEYDOWN && !ev.key.repeat) || ev.type == SDL_MOUSEBUTTONDOWN) && t >= skip) return Watched::Over;
+        }
+        if (!movie.show(renderer, t, false)) return Watched::Over;
+        int w = 1, h = 1;
+        SDL_GL_GetDrawableSize(window.win, &w, &h);
+        renderer.clear(w, h);
+        renderer.hud({{0, 0, static_cast<float>(w), static_cast<float>(h), 0, 0, 1, 1, {1, 1, 1, 1}, "@movie"}}, w, h, "");
+        SDL_GL_SwapWindow(window.win);
+    }
+} catch (const std::exception& e) {  // a movie that cannot be read is left out
+    std::printf("movie: %s: %s\n", file.filename().string().c_str(), e.what());
+    return Watched::Over;
+}
 
 constexpr int kWindowW = 1280, kWindowH = 720;
 constexpr int kNext = 3, kClosed = 4;  // run(): the round is over (--maplist, --rounds), the window was closed; Esc is 0
@@ -308,7 +369,6 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
 
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
-    const Uint32 start = SDL_GetTicks();
     int W = shot.empty() ? kWindowW : static_cast<int>(kMenuW), H = shot.empty() ? kWindowH : static_cast<int>(kMenuH);
     Window window(gles, W, H, !shot.empty());
     SDL_Window* win = window.win;
@@ -335,6 +395,24 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             if (id) SDL_CloseAudioDevice(id);
         }
     } close_audio{audio};
+    // The movies of the start, as the game's script lists them: renderer.playBink <file> <seconds before a key ends it>
+    if (at == MenuAt::Start && shot.empty() && !failed && vfs.has("bf1942/game/startup.con")) {
+        std::istringstream lines(text(vfs, "bf1942/game/startup.con"));
+        for (std::string line; std::getline(lines, line);) {
+            std::istringstream words_in(line);
+            std::string what, file;
+            float skip = 0;
+            if (!(words_in >> what >> file >> skip) || lower(what) != "renderer.playbink") continue;
+            const std::filesystem::path movie = loose_file(argv[1], file);
+            if (movie.empty()) continue;
+            const Watched w = watch(movie, skip, master_volume(profiles), window, renderer);
+            if (w == Watched::Closed) return 0;
+            if (w == Watched::Enough) break;
+        }
+    }
+    std::unique_ptr<Movie> background;
+    std::string background_name;
+    float background_start = 0;
     std::optional<Music> music;
     if (shot.empty()) music.emplace(argv[1], argv[2], "game.setMenuMusicFilename");
     const auto set_volume = [&] {
@@ -363,6 +441,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     // keys of an edit box, as the menus' button indices (menu.h)
     const std::map<SDL_Keycode, int> edit_keys = {{SDLK_ESCAPE, 2}, {SDLK_LEFT, 5}, {SDLK_RIGHT, 7}, {SDLK_HOME, 9}, {SDLK_END, 10},
                                                   {SDLK_DELETE, 14}, {SDLK_BACKSPACE, 15}, {SDLK_RETURN, 18}, {SDLK_KP_ENTER, 18}};
+    const Uint32 start = SDL_GetTicks();
     for (int frame = 0, running = 1; running; ++frame) {
         SDL_Event ev;
         in.click = false, in.typed.clear(), in.keys.clear();
@@ -432,6 +511,19 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
         MenuFrame f = menu_layout(root, in, W, H);
+        if (f.movie != background_name) {  // the animated background: the mod's, else bf1942's
+            background_name = f.movie, background.reset(), background_start = in.now;
+            std::filesystem::path file;
+            for (const char* m : {const_cast<const char*>(argv[2]), "bf1942"})
+                if (file.empty() && !f.movie.empty()) file = loose_file(std::filesystem::path(argv[1]) / "Mods" / m, f.movie + ".bik");
+            try {
+                if (!file.empty()) background = std::make_unique<Movie>(file);
+            } catch (const std::exception& e) {
+                std::printf("menu: %s: %s\n", f.movie.c_str(), e.what());
+            }
+        }
+        in.movie = background != nullptr;
+        if (background) background->show(renderer, in.now - background_start, true);
         for (auto& c : f.calls)
             if (c == "Exit/Exit") running = 0;
             else if (c == "Join/Disconnect/Disconnect") running = 0, result = kLeave;
@@ -462,6 +554,15 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             } else if (c == "Join/AddServer/JoinAddServer") {
                 const MemeObject *ip = meme.named("Join/AddServer/IP1"), *port = meme.named("Join/AddServer/Port");
                 if (ip && port && sure("Join/Internet/ShowInternetJoinAddDisconnectConfirm")) sk.join = ip->str("value") + ":" + std::to_string(static_cast<int>(port->num("value"))), running = 0;
+            } else if (c == "PlayIntro") {  // Mac client BfMenu::playIntro
+                const std::filesystem::path movie = loose_file(argv[1], intro_movie(argv[1], argv[2]));
+                if (shot.empty() && !movie.empty()) {
+                    music.reset();
+                    const Watched w = watch(movie, 0, master_volume(profiles), window, renderer);
+                    if (w == Watched::Closed) running = result = 0;
+                    music.emplace(argv[1], argv[2], "game.setMenuMusicFilename");
+                    set_volume();
+                }
             } else if (c == "PostShowEvent") {
                 if (const MemeObject* v = meme.named("IsMainMenu"); post_show == 0 && v && v->num("value") == 0) post_show = 2;
             }

@@ -499,6 +499,7 @@ struct Renderer::Impl {
     GLuint fx_prog = 0, fx_vao = 0, fx_vbo = 0;
     std::unique_ptr<Effects> fx1p;  // the first-person muzzle flash, at the 1p weapon (drawn with the arms)
     float fx1p_shot = -1, fx1p_clock = -1;
+    GLuint movie_tex = 0;
     GLuint minimap_tex = 0;  // the colour tiles shrunk to one texture, water tinted: row = z, column = x
 };
 
@@ -1559,7 +1560,7 @@ void main() {
                                    q.rgba[0], q.rgba[1], q.rgba[2], q.rgba[3]});
             }
         }
-        glBindTexture(GL_TEXTURE_2D, tex.empty() ? p.hud_tex : tex == "@minimap" ? p.minimap_tex : p.textures->get(tex));
+        glBindTexture(GL_TEXTURE_2D, tex.empty() ? p.hud_tex : tex == "@minimap" ? p.minimap_tex : tex == "@movie" ? p.movie_tex : p.textures->get(tex));
         if (!tex.empty() && tex != "@minimap") {  // HUD art: no wrap, or the far edge bleeds in as a thin line
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -1572,6 +1573,16 @@ void main() {
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
     glUseProgram(p.prog);
+}
+
+void Renderer::movie(int w, int h, const std::vector<uint8_t>& rgba) {
+    if (!p_->movie_tex) glGenTextures(1, &p_->movie_tex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, p_->movie_tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 }
 
 void Renderer::save_ppm(const std::string& path, int w, int h) const {

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The menu's movies play
+
+- `engine/bink.*` decodes Bink pictures too (ours, checked against ffmpeg on the 12 movies: [bink.md](../formats/bink.md)). The menu's background moves, each mod's its own.
+- The opening movies play as `startup.con` lists them, each with the seconds before a key ends it; INTRO plays the mod's. Escape leaves out the rest (ours). Not listened to yet.
+
 ## 2026-12-30 — Tanks and cars pull through their gears as the original's
 
 - The engine's state is integrated as in the Mac client, 30 times a second (its top speeds depend on that step), and the hull gets the average of its wheels' corrections. T34 0 → 5 / 0 → 10: 1.50 / 3.02 s (original 1.7 / 3.2; was 1.65 / 3.97); T34-85 1.35 / 2.65 (1.3 / 2.5; was 1.57 / 3.40), with the recorded jumps at each gear ([vehicles.md](../formats/vehicles.md#gearbox-cars-tanks-partly-verified)).
