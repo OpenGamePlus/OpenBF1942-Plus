@@ -55,7 +55,7 @@ The original opens on the profile panel whether a profile exists or not: the `Pr
 
 `Profiles/<p>/Sound.con` holds `game.setDisableSound`, `game.setMasterVolume` and `game.setMenuMusicVolume` (0–100), `game.setMusicOnOff`, `game.setQuality` and `game.setSoundDetail`: the menu's `Options/Sound/…` variables, loaded and saved by `Options/Sound/LoadSoundOptions` and `SaveSoundOptions`. `Controls/Infantry.con`, `Land.con` and `Air.con` hold `game.set<Inf|LandSea|Air>MouseSensitivity` (0–1) and `…MouseInvert`, saved with the key bindings by `Options/Controls/SaveAllControls`.
 
-The engine (`options_call`) loads and saves these; of them the master and music volumes, both switches and the mouse take effect. That the volume is linear is **unverified**. The key boxes stay empty: keys are changed in the original game or in the files.
+The engine (`options_call`) loads and saves these; of them the master and music volumes, both switches and the mouse take effect. That the volume is linear is **unverified**.
 
 General (`GeneralOptions.con`, `Options/General/…` and `CrossHair/…`; names and ranges from the Mac client's `GeneralOptions` and the retail files):
 
@@ -80,6 +80,22 @@ Video (`Video.con`, `Options/Video/…`; Mac client `VideoOptions`, `RenderSetup
 | `game.setPerformance` | 0 custom, 1 low, 2 medium, 3 high | yes |
 
 `Options/Video/ChangeVideoPerformance` runs `Settings/Default/Video{Low,Medium,High}.con`; leaving "custom" first writes its values to the profile's `VideoCustom.con`, read again when it is chosen. Every page's `Default…` call takes the values of `Profiles/Default` and saves them. Unlike the original, neither changes the display mode (those files say 800 × 600).
+
+### Keys
+
+The controls page (`Options/Controls/…`) numbers 83 actions, each with a primary and an alternate key: `Common/Index/EnterExitIndex` is 0 and so on (the `…Index` variables hold the numbers), and `Key/PrimaryKeyList` and `AlternateKeyList` the texts by number. The four files have, per control map (`ControlMap.create <map>`; `Common.con` `defaultGameControlMap` with the menus' `c_GI…` inputs and `defaultPlayerInputControlMap`; `Infantry.con` the latter; `Land.con` `LandSeaPlayerInputControlMap`; `Air.con` `AirPlayerInputControlMap`), a line per input. The common keys stand in all four. A `1` after the arguments makes the line the alternate:
+
+| Command (`ControlMap.` before, a `1` after for an alternate) | For |
+|---|---|
+| `addKeyToTriggerMapping <input> IDFKeyboard <key> <mode>`, `addButtonToTriggerMapping <input> IDFMouse <button> <mode>` | a key or button; mode `c_CMPushAndHold` or `c_CMNonRepetive` |
+| `addKeysToAxisMapping <input> IDFKeyboard <+> <->`, `addButtonsToAxisMapping <input> IDFMouse <+> <->` | the two ways of `c_PIThrottle`, `c_PIYaw`, `c_PIPitch`, `c_PIRoll` |
+| `addKeyAndButtonToAxisMapping <input> IDFKeyboard <+> IDFMouse <->`, `addButtonAndKeyToAxisMapping <input> IDFMouse <+> IDFKeyboard <->` | the same, mixed |
+| `addAxisToAxisMapping <input> IDFMouse IDAxis_0 or 1 <inverted>` | the mouse itself |
+| `addAxisToTriggerMapping <up> <down> IDFMouse IDAxis_2` | the wheel |
+
+A click on a box sets `WaitForKey`, `ActiveKey` and `Alternate`; the next key, mouse button, wheel turn or flick of the mouse goes there (Mac client `Controls::handleControlsInput`). Escape empties the box, the key left of 1 is refused with a message. A mouse axis takes both ways of its pair; the same key in both boxes stays once; an alternate without a primary becomes the primary. Keys used twice among those that count together (common and one of the pages) show a warning when the pointer is on their box; nothing is unbound. Names of keys come from the lexicon (`IDKey_Space`, `Mouse_IDButton_0`, `MWheelUp`), letters, digits and F keys as they are.
+
+`KeyMap` (`engine/controls.*`) reads and writes them, keeping every line it does not know in place. Which input a number is follows from the row it is on and the Default profile's keys (the original's table is data we have not read): the camera rows read their number from a variable of another name (INSIDE from `ChaseRearIndex`). Number 77 is on two rows, AIR's fourth position and LAND & SEA's depth charge: ours is the first. Unlike the original, a mouse axis goes only to actions in pairs, and joystick lines are kept but not taken or used.
 
 ## In the engine
 

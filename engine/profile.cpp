@@ -135,12 +135,16 @@ std::string Profiles::options(const std::string& file) const {
     return "";
 }
 
-bool Profiles::set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values) {
+bool Profiles::set_file(const std::string& file, const std::function<std::string(const std::string& old)>& change) {
     const auto e = std::find_if(list.begin(), list.end(), [&](const Entry& x) { return low(x.folder) == low(current); });
     if (e == list.end()) return false;
     const std::optional<std::string> old = read(settings / "Profiles" / e->folder / file);
-    if (!old) return false;
-    std::istringstream in(*old);
+    return old && write(settings / "Profiles" / e->folder / file, change(*old));
+}
+
+bool Profiles::set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values) {
+    return set_file(file, [&](const std::string& old) {
+    std::istringstream in(old);
     std::string body;
     std::vector<bool> put(values.size());
     for (std::string l; std::getline(in, l);) {
@@ -154,7 +158,8 @@ bool Profiles::set_options(const std::string& file, const std::vector<std::pair<
     }
     for (size_t i = 0; i < values.size(); ++i)
         if (!put[i]) body += values[i].first + " " + values[i].second + "\n";
-    return write(settings / "Profiles" / e->folder / file, body);
+    return body;
+    });
 }
 
 namespace {
@@ -255,7 +260,55 @@ std::string mode_row(const std::string& value) {
 
 }  // namespace
 
-bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& modes) {
+namespace {
+
+constexpr const char* kKeyFile[4] = {"Controls/Common.con", "Controls/Infantry.con", "Controls/Land.con", "Controls/Air.con"};
+
+std::string word(const std::map<std::string, std::string>& words, const std::string& key) {
+    const auto w = words.find(key);
+    return w == words.end() ? key : w->second;
+}
+
+// The menu's list of 83 values: fill(i, value) for each it has
+void each_of(const Meme& meme, const char* list, const std::function<void(int, MemeObject::Value&)>& fill) {
+    if (MemeObject* l = meme.named(list))
+        for (size_t i = 0; i < l->fields["data_list"].list.size() && i < KeyMap::kActions; ++i)
+            if (MemeObject* v = l->fields["data_list"].list[i]) fill(static_cast<int>(i), v->fields["value"]);
+}
+
+void show_keys(const Profiles& p, const Meme& meme, const std::map<std::string, std::string>& words) {
+    for (const bool alternate : {false, true})
+        each_of(meme, alternate ? "Options/Controls/Key/AlternateKeyList" : "Options/Controls/Key/PrimaryKeyList", [&](int i, MemeObject::Value& v) {
+            v.str = word(words, p.keys.keys[alternate][i]);
+            if (v.str.rfind("IDKey_", 0) == 0) v.str = v.str.substr(6);  // letters, digits, F1 to F12: not in the lexicon
+        });
+}
+
+}  // namespace
+
+bool waits_for_key(const Meme& meme) {
+    const MemeObject* v = meme.named("Options/Controls/WaitForKey");
+    return v && v->num("value") != 0;
+}
+
+void take_key(const std::string& key, Profiles& p, const Meme& meme, const std::map<std::string, std::string>& words) {
+    const MemeObject *which = meme.named("Options/Controls/Key/ActiveKey"), *alternate = meme.named("Options/Controls/Alternate");
+    if (which && alternate) p.keys.set(static_cast<int>(which->num("value")), alternate->num("value") != 0, key);
+    if (MemeObject* v = meme.named("Options/Controls/WaitForKey")) v->fields["value"].num = 0;
+    show_keys(p, meme, words);
+}
+
+void show_conflicts(const Profiles& p, const Meme& meme, const std::map<std::string, std::string>& words) {
+    const MemeObject* tab = meme.named("Options/Controls/Tab");
+    if (!tab) return;
+    bool clash[2][KeyMap::kActions];
+    p.keys.conflicts(static_cast<int>(tab->num("value")), clash);
+    for (const bool alternate : {false, true})
+        each_of(meme, alternate ? "Options/Controls/Conflict/AlternateConflictList" : "Options/Controls/Conflict/PrimaryConflictList", [&](int i, MemeObject::Value& v) { v.num = clash[alternate][i]; });
+    if (MemeObject* v = meme.named("Options/Controls/Conflict/ConflictText")) v->fields["value"].str = word(words, "CONTROLS_CONFLICT_DETECTED");
+}
+
+bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& modes, const std::map<std::string, std::string>& words) {
     // Default...: the values of Profiles/Default, then saved (the original's; ours keeps the display mode)
     const size_t word = call.rfind("/Default");
     if (word != std::string::npos) {
@@ -263,9 +316,9 @@ bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuIn
         const std::string own = p.current;
         const MenuInput::List kept = modes;
         p.current = "Default", p.list.push_back({"Default", ""});  // not among the profiles otherwise
-        const bool known = options_call(page + "Load" + what, p, meme, modes);
+        const bool known = options_call(page + "Load" + what, p, meme, modes, words);
         p.current = own, p.list.pop_back(), modes = kept;
-        return known && options_call(page + "Save" + what, p, meme, modes);
+        return known && options_call(page + "Save" + what, p, meme, modes, words);
     }
     const auto of_profile = [&](const char* file) { return p.options(file); };
     const auto save = [&](const std::map<std::string, Lines>& files) {
@@ -275,8 +328,17 @@ bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuIn
     MemeObject *const performance = meme.named("Options/Video/Performance"), *const player = meme.named("Options/General/PlayerName");
     if (call == "Options/Sound/LoadSoundOptions") load_options(kSound, meme, of_profile);
     else if (call == "Options/Sound/SaveSoundOptions") save(option_lines(kSound, meme));
-    else if (call == "Options/Controls/LoadAllControls") load_options(kControls, meme, of_profile);
-    else if (call == "Options/Controls/SaveAllControls") save(option_lines(kControls, meme));
+    else if (call == "Options/Controls/LoadAllControls") {
+        load_options(kControls, meme, of_profile);
+        std::string files[4];
+        for (int i = 0; i < 4; ++i) files[i] = p.options(kKeyFile[i]);
+        p.keys.load(files), show_keys(p, meme, words);
+        if (MemeObject* v = meme.named("Options/Controls/WaitForKey")) v->fields["value"].num = 0;
+    } else if (call == "Options/Controls/SaveAllControls") {
+        save(option_lines(kControls, meme));
+        for (int i = 0; i < 4; ++i)
+            if (!p.set_file(kKeyFile[i], [&](const std::string& old) { return p.keys.saved(i, old); })) std::printf("menu: %s was not saved (no current profile, or not writable)\n", kKeyFile[i]);
+    }
     else if (call == "Options/General/LoadGeneralOptions") {
         load_options(kGeneralPage, meme, of_profile);
         const std::string file = p.options("GeneralOptions.con");

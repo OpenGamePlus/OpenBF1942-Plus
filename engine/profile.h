@@ -2,12 +2,15 @@
 // Settings/Profiles/ with its options. The menu's Profile/... game calls on them. Spec: docs/formats/profiles.md
 #pragma once
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "meme.h"
 #include "menu.h"
+#include "controls.h"
 
 namespace obf {
 
@@ -17,6 +20,7 @@ struct Profiles {
     struct Entry {
         std::string folder, player;  // player: its GeneralOptions.con's player name
     };
+    KeyMap keys;              // the controls page's, from Load to Save
     int performance = 0;      // the video page's last choice of Options/Video/Performance (0: custom)
     std::vector<Entry> list;  // the folders under Profiles/ but Default, sorted with case ignored
 
@@ -30,6 +34,7 @@ struct Profiles {
     // lines (command, value) replaced or added, the others kept. False when not written,
     // so also when the file is there and cannot be read.
     std::string options(const std::string& file) const;
+    bool set_file(const std::string& file, const std::function<std::string(const std::string& old)>& change);  // likewise, as a whole
     bool set_options(const std::string& file, const std::vector<std::pair<std::string, std::string>>& values);
     // Delete a profile folder; refused (false) for Custom, Default, the current one and anything not a folder under
     // Profiles/.
@@ -47,8 +52,14 @@ bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map);
 
 // The options' screens: Options/{Sound,General,Video}/{Load,Save,Default}...Options, Options/Controls/{Load,Save,Default}AllControls, between the current profile's files and the menu's variables, and Options/Video/ChangeVideoPerformance.
 // modes: Options/Video/DisplayModeList, its rows ("1920x1080x32") the caller's. False for other calls.
-// shortcut: of the controls only the mouse's sensitivity and inversion; the keys once the menu can change them.
-bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& modes);
+// words: the lexicon, for the keys' names.
+bool options_call(const std::string& call, Profiles& p, const Meme& meme, MenuInput::List& modes, const std::map<std::string, std::string>& words = {});
+// The controls page waits for a key (Options/Controls/WaitForKey): the one pressed, as KeyMap names it, goes to the box
+// clicked; "" empties it.
+bool waits_for_key(const Meme& meme);
+void take_key(const std::string& key, Profiles& p, const Meme& meme, const std::map<std::string, std::string>& words);
+// Which keys clash on the tab shown, for the warning over their boxes; each frame.
+void show_conflicts(const Profiles& p, const Meme& meme, const std::map<std::string, std::string>& words);
 // What the general and video options say of the game's picture; without a profile, the original's best.
 struct Look {
     int width = 0, height = 0;  // the display mode; 0: none given

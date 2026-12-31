@@ -48,4 +48,26 @@ public:
     bool held(const std::string& map, const std::string& input, const Down& down) const;
 };
 
+// The key bindings as the options' menu edits them: 83 actions with a primary and an alternate key each, of a profile's
+// four files (Common, Infantry, Land, Air). Spec: docs/formats/profiles.md (Keys)
+class KeyMap {
+public:
+    static constexpr int kActions = 83;  // the menu's Options/Controls/<page>/Index/... numbers
+    // "" unbound, else a name of the lexicon: IDKey_W, Mouse_IDButton_0, MWheelUp, Mouse_IDAxis_0, Joystick_...
+    std::string keys[2][kActions];  // primary, alternate
+
+    void load(const std::string files[4]);
+    // One of the files (0 to 3, in that order) with these bindings in it; its other lines stay.
+    std::string saved(int file, const std::string& old) const;
+    // As the menu does when a key is pressed: an axis takes both ways of an action pair, an alternate without a primary
+    // becomes the primary, and the same key twice stays once.
+    void set(int action, bool alternate, const std::string& key);
+    static bool paired(int action);  // half of an axis (forward and back, ...): these can be an axis of the mouse
+    // Which keys another action has too, among those that count on a tab (1 common, 2 infantry, 3 land and sea, 4 air).
+    void conflicts(int tab, bool out[2][kActions]) const;
+
+private:
+    bool inverted_[2][kActions] = {};  // an axis' last number in the file
+};
+
 }  // namespace obf

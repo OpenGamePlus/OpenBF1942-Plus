@@ -58,11 +58,35 @@ SDL_Scancode scancode(const std::string& name) {
     static const std::map<std::string, const char*> rename = {
         {"enter", "Return"}, {"arrowup", "Up"}, {"arrowdown", "Down"}, {"arrowleft", "Left"}, {"arrowright", "Right"},
         {"leftshift", "Left Shift"}, {"rightshift", "Right Shift"}, {"leftctrl", "Left Ctrl"}, {"rightctrl", "Right Ctrl"},
-        {"leftalt", "Left Alt"}, {"rightalt", "Right Alt"}, {"grave", "`"}, {"capital", "CapsLock"}, {"numpadenter", "Keypad Enter"}};
+        {"leftalt", "Left Alt"}, {"rightalt", "Right Alt"}, {"grave", "`"}, {"capital", "CapsLock"}, {"numpadenter", "Keypad Enter"},
+        {"apostrophe", "'"}, {"backslash", "\\"}, {"comma", ","}, {"period", "."}, {"slash", "/"}, {"semicolon", ";"}, {"equals", "="}, {"minus", "-"},
+        {"leftbracket", "["}, {"rightbracket", "]"}, {"decimal", "Keypad ."}, {"divide", "Keypad /"}, {"multiply", "Keypad *"}, {"add", "Keypad +"},
+        {"subtract", "Keypad -"}, {"numpadcomma", "Keypad ,"}};
+    if (name == "oem_102") return SDL_SCANCODE_NONUSBACKSLASH;
     std::string sdl = name;
     if (auto r = rename.find(name); r != rename.end()) sdl = r->second;
     else if (name.rfind("numpad", 0) == 0) sdl = "Keypad " + name.substr(6);
     return cache[name] = SDL_GetScancodeFromName(sdl.c_str());
+}
+
+void show_error(const Meme& meme, const std::map<std::string, std::string>& words, const std::string& what) {  // BfMenu::showErrorDialog
+    const auto w = words.find(what);
+    if (MemeObject* v = meme.named("InfoErrorMessage/ErrorText")) v->fields["value"].str = w == words.end() ? what : w->second;
+    if (MemeObject* v = meme.named("InfoErrorMessage/ShowErrorText")) v->fields["value"].num = 1;
+}
+
+// The other way, for the keys the original's controls page takes (Mac client Controls::handleControlsInput); "" for others
+std::string key_token(SDL_Scancode code) {
+    static const char* const names[] = {
+        "Apostrophe", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "Add", "Backslash", "Backspace", "Capital", "Comma", "Decimal", "Delete", "Divide", "End", "Enter", "Equals",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Home", "Insert", "LeftAlt", "LeftBracket", "LeftCtrl", "LeftShift", "Minus", "Multiply", "Numlock",
+        "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9", "NumpadComma", "NumpadEnter", "OEM_102", "PageDown", "PageUp",
+        "Pause", "Period", "PrintScreen", "RightAlt", "RightBracket", "RightCtrl", "RightShift", "ScrollLock", "Semicolon", "Slash", "Space", "Subtract", "Tab"};
+    for (const char* n : names)
+        if (scancode(lower(n)) == code) return std::string("IDKey_") + n;
+    for (char c : std::string("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+        if (scancode(lower(std::string(1, c))) == code) return std::string("IDKey_") + c;
+    return "";
 }
 
 // The mod's lexicon, then bf1942's for the keys it lacks (xpack2's has few); loose files of the mod folders.
@@ -419,6 +443,9 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
     Window window(gles, W, H, !shot.empty());
     SDL_Window* win = window.win;
     if (shot.empty()) show_mode(win, look_of(profiles));
+    if (MemeObject* v = meme.named("Options/Controls/WaitForKey")) v->fields["value"].num = 0;
+    float flick_start = 0;
+    int flick[2] = {};
     MenuInput::List& modes = in.lists["Options/Video/DisplayModeList"];
     modes.columns = {200}, modes.rows = display_modes(win);
     Renderer renderer(vfs);
@@ -509,6 +536,25 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
                 running = result = 0;
                 break;
             }
+            if (waits_for_key(meme)) {  // the controls page takes the next key or button (Mac client Controls::handleControlsInput)
+                static const std::map<int, const char*> buttons = {{SDL_BUTTON_LEFT, "0"}, {SDL_BUTTON_RIGHT, "1"}, {SDL_BUTTON_MIDDLE, "2"}, {SDL_BUTTON_X1, "3"}, {SDL_BUTTON_X2, "4"}};
+                if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+                    const std::string token = key_token(ev.key.keysym.scancode);
+                    const bool none = ev.key.keysym.scancode == SDL_SCANCODE_ESCAPE, bad = ev.key.keysym.scancode == SDL_SCANCODE_GRAVE;
+                    if (!token.empty() || none || bad) take_key(token, profiles, meme, words);  // Escape empties the box
+                    if (bad) show_error(meme, words, "CONFIRMATION_ILLEGAL_BUTTON_ERROR");
+                } else if (ev.type == SDL_MOUSEBUTTONDOWN) {
+                    if (const auto b = buttons.find(ev.button.button); b != buttons.end()) take_key(std::string("Mouse_IDButton_") + b->second, profiles, meme, words);
+                } else if (ev.type == SDL_MOUSEWHEEL && ev.wheel.y) take_key(ev.wheel.y > 0 ? "MWheelUp" : "MWheelDown", profiles, meme, words);
+                else if (ev.type == SDL_MOUSEMOTION) {  // a flick: 200 points in a thirtieth of a second (its 0.2, by the game's scale)
+                    if (in.now - flick_start > 1.0f / 30) flick_start = in.now, flick[0] = flick[1] = 0;
+                    flick[0] += ev.motion.xrel, flick[1] += ev.motion.yrel;
+                    const MemeObject* which = meme.named("Options/Controls/Key/ActiveKey");
+                    const bool y = std::abs(flick[1]) > std::abs(flick[0]);
+                    if (std::abs(flick[y]) > 200 && which && KeyMap::paired(static_cast<int>(which->num("value")))) take_key(y ? "Mouse_IDAxis_1" : "Mouse_IDAxis_0", profiles, meme, words);
+                }
+                if (ev.type != SDL_MOUSEMOTION) continue;
+            }
             if (ev.type == SDL_KEYDOWN && in.focus) {  // an edit box has the keys; Esc ends the typing, not the menu
                 if (auto k = edit_keys.find(ev.key.keysym.sym); k != edit_keys.end()) in.keys.push_back(k->second);
             } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE && !ev.key.repeat)  // a repeat: still held from the game
@@ -525,7 +571,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             if (ev.type == SDL_MOUSEWHEEL) in.wheel += ev.wheel.y;
         }
         if (!shot.empty() && frame >= 40 && frame % 10 == 0 && static_cast<size_t>(frame / 10 - 4) < clicks.size())
-            in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = true;
+            in.mouse_x = clicks[static_cast<size_t>(frame / 10 - 4)][0], in.mouse_y = clicks[static_cast<size_t>(frame / 10 - 4)][1], in.click = !waits_for_key(meme);
         in.down = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
         if (MemeObject* v = meme.named("Skirmish/SkirmishOverallDifficulty")) {  // the Mac client's SkirmishMenu::update
             double sum = 0;
@@ -535,7 +581,8 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
         }
         if (MemeObject* v = meme.named("Skirmish/SkirmishMap"); v && levels.selected >= 0 && levels.selected < static_cast<int>(sk.levels.size()))
             v->fields["value"].str = "../bf1942/levels/" + sk.levels[static_cast<size_t>(levels.selected)] + "/menu/thumbnail.tga";  // Level::getThumbnail
-        if (!shot.empty() && typing.count(frame)) in.typed = typing[frame];
+        if (!shot.empty() && typing.count(frame) && waits_for_key(meme)) take_key(typing[frame], profiles, meme, words);  // --type IDKey_P
+        else if (!shot.empty() && typing.count(frame)) in.typed = typing[frame];
         if (lan.poll(net::clock_ms())) {
             const std::string chosen = servers.selected >= 0 && servers.selected < static_cast<int>(shown.size()) ? shown[static_cast<size_t>(servers.selected)].join.str() : "";
             int players = 0;
@@ -560,6 +607,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
         };
         SDL_GL_GetDrawableSize(win, &W, &H);
         renderer.clear(W, H);
+        show_conflicts(profiles, meme, words);
         MenuFrame f = menu_layout(root, in, W, H);
         if (f.movie != background_name) {  // the animated background: the mod's, else bf1942's
             background_name = f.movie, background.reset(), background_start = in.now;
@@ -580,7 +628,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at) {
             else if (skirmish_call(c, sk, levels, meme, profiles)) running = running && sk.start.empty();
             else if (profile_call(c, profiles, meme, profile_list)) {
                 set_volume();
-            } else if (options_call(c, profiles, meme, modes)) {
+            } else if (options_call(c, profiles, meme, modes, words)) {
                 set_volume();
                 if (shot.empty()) show_mode(win, look_of(profiles));
             } else if (c == "Options/Video/ScrollUpDisplayModeList") {
@@ -1119,7 +1167,11 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         if (live) {
             Uint32 buttons = SDL_GetMouseState(nullptr, nullptr);
             Controls::Down down = [&](const std::string& name) {
-                if (name.rfind("button_", 0) == 0) return (buttons & SDL_BUTTON(std::atoi(name.c_str() + 7) == 1 ? SDL_BUTTON_RIGHT : std::atoi(name.c_str() + 7) == 2 ? SDL_BUTTON_MIDDLE : SDL_BUTTON_LEFT)) != 0;
+                if (name.rfind("button_", 0) == 0) {
+                    constexpr int sdl[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2};
+                    const int b = std::atoi(name.c_str() + 7);
+                    return b >= 0 && b < 5 && (buttons & SDL_BUTTON(sdl[b])) != 0;
+                }
                 if (name.rfind("axis_2", 0) == 0) return name.back() == '+' ? wheel > 0 : wheel < 0;
                 SDL_Scancode c = scancode(name);
                 return c != SDL_SCANCODE_UNKNOWN && k[c] != 0;

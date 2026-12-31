@@ -3137,6 +3137,48 @@ int main() {
         fs::permissions(locked, fs::perms::owner_all);
         assert(p.set_options("Fresh.con", {{"a", "1"}}) && slurp(pr / "New_One" / "Fresh.con") == "a 1\n");  // a missing one is made
 
+        {  // the keys: read, changed as the menu does, and written among the lines that stay
+            const std::string air = "rem x\nControlMap.create AirPlayerInputControlMap\nControlMap.addKeysToAxisMapping c_PIThrottle IDFKeyboard IDKey_W IDKey_S\n"
+                                    "ControlMap.addAxisToAxisMapping c_PIPitch IDFMouse IDAxis_1 1\nControlMap.addKeysToAxisMapping c_PIPitch IDFKeyboard IDKey_ArrowUp IDKey_ArrowDown 1\n"
+                                    "ControlMap.addButtonToTriggerMapping c_PIFire IDFMouse IDButton_0 c_CMPushAndHold\nControlMap.addKeysToAxisMapping c_PICameraX IDFKeyboard IDKey_Numpad6 IDKey_Numpad4\n"
+                                    "game.setAirMouseInvert 1\n";
+            const std::string common = "ControlMap.create defaultGameControlMap\nControlMap.addKeyToTriggerMapping c_GIInGameMenu IDFKeyboard IDKey_Enter c_CMNonRepetive\nControlMap.addKeyToTriggerMapping c_GISayAll IDFKeyboard IDKey_K c_CMNonRepetive\n"
+                                       "ControlMap.create defaultPlayerInputControlMap\nControlMap.addKeyToTriggerMapping c_PISayAll IDFKeyboard IDKey_K c_CMNonRepetive\n";
+            const std::string infantry = "ControlMap.create defaultPlayerInputControlMap\nControlMap.addAxisToTriggerMapping c_PINextItem c_PIPrevItem IDFMouse IDAxis_2\n";
+            const std::string files[4] = {common, infantry, "", air};
+            KeyMap k;
+            k.load(files);
+            assert(k.keys[0][43] == "IDKey_W" && k.keys[0][44] == "IDKey_S" && k.keys[0][47] == "Mouse_IDAxis_1" && k.keys[1][48] == "IDKey_ArrowDown" && k.keys[0][63] == "Mouse_IDButton_0");
+            assert(k.keys[0][2] == "IDKey_K" && k.keys[0][60] == "IDKey_Enter" && k.keys[0][16] == "MWheelUp" && k.keys[0][17] == "MWheelDown");
+            bool clash[2][KeyMap::kActions];
+            k.conflicts(4, clash);
+            assert(std::none_of(&clash[0][0], &clash[0][0] + 2 * KeyMap::kActions, [](bool b) { return b; }));
+            k.set(2, false, "IDKey_W");
+            k.conflicts(4, clash);
+            assert(clash[0][2] && clash[0][43] && !clash[0][44]);
+            k.conflicts(2, clash);
+            assert(!clash[0][2]);  // the infantry has no W here
+            KeyMap again;
+            const std::string kept[4] = {k.saved(0, common), k.saved(1, infantry), k.saved(2, ""), k.saved(3, air)};
+            again.load(kept);
+            for (int alt : {0, 1})
+                for (int i = 0; i < KeyMap::kActions; ++i) assert(again.keys[alt][i] == k.keys[alt][i]);
+            assert(kept[0].find("c_GISayAll IDFKeyboard IDKey_W") != std::string::npos && kept[2].find("ControlMap.create LandSea") != std::string::npos);
+            assert(kept[3].find("c_PICameraX IDFKeyboard IDKey_Numpad6 IDKey_Numpad4\ngame.setAirMouseInvert 1\n") != std::string::npos && kept[3].find("c_PIPitch IDFMouse IDAxis_1 1\n") != std::string::npos);
+            Controls c;
+            c.parse(kept[3]);
+            assert(c.held("airplayerinputcontrolmap", "c_pisayall", [](const std::string& key) { return key == "w"; }));
+            k.set(47, false, "IDKey_I");  // off the axis: its other way is empty until it has a key
+            assert(k.keys[0][48].empty());
+            k.set(48, false, "Mouse_IDAxis_0");
+            assert(k.keys[0][47] == "Mouse_IDAxis_0" && k.keys[0][48] == "Mouse_IDAxis_0");
+            k.set(63, true, "Mouse_IDButton_0");  // the same twice stays once
+            assert(k.keys[0][63] == "Mouse_IDButton_0" && k.keys[1][63].empty());
+            k.set(63, false, ""), k.set(63, true, "Mouse_IDButton_3");  // no primary: it becomes that
+            assert(k.keys[0][63] == "Mouse_IDButton_3" && k.keys[1][63].empty());
+            k.set(43, false, "Mouse_IDButton_4");
+            assert(k.saved(3, air).find("addButtonAndKeyToAxisMapping c_PIThrottle IDFMouse IDButton_4 IDFKeyboard IDKey_S\n") != std::string::npos);
+        }
         {  // the video options: what the game takes of them; the presets and the defaults
             const std::string own = "game.setGameDisplayMode 1280 720 32 60\ngame.setShadows 1\ngame.setMenuViewdistance 80\ngame.setEffectsQuality 2\ngame.setPerformance 0\n";
             std::ofstream(pr / "New_One" / "Video.con") << own;

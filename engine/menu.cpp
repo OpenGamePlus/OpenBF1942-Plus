@@ -522,13 +522,13 @@ struct Painter {
     }
 };
 
-void run(MemeObject* a, std::vector<std::string>& calls, int depth = 0) {
+void run(MemeObject* a, const MenuInput& in, std::vector<std::string>& calls, int depth = 0) {
     if (!a || depth > kMaxEval) return;
     const std::string& c = a->cls;
     if (c == "ActionListAction") {
-        for (MemeObject* k : a->fields["action_list"].list) run(k, calls, depth + 1);
+        for (MemeObject* k : a->fields["action_list"].list) run(k, in, calls, depth + 1);
     } else if (c == "SplitAction") {
-        run(a->obj("action_1"), calls, depth + 1), run(a->obj("action_2"), calls, depth + 1);
+        run(a->obj("action_1"), in, calls, depth + 1), run(a->obj("action_2"), in, calls, depth + 1);
     } else if (c == "SetPathAction") {  // the layer (a PathNode) shows the destination screen
         if (MemeObject* path = a->obj("path_node"); path && !path->cls.empty())
             path->fields["next_node"].obj = a->obj("destination_node"), path->fields["set_by"].obj = a;  // set_by: its times
@@ -537,6 +537,8 @@ void run(MemeObject* a, std::vector<std::string>& calls, int depth = 0) {
         if (var && data && var->fields.count("value")) {
             MemeObject::Value& v = var->fields["value"];
             if (is_string(var)) v.str = data->str("value");
+            else if (data->cls == "PointerXData") v.num = std::floor(in.mouse_x - kMenuW / 2);  // from the middle: unverified, by where the menus put things
+            else if (data->cls == "PointerYData") v.num = std::floor(in.mouse_y - kMenuH / 2);
             else v.num = num(data);
         }
     } else if (c == "ToggleVariableAction") {
@@ -555,7 +557,7 @@ MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
     if (!in.down && !in.click) in.drag = nullptr;
     p.paint(root, {});
     if (!p.focus_seen) in.focus = nullptr;  // hidden or gone: typing ends
-    for (MemeObject* a : p.due) run(a, p.out.calls);
+    for (MemeObject* a : p.due) run(a, in, p.out.calls);
     return std::move(p.out);
 }
 

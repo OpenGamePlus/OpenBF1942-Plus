@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-30 — The controls page changes keys
+
+- `KeyMap` (`engine/controls.*`) reads the profile's four files, takes a key as the original does and writes them back ([profiles.md](../formats/profiles.md#keys)); punctuation, keypad signs and mouse buttons 4 and 5 work in the game too.
+- The menu's rows do not match the names of their variables: INSIDE is number 4 (`ChaseRearIndex`). Go by the row's label.
+
 ## 2026-12-30 — The options' CUSTOMIZE and VIDEO pages
 
 - They load, save and reset the profile's files as the original does, and the game follows them ([profiles.md](../formats/profiles.md#options)); graphics and texture quality are only kept. The window takes the profile's display mode: borderless full screen from the desktop's size.
