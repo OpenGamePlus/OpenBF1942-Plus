@@ -585,6 +585,14 @@ struct Physics::Impl {
         bool wet = false;  // centre of mass under the water level (water impacts on entering)
         bool on_wheels = false;  // some wheel touched the ground in the last step
         bool touched = false;    // the hull touched something in the last step
+        bool firm = false;       // its wheels stand on what never moves
+        bool asleep = false;     // at rest: no forces until something wakes its body
+        bool settled = false;    // its joints stood still in the last step
+        float still = 0;         // seconds it has stood
+        bool let_be() const {    // nobody steers it and no engine turns
+            return throttle == 0 && steer == 0 && pitch == 0 && roll == 0 &&
+                   std::all_of(props.begin(), props.end(), [](const EngineState& e) { return std::fabs(e.state) < 0.02f && std::fabs(e.input) < 0.02f; });
+        }
         EngineState engine;
         std::vector<EngineState> props;  // aircraft: per PropDef
         std::vector<float> swing;        // aircraft: per wing without automatic reset, degrees per second
@@ -701,6 +709,7 @@ struct Physics::Impl {
     } contacts;
 
     void forces(Vehicle& v);
+    void rest(Vehicle& v);
     void animate(Vehicle& v);
     void fly(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com);
     bool floats(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 com);
@@ -906,6 +915,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
     std::fill(v.swing.begin(), v.swing.end(), 0.0f), v.props.assign(v.props.size(), {});
     std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.rate.clear(), v.wet = false;
+    v.settled = v.asleep = false, v.still = 0;
 }
 
 void Physics::drive(int vehicle, float throttle, float yaw, float pitch, float roll) {
@@ -914,7 +924,7 @@ void Physics::drive(int vehicle, float throttle, float yaw, float pitch, float r
     v.pitch = std::clamp(pitch, -1.0f, 1.0f), v.roll = std::clamp(roll, -1.0f, 1.0f);
 }
 
-void Physics::set_gear(int vehicle, bool up) { p_->vehicles.at(static_cast<size_t>(vehicle)).gear = up ? 1.0f : -1.0f; }
+void Physics::set_gear(int vehicle, bool up) { p_->vehicles.at(static_cast<size_t>(vehicle)).gear = up ? 1.0f : -1.0f, p_->vehicles.at(static_cast<size_t>(vehicle)).settled = false; }
 
 void Physics::set_propellers(int vehicle, const EngineState& e) {
     for (EngineState& p : p_->vehicles.at(static_cast<size_t>(vehicle)).props) p.input = e.input, p.state = e.state;
@@ -951,6 +961,9 @@ void Physics::set_motion(int vehicle, const Mat4& world, const float velocity[3]
     Vec3 c0(world.m[0], world.m[1], world.m[2]), c1(world.m[4], world.m[5], world.m[6]), c2(world.m[8], world.m[9], world.m[10]);
     Quat rot = Mat44(Vec4(c0.Normalized(), 0), Vec4(c1.Normalized(), 0), Vec4(c2.Normalized(), 0), Vec4(0, 0, 0, 1)).GetQuaternion().Normalized();
     BodyInterface& bi = p_->sys.GetBodyInterface();
+    // A server tells of the standing ones too, 30 times a second: they sleep on
+    if (v.asleep && Vec3(bi.GetPosition(v.id) - RVec3(world.m[12], world.m[13], world.m[14])).LengthSq() < 0.02f * 0.02f && std::fabs(bi.GetRotation(v.id).Dot(rot)) > 0.99999f &&
+        std::hypot(velocity[0], velocity[1], velocity[2]) < 0.05f && std::hypot(spin[0], spin[1], spin[2]) < 0.05f) return;
     bi.SetPositionAndRotation(v.id, RVec3(world.m[12], world.m[13], world.m[14]), rot, v.def.fixed ? EActivation::DontActivate : EActivation::Activate);
     if (!v.def.fixed) bi.SetLinearAndAngularVelocity(v.id, Vec3(velocity[0], velocity[1], velocity[2]), Vec3(spin[0], spin[1], spin[2]));
 }
@@ -1002,7 +1015,7 @@ std::array<float, 2> Physics::footing(int vehicle) const {
 void Physics::set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle) {
     auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
     for (auto j = v.def.joints.lower_bound({name, 0}); j != v.def.joints.end() && j->first.first == name; ++j)
-        if (j->second.seat == seat) v.angle[j->first] = angle;
+        if (j->second.seat == seat) v.angle[j->first] = angle, v.settled = false;
 }
 
 // Land engine (vehicles.md, gearbox), the Mac client's law (PhysicsEngine, Engine::handleUpdate, ResponsePhysics::addFriction):
@@ -1072,6 +1085,7 @@ void Physics::Impl::forces(Vehicle& v) {
     float yaw_rate = ang.Dot(up);
     int contacts = 0;
     float sunk = 0;
+    v.firm = true;
     // Wheels driven by the gearbox above (cars, tanks, amphibians on land). shortcut: the template drag (x v^2 / 150, a
     // placeholder) for what has no such engine and for amphibians; the original's on cars and tanks is next to nothing.
     float k_drag = d.drag / 150.0f, pull = 0;
@@ -1106,7 +1120,7 @@ void Physics::Impl::forces(Vehicle& v) {
         Vec3 n = up;
         {
             BodyLockRead lock(sys.GetBodyLockInterface(), hit.mHit.mBodyID);
-            if (lock.Succeeded()) n = lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mHit.mSubShapeID2, p);
+            if (lock.Succeeded()) n = lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mHit.mSubShapeID2, p), v.firm = v.firm && lock.GetBody().IsStatic();
         }
         ++contacts;
         // Tracked: grip resists sliding, not the commanded turn, so the yaw part of the spin is left out of the slip.
@@ -1133,7 +1147,7 @@ void Physics::Impl::forces(Vehicle& v) {
         // shortcut: grip acts near centre-of-mass height (arcade roll resistance); tune once the original is measured.
         bi.AddForce(v.id, side * Fs + f * Ff, p + up * (0.8f * Vec3(com - p).Dot(up)));
     }
-    v.on_wheels = contacts > 0;
+    v.on_wheels = contacts > 0, v.firm = v.firm && contacts > 0;
     for (size_t i = 0; i < d.wheels.size() && contacts > 0; ++i)  // drawing: the rollers that carry nothing go along
         if (d.wheels[i].strength <= 0) v.wheel_offset[i] = sunk / static_cast<float>(contacts);
     if (d.tracked && contacts > 0) {
@@ -1240,11 +1254,24 @@ bool Physics::Impl::floats(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec
     return wet;
 }
 
+// A vehicle left standing falls asleep after a second: most of a level's are, and each costs a ray a wheel and a step.
+// Not on a ship or another vehicle (the wheels are rays: nothing would tell it that the deck moved), nor in water.
+// What wakes it: its controls, whatever touches or pushes its body (Jolt), a new place.
+void Physics::Impl::rest(Vehicle& v) {
+    BodyInterface& bi = sys.GetBodyInterface();
+    const bool stands = v.firm && !v.def.ship && v.let_be() && bi.GetCenterOfMassPosition(v.id).GetY() > water &&
+                        bi.GetLinearVelocity(v.id).LengthSq() < 0.05f * 0.05f && bi.GetAngularVelocity(v.id).LengthSq() < 0.05f * 0.05f;
+    v.still = stands ? v.still + kStep : 0;
+    if (v.still >= 1) v.asleep = true, v.still = 0, bi.DeactivateBody(v.id);
+}
+
 // Moving parts (drawing only): generic joints, propellers. Absolute inputs drive towards setMin/MaxRotation at
 // setMaxSpeed deg/s (back to 0 with setAutomaticReset); mouse-look inputs turn at setMaxSpeed and stop at the limits
 // when there are any (turret yaw usually has none).
 void Physics::Impl::animate(Vehicle& v) {
     v.prop_angle = std::fmod(v.prop_angle + (300.0f + 1500.0f * std::max(0.0f, v.throttle)) * kStep, 360.0f);  // shortcut: rpm guessed
+    if (v.settled && v.let_be() && std::all_of(v.looks.begin(), v.looks.end(), [](const auto& l) { return l[0] == 0 && l[1] == 0; })) return;
+    v.settled = true;
     for (auto& [key, j] : v.def.joints) {
         if (!j.input[0] && !j.input[1] && !j.input[2]) continue;
         auto& a = v.angle[key];
@@ -1273,6 +1300,7 @@ void Physics::Impl::animate(Vehicle& v) {
             float target = in > 0 ? in * hi : -in * lo;
             a[i] += std::clamp(target - a[i], -step, step);
         }
+        v.settled = v.settled && a == was;
         for (size_t i = 0; i < 3; ++i) v.rate[key][i] = j.speed[i] != 0 ? std::remainder(a[i] - was[i], 360.0f) / (kStep * 16 * std::fabs(j.speed[i])) : 0.0f;
     }
 }
@@ -1821,7 +1849,14 @@ bool Physics::character_on_ground(int character) const { return p_->soldiers.at(
 void Physics::step(float dt) {
     p_->acc = std::min(p_->acc + dt, 8 * kStep);  // a long frame drops time rather than spiralling
     while (p_->acc >= kStep) {
-        for (auto& v : p_->vehicles) v.touched = false, p_->forces(v), p_->animate(v);
+        for (auto& v : p_->vehicles) {
+            if (v.asleep && (!v.let_be() || p_->sys.GetBodyInterface().IsActive(v.id))) v.asleep = false, p_->sys.GetBodyInterface().ActivateBody(v.id);
+            if (!v.asleep) {
+                v.touched = false, p_->forces(v);
+                if (!v.def.fixed) p_->rest(v);
+            }
+            p_->animate(v);
+        }
         for (auto& s : p_->soldiers)
             if (s.active && s.rest < 1) p_->soldier(s);
         p_->projectiles();
@@ -1829,7 +1864,7 @@ void Physics::step(float dt) {
         BodyInterface& bi = p_->sys.GetBodyInterface();
         for (size_t i = 0; i < p_->vehicles.size(); ++i) {  // splashing down: the speed it entered the water with
             auto& v = p_->vehicles[i];
-            if (v.def.fixed) continue;
+            if (v.def.fixed || v.asleep) continue;
             RVec3 com = bi.GetCenterOfMassPosition(v.id);
             bool wet = com.GetY() < p_->water;
             if (wet && !v.wet && !v.def.ship) {
@@ -1877,7 +1912,7 @@ std::vector<Physics::Crash> Physics::take_crashes() {
 
 bool Physics::touching(int vehicle) const {
     const auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
-    return v.touched || !p_->sys.GetBodyInterface().IsActive(v.id);
+    return v.touched || v.def.fixed;  // asleep: as when it fell asleep
 }
 
 float Physics::speed(int vehicle) const {

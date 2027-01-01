@@ -766,6 +766,28 @@ int main() {
         phys.drive(v, 1, 1);
         for (int i = 0; i < 120; ++i) phys.step(1.0f / 60);
         assert(phys.transform(v).m[12] > 65);
+        {  // Left standing it falls asleep: not a bit moves. A push and the throttle wake it; it does not sleep on another's back
+            Physics yard(hm, 128);
+            const int c = yard.add_vehicle(car, translate(64, 1, 30));
+            const auto wait = [&](int steps) { for (int i = 0; i < steps; ++i) yard.step(1.0f / 60); return yard.transform(c); };
+            Mat4 was = wait(300);
+            assert(!std::memcmp(was.m, wait(60).m, sizeof was.m) && yard.speed(c) == 0);
+            const float from[3] = {60, 1, 30}, by[3] = {4, 2, 0};
+            yard.push_vehicle(c, from, by);
+            assert(wait(5).m[12] > was.m[12] + 0.05f);
+            was = wait(300);
+            assert(!std::memcmp(was.m, wait(60).m, sizeof was.m));
+            yard.drive(c, 1, 0);
+            assert(wait(120).m[14] > was.m[14] + 3);
+            VehicleDef deck;
+            deck.mass = 50000;
+            for (int i = 0; i < 8; ++i) deck.hull.insert(deck.hull.end(), {i & 1 ? 5.0f : -5.0f, i & 2 ? 1.0f : 0.0f, i & 4 ? 5.0f : -5.0f});
+            const int d = yard.add_vehicle(deck, translate(64, 0.1f, 90));
+            yard.reset_vehicle(c, translate(64, 2, 90)), yard.drive(c, 0, 0);
+            was = wait(300);
+            yard.set_velocity(d, 0, 6, 0);  // the deck rises, and the car on its springs with it
+            assert(wait(15).m[13] > was.m[13] + 0.2f);
+        }
         // A stationary gun (fixed) stays where it was placed, in the air too, and its turret still turns with the look input.
         {
             VehicleDef gun;

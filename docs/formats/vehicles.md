@@ -269,6 +269,8 @@ With `--play` or `--drive` every `ObjectSpawner` placement that can move (wheels
 | Lift until no hull point or wheel bottom is under the terrain, but for stationary guns: the original leaves those as placed (recorded on Berlin) | some retail spawns (M3A1, T95, Sexton, Willys) sit slightly under our terrain and fell through it |
 | One convex hull per collision part, parts over 20 m as 8 m columns (triangles sampled every metre, 1 m overlap) | a carrier's deck, island and mast are one mesh; its single hull covered the deck and threw parked aircraft off |
 
+At rest (ours; the original's rule not read): a vehicle that stood for a second, with nobody steering, no engine turning, its wheels on terrain or a static object and its centre of mass above the water, falls asleep: no forces, no wheel rays. Its controls, a push, an explosion, whatever touches it or a new place wake it. On a ship or another vehicle it stays awake: its wheels are rays, and would not tell it that the deck moved.
+
 Settling sweep, all 78 levels, 1,546 parked vehicles, 5 s: none tipped; 103 only settled vertically (boats to their waterline, aircraft riding their carrier); 16 moved more than 2 m sideways (Aichi Vals ~5 m, Natters on their ramps, Elcos at a pier); 20 fell more than 10 m: LCVPs placed on transports' davits drop into the sea, and two Salerno Willys (unexplained).
 
 ## Open questions
