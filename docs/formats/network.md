@@ -124,7 +124,7 @@ Read from the symbol-named Mac client decompilation ([references.md](../referenc
 | 2 | Ghost (server → client) | u32 server tick, u8 entry count, a flag; when set the player's **control object state**; then the entries |
 | 3 | Download | open |
 
-So the client's 11 constant bits are mask 1, count 3 and the sign of the first frame: each client packet carries three actions. Server prefix 4 is ghosts only (ordinary updates), 6 is events and ghosts, 2 events only.
+So the client's 11 constant bits are mask 1, count 3 and the sign of the first frame: each client packet carries three actions. The original never sends more than its last three (`PlayerActionManager::add`), whatever is acknowledged, and its server reads them into fixed room: **never send more** (`kActionsSent`). Server prefix 4 is ghosts only (ordinary updates), 6 is events and ghosts, 2 events only.
 
 The server tick counts at 30 Hz from the start of each round: it reached 9,001 at the end of each 5-minute round and restarted at 0.
 
@@ -246,7 +246,7 @@ Our client on `BF1942_w32ded.exe` 1.61 (**verified** live on Berlin, 2026-12-26:
 |---|---|---|
 | ChallengeResponse, first u32 | the challenge's first four bytes (little-endian) XOR the CRC-32 of the released `BF1942.exe`, a constant in the server: 0xa14aac64, which is that of the unpatched executable in the maintainer's install. Wrong or missing: disconnected, reason 27 | sent |
 | ChallengeResponse, second u32 | the same with the CRC-32 of `Archives/Objects.rfa` (matches the install's); the server does not compare it | 0 |
-| ChallengeResponse, first string | proof of the CD key: its MD5, a random number and an MD5 over key, number and challenge, 72 characters. Not looked at when the server is in LAN mode (`game.serverInternet 0`). In internet mode one under 72 characters is "Bad CD Key" (`gcd_authenticate_user`, by reading), so the servers of the internet list turn our client away | empty: **LAN mode only** |
+| ChallengeResponse, first string | proof of the CD key, 72 characters: the MD5 of the key as the registry has it (with its dashes), a random number r in 8 hex digits, and the MD5 of key, r mod 65535 in decimal and the challenge's 9 letters. **Checked** against a recording of the original client. Not looked at when the server is in LAN mode (`game.serverInternet 0`). In internet mode a shorter one is "Bad CD Key"; the server passes the proof to GameSpy's key server and takes the player when none answers (`gcd_authenticate_user`, `gcd_think`, by reading) | sent when a key is found (`engine/cdkey.*`), else empty. An expansion's server asks for that one's key too: not sent |
 | Ack | the challenge's first four bytes XOR 0x61314213 XOR the content checksum, compared with `game.serverContentCheck` 1 or 2. With 0 any value does, but the event has to come before DatabaseCompleteAck, or: disconnected, reason 27 | 0: **`serverContentCheck 0` only** |
 | SpawnRequest | a real spawn group; our "anywhere", 127, is ignored | one of our side's active groups, from the spawn manager's state |
 

@@ -2,10 +2,16 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Joining the internet's servers, and a fault that could stop them
+
+- The proof of the CD key (`engine/cdkey.*`) is the original's: equal to a recorded one. With the maintainer's own key and yes, two visits to one empty community server: let in, loaded, spawned, walked, fired, died, spawned again.
+- On the first visit that server fell silent and later showed a fresh start. Here the original server then crashed too: our client resent every unacknowledged action, up to 15 in a packet, where the original sends its last 3 and the server keeps room for few more. On a local network nothing waits that long; over the internet always. v0.6.0 has the fault. Now 3 (`kActionsSent`), and the writer refuses more.
+- Measured on local original servers, Wake co-op: 5 of 6 fell before; none after in 24 short visits and 8 of 42 s at 150 ms and 3 % loss. Try a change to what we send on a server of ours first, with delay, never on other people's.
+
 ## 2026-12-31 — The internet server list
 
 - MULTIPLAY → INTERNET asks `master.bf1942.org`, the players' master since GameSpy's closed: 70 servers on it, 62 to 65 answering, 70 people playing. `tcp_ask` (ADR 0007, amended), `master_list` and the "enctype 2" cipher (after Luigi Auriemma's decoder); the master wants no validate response. Headings sort, the filters and boxes work; favourites and the players and rules panel do not.
-- Joining those servers is the gap: one in internet mode turns away whoever brings no proof of a CD key (read in the Linux server, not tried). It would be made from the player's own key, which is the maintainer's to decide.
+- One in internet mode turns away whoever brings no proof of a CD key (read in the Linux server): next stage.
 - Our servers are not on the list: registering is a UDP `\\heartbeat\\` to the master (read, not sent). It publishes the host's address, so it needs its own yes.
 
 ## 2026-12-31 — Objects that look alike in one draw

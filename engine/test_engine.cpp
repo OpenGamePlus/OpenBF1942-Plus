@@ -22,6 +22,7 @@
 #include "hostgame.h"
 #include "hud.h"
 #include "conscript.h"
+#include "cdkey.h"
 #include "conquest.h"
 #include "damage.h"
 #include "effects.h"
@@ -139,6 +140,15 @@ static void test_replica() {
     const Lookup lookup = [&](uint16_t id) { auto it = ids.find(id); return it == ids.end() ? nullptr : &it->second; };
     Actions a;
     a.first = 41, a.list.resize(3);
+    bool too_many = false;
+    try {
+        Actions four;
+        BitWriter w;
+        four.list.resize(4), write(w, four);
+    } catch (const std::runtime_error&) {
+        too_many = true;
+    }
+    assert(too_many);  // an original server has no room for them
     a.list[1].axis(kThrottle, 1), a.list[1].press(kFire), a.list[2].axis(kYaw, -99);
     assert(a.list[1].axes[3] == 2175 && a.list[2].axes[0] == 0);  // 2175: full throttle in the recording
     Events ev;
@@ -1987,6 +1997,10 @@ int main() {
             assert(thrown);
         }
     }
+
+    // The proof of a CD key (made up), against values worked out apart; one, two and three blocks of MD5
+    assert(obf::md5("") == "d41d8cd98f00b204e9800998ecf8427e" && obf::md5(std::string(56, 'a')) == "3b0c8ac703f828b04c6c197006d17218" && obf::md5(std::string(130, 'b')) == "eb64f3330e54855f8b3125a56f366cfd");
+    assert(obf::cd_key_proof("0000-1111111-2222222-3333", "ABCDEFGHI", 0x89abcdef) == "15df6f86568da6085b221c5595b2a10489abcdefe7b3c5794c5f46f843f3397791c2c116" && obf::cd_key_proof("", "ABCDEFGHI", 1).empty());
 
     // A client thrown out for a payload that makes no sense: the server is told as of any other that leaves
     for (int queued = 1; queued <= 8; ++queued) {  // whatever room the event list has left

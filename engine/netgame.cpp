@@ -1,8 +1,11 @@
 #include "netgame.h"
 
+#include "cdkey.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -1012,8 +1015,8 @@ void GameClient::handle(const GameEvent& e) {
         case kChallenge:
             events_.push(make(kConnectionType, {0}));
             events_.push(make(kCreatePlayer, {static_cast<uint32_t>(team_ & 7), 0, 0, 0, 0, 0, 0, 0, 0}, {}, {name_}));
-            // shortcut: no CD-key proof, so only servers in LAN mode (game.serverInternet 0) take us; add it from the player's own key for the others
-            events_.push(make(kChallengeResponse, {client_check(e.s[0]), 0, 0, 0xffffffffu, 0}, {}, {"", ""}));
+            // shortcut: one answer, for the game's own key; add the second when someone joins an expansion's server, which asks for that one's too
+            events_.push(make(kChallengeResponse, {client_check(e.s[0]), 0, 0, 0xffffffffu, 0}, {}, {cd_key_proof(player_cd_key(), e.s[0].c_str(), std::random_device{}()), ""}));
             break;
         case kSetLevel: {
             things_.clear(), players_.clear(), flags_.clear(), parts_.clear(), templates_.clear(), states_.clear();
@@ -1186,7 +1189,7 @@ void GameClient::say(int number, bool to_team) {
 void GameClient::send(Client& link, const Action& a) {
     if (playing_) {
         unread_.push_back(a), ++sent_;
-        if (unread_.size() > 15) unread_.pop_front();  // what a packet holds; older ones are lost for good
+        if (unread_.size() > 15) unread_.pop_front();
     }
     const int seq = link.link().next_seq();
     if (seq < 0) return;
@@ -1197,8 +1200,9 @@ void GameClient::send(Client& link, const Action& a) {
     w.u((playing_ ? 1u : 0u) | (events ? 2u : 0u), 6);
     if (playing_) {
         Actions list;
-        list.first = sent_ - static_cast<int32_t>(unread_.size()) + 1;
-        list.list.assign(unread_.begin(), unread_.end());
+        const size_t n = std::min(unread_.size(), kActionsSent);  // the last ones; older ones not arrived are lost for good
+        list.first = sent_ - static_cast<int32_t>(n) + 1;
+        list.list.assign(unread_.end() - static_cast<std::ptrdiff_t>(n), unread_.end());
         write(w, list);
     }
     if (events) write(w, ev);

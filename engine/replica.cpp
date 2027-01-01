@@ -394,7 +394,8 @@ Payload read_payload(const std::vector<uint8_t>& d, const Lookup& lookup, const 
 }
 
 void write(BitWriter& w, const Actions& a) {
-    const size_t n = std::min<size_t>(a.list.size(), 15);
+    if (a.list.size() > kActionsSent) throw std::runtime_error("actions: more in a packet than an original server takes");
+    const size_t n = a.list.size();
     w.u(static_cast<uint32_t>(n), 4);
     if (n) w.s(a.first, 32);
     for (size_t i = 0; i < n; ++i) {

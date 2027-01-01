@@ -32,6 +32,8 @@ struct Action {
     void press(int input) { buttons |= 1u << (input - 8); }
 };
 
+constexpr size_t kActionsSent = 3;  // in a packet, as the original sends; its server has no room for many more, so never raise it
+
 struct Actions {
     int32_t first = 0;  // number of the first action
     std::vector<Action> list;
