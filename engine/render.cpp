@@ -1,6 +1,7 @@
 // Map viewer renderer: the GL part of what used to be mapview.cpp. See render.h.
 #include "render.h"
 #include "workers.h"
+#include <deque>
 #include <functional>
 #include <unordered_map>
 
@@ -36,6 +37,8 @@ layout(location = 0) in vec3 pos;
 layout(location = 1) in vec3 nrm;
 layout(location = 2) in vec2 uv;
 layout(location = 3) in vec2 corner;  // tree sprites: offset from the shared centre; static meshes: lightmap uv
+layout(location = 4) in float layer;  // static meshes: the texture, where they are layers of one array
+flat out float tlayer;
 uniform mat4 vp;
 uniform mat4 model;
 uniform int many;         // 1: instances, each with its model and shade in spots, not in those uniforms
@@ -70,6 +73,7 @@ void main() {
     wpos = (at * vec4(pos, 1.0)).xyz;
     wnrm = mat3(at) * nrm;
     luv = corner;
+    tlayer = layer;
     if (sprite == 1 && corner != vec2(0.0)) {  // cylindrical billboard: faces the camera, stays upright
         float s = length(at[0].xyz);
         wpos += (cam_right * corner.x - vec3(0.0, 1.0, 0.0) * corner.y) * s;
@@ -93,6 +97,9 @@ in vec2 tuv;
 in vec2 luv;
 in vec3 light, shine;
 flat in vec3 dim;
+flat in float tlayer;
+uniform sampler2DArray texs;  // a mesh's textures of one size, so that its parts are one draw
+uniform int arrayed;          // 1: the texture is layer tlayer of texs
 uniform sampler2D lmap;
 uniform sampler2D detail;     // terrain detail texture (detailTexName), tiled
 uniform float detail_scale;   // repeats per metre; 0: none
@@ -146,7 +153,7 @@ void main() {
     }
     vec4 base;
     if (mode >= 2) {
-        base = texture(tex, tuv);
+        base = arrayed == 1 ? texture(texs, vec3(tuv, tlayer)) : texture(tex, tuv);
         // Foliage: cut out by the full-size texture's alpha; mipmapped, thin leaves fell under the threshold with distance.
         if (sprite == 1 ? textureLod(tex, tuv, 0.0).a < 0.5 : opacity < 0.0 && base.a <= alpha_ref) discard;
         if (opacity >= 0.0) base.a = opacity;
@@ -198,6 +205,8 @@ bool epoxy_has_gl_extension(const char* name) {
 #endif
 
 // Anisotropic filtering (GL 4.6 core, EXT before): ground textures seen at grazing angles stay sharp, as in the original.
+}
+namespace {
 void anisotropic(GLenum target) {
     if (!epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") && !epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic")) return;
     GLfloat most = 1;
@@ -281,7 +290,50 @@ public:
         if (key.empty()) return white_;  // effect particles without a texture
         auto it = cache_.find(key);
         if (it != cache_.end()) return it->second;
-        GLuint t = white_;
+        Image img;
+        const GLuint t = load(key, img) ? upload_texture(img) : white_;
+        if (t == white_) ++missing, std::fprintf(stderr, "texture %s: not found (drawn white)\n", key.c_str());
+        return cache_[key] = t;
+    }
+    // The same picture as a layer of an array that all of its size share: what differs in nothing but the texture can
+    // then be one draw (a house has 20 to 40 materials, and each draw costs a phone's processor 15 to 20 us).
+    // {its array's name once build() has made it, layer}; {nullptr, 0}: no such picture.
+    std::pair<const GLuint*, int> layer(const std::string& name) {
+        const std::string key = Vfs::key(name);
+        if (const auto it = layer_of_.find(key); it != layer_of_.end()) return it->second;
+        std::pair<const GLuint*, int> at{nullptr, 0};
+        Image img;
+        if (!key.empty() && load(key, img) && img.w > 0 && img.h > 0) {
+            Layers*& open = open_[{img.w, img.h}];
+            if (!open || open->id || open->pending.size() == 256) open = &arrays_.emplace_back();  // 256: what OpenGL ES 3.0 promises, and a byte a vertex
+            at = {&open->id, static_cast<int>(open->pending.size())};
+            open->pending.push_back(std::move(img));
+            unbuilt_ = true;
+        }
+        return layer_of_[key] = at;
+    }
+    void build() {  // before drawing: the arrays that got pictures since
+        if (!std::exchange(unbuilt_, false)) return;
+        for (Layers& l : arrays_) {
+            if (l.id) continue;
+            const Image& one = l.pending[0];
+            glGenTextures(1, &l.id);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, l.id);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, one.w, one.h, static_cast<GLsizei>(l.pending.size()), 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            for (size_t k = 0; k < l.pending.size(); ++k)
+                glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast<GLint>(k), one.w, one.h, 1, GL_RGBA, GL_UNSIGNED_BYTE, l.pending[k].rgba.data());
+            glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            anisotropic(GL_TEXTURE_2D_ARRAY);
+            std::vector<Image>().swap(l.pending);
+        }
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    }
+    int missing = 0, failed = 0;
+
+private:
+    bool load(const std::string& key, Image& img) {
         // shortcut: alternativePath is tried as "<alt>/<file name>" before the given path; unverified.
         std::vector<std::string> candidates;
         auto slash = key.rfind('/');
@@ -289,29 +341,33 @@ public:
         candidates.push_back(key);
         for (auto& c : candidates) {
             try {
-                if (vfs_.has(c + ".dds")) t = upload_texture(dds_decode(vfs_.read(c + ".dds")));
+                if (vfs_.has(c + ".dds")) img = dds_decode(vfs_.read(c + ".dds"));
                 else if (vfs_.has(c + ".tga")) {
-                    Image img = tga_decode(vfs_.read(c + ".tga"));
+                    img = tga_decode(vfs_.read(c + ".tga"));
                     const std::string pal = c.substr(0, c.rfind('/') + 1) + "palette.pal";
                     if (c.find("/objectlightmaps/") != std::string::npos && vfs_.has(pal)) lightmap_palette(img, vfs_.read(pal));
-                    t = upload_texture(img);
                 }
                 else continue;
+                return true;
             } catch (const std::exception& e) {
                 std::fprintf(stderr, "texture %s: %s\n", c.c_str(), e.what());
                 ++failed;
             }
             break;
         }
-        if (t == white_) ++missing, std::fprintf(stderr, "texture %s: not found (drawn white)\n", key.c_str());
-        return cache_[key] = t;
+        return false;
     }
-    int missing = 0, failed = 0;
-
-private:
+    struct Layers {
+        GLuint id = 0;
+        std::vector<Image> pending;  // until built
+    };
     const Vfs& vfs_;
     std::vector<std::string> alt_;
     std::map<std::string, GLuint> cache_;
+    std::deque<Layers> arrays_;  // they stay where they are: the parts point at their names
+    std::map<std::pair<int, int>, Layers*> open_;  // by size: the one still taking pictures
+    std::map<std::string, std::pair<const GLuint*, int>> layer_of_;
+    bool unbuilt_ = false;
     GLuint white_;
 };
 
@@ -323,17 +379,21 @@ struct GpuMesh {
         GLuint tex;
         GLsizei count;
         size_t offset;  // bytes into the index buffer
+        const GLuint* arr = nullptr;  // not tex: the array its vertices name a layer of (Textures::layer)
         bool blend = false, additive = false;  // .rs transparent; blendDest one
         bool depth = true, unlit = false, mirror = false;  // depthWrite; lighting false; envmap
         bool fade = false;                     // textureFade: the farther, the more solid
         float alpha_ref = 0;                   // alphaTestRef
         float diffuse[3] = {1, 1, 1}, specular[4] = {0, 0, 0, 20};  // materialDiffuse; materialSpecular and its power
     };
+    static bool alike(const Part& q, const Part& p) {
+        return q.tex == p.tex && q.arr == p.arr && q.blend == p.blend && q.additive == p.additive && q.depth == p.depth && q.unlit == p.unlit && q.mirror == p.mirror &&
+               q.fade == p.fade && q.alpha_ref == p.alpha_ref && std::equal(q.diffuse, q.diffuse + 3, p.diffuse) && std::equal(q.specular, q.specular + 4, p.specular);
+    }
     static void add(std::vector<Part>& to, const Part& p) {  // one draw with the part before where only the triangles differ
         if (!to.empty()) {
             Part& q = to.back();
-            if (q.offset + static_cast<size_t>(q.count) * 4 == p.offset && q.tex == p.tex && q.blend == p.blend && q.additive == p.additive && q.depth == p.depth && q.unlit == p.unlit && q.mirror == p.mirror &&
-                q.fade == p.fade && q.alpha_ref == p.alpha_ref && std::equal(q.diffuse, q.diffuse + 3, p.diffuse) && std::equal(q.specular, q.specular + 4, p.specular)) {
+            if (q.offset + static_cast<size_t>(q.count) * 4 == p.offset && alike(q, p)) {
                 q.count += p.count;
                 return;
             }
@@ -347,7 +407,7 @@ struct GpuMesh {
 };
 
 // One VBO (10 floats: pos, normal, uv, sprite corner) and one index buffer per mesh file.
-void upload_buffers(GpuMesh& g, const std::vector<float>& verts, const std::vector<uint32_t>& idx) {
+void upload_buffers(GpuMesh& g, const std::vector<float>& verts, const std::vector<uint32_t>& idx, const std::vector<uint8_t>* layers = nullptr) {
     GLuint ebo;
     glGenVertexArrays(1, &g.vao);
     glBindVertexArray(g.vao);
@@ -362,33 +422,37 @@ void upload_buffers(GpuMesh& g, const std::vector<float>& verts, const std::vect
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 40, reinterpret_cast<void*>(24));
     glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, 40, reinterpret_cast<void*>(32));
     for (GLuint a = 0; a < 4; ++a) glEnableVertexAttribArray(a);
+    if (layers) {  // a byte a vertex, in a buffer of its own
+        GLuint lbo;
+        glGenBuffers(1, &lbo);
+        glBindBuffer(GL_ARRAY_BUFFER, lbo);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(layers->size()), layers->data(), GL_STATIC_DRAW);
+        glVertexAttribPointer(4, 1, GL_UNSIGNED_BYTE, GL_FALSE, 1, nullptr);
+        glEnableVertexAttribArray(4);
+        glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+    }
 }
 
 // A .sm, all its LODs (with keep_... the first alone); lightmap uv dropped. Textures come from the .rs next to it.
+// arrays: solid parts take their texture from Textures::layer and, alike in all else, are one draw.
 std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, const Vfs& vfs, Textures& tex,
-                                   std::vector<float>* keep_vertices = nullptr, std::vector<uint32_t>* keep_indices = nullptr) {
+                                   std::vector<float>* keep_vertices = nullptr, std::vector<uint32_t>* keep_indices = nullptr, bool arrays = false) {
     auto g = std::make_unique<GpuMesh>();
     if (m.lods.empty()) return g;
     std::string rs_path = path.substr(0, path.size() - 3) + ".rs";
     auto shaders = vfs.has(rs_path) ? rs_parse(text(vfs, rs_path)) : decltype(rs_parse("")){};
     std::vector<float> verts;
     std::vector<uint32_t> idx;
+    std::vector<uint8_t> layers;  // by vertex
     const size_t lods = keep_vertices || keep_indices ? 1 : m.lods.size();
     for (size_t lod = 0; lod < lods; ++lod) {
     if (lod) g->far_parts.emplace_back();
+    std::vector<GpuMesh::Part> looks;
+    std::vector<size_t> order, group;  // the first of its look: they go together
+    std::vector<int> layer_of;
     for (auto& mat : m.lods[lod]) {
-        uint32_t base = static_cast<uint32_t>(verts.size() / 10);
-        size_t fl = mat.stride / 4;
-        for (size_t v = 0; v < mat.vertex_count(); ++v) {
-            verts.insert(verts.end(), mat.vertices.data() + v * fl, mat.vertices.data() + v * fl + 8);
-            if (fl >= 10) verts.insert(verts.end(), mat.vertices.data() + v * fl + 8, mat.vertices.data() + v * fl + 10);
-            else verts.insert(verts.end(), {0.f, 0.f});
-        }
-        size_t first = idx.size();
-        for (uint32_t i : sm_triangles(mat)) idx.push_back(base + i);
         auto s = shaders.find(lower(mat.name));
-        GLuint t = s != shaders.end() && s->second.count("texture") ? tex.get(s->second.at("texture")) : tex.get("");
-        GpuMesh::Part p{t, static_cast<GLsizei>(idx.size() - first), first * 4};
+        GpuMesh::Part p{0, 0, 0};
         if (s != shaders.end()) {
             const auto is = [&](const char* k, const char* v) { return s->second.count(k) && lower(s->second.at(k)) == v; };
             const auto numbers = [&](const char* k, float* v, int n) {
@@ -402,6 +466,30 @@ std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, con
             numbers("materialdiffuse", p.diffuse, 3), numbers("materialspecularpower", p.specular + 3, 1);
             if (is("lightingspecular", "true")) std::fill_n(p.specular, 3, 1.0f), numbers("materialspecular", p.specular, 3);
         }
+        const std::string name = s != shaders.end() && s->second.count("texture") ? s->second.at("texture") : "";
+        int layer = 0;
+        if (arrays && !p.blend) std::tie(p.arr, layer) = tex.layer(name);  // blended ones keep their order, and a draw each
+        if (!p.arr) p.tex = tex.get(name);
+        size_t like = looks.size();
+        for (size_t k = 0; k < looks.size() && like == looks.size() && p.arr; ++k)
+            if (GpuMesh::alike(looks[k], p)) like = group[k];
+        order.push_back(looks.size()), group.push_back(like), looks.push_back(p), layer_of.push_back(layer);
+    }
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return group[a] < group[b]; });
+    for (const size_t at : order) {
+        auto& mat = m.lods[lod][at];
+        uint32_t base = static_cast<uint32_t>(verts.size() / 10);
+        size_t fl = mat.stride / 4;
+        for (size_t v = 0; v < mat.vertex_count(); ++v) {
+            verts.insert(verts.end(), mat.vertices.data() + v * fl, mat.vertices.data() + v * fl + 8);
+            if (fl >= 10) verts.insert(verts.end(), mat.vertices.data() + v * fl + 8, mat.vertices.data() + v * fl + 10);
+            else verts.insert(verts.end(), {0.f, 0.f});
+        }
+        layers.insert(layers.end(), mat.vertex_count(), static_cast<uint8_t>(layer_of[at]));
+        size_t first = idx.size();
+        for (uint32_t i : sm_triangles(mat)) idx.push_back(base + i);
+        GpuMesh::Part p = looks[at];
+        p.count = static_cast<GLsizei>(idx.size() - first), p.offset = first * 4;
         g->blends = g->blends || p.blend;
         GpuMesh::add(lod ? g->far_parts.back() : g->parts, p);
     }
@@ -411,7 +499,7 @@ std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, con
         g->lo[k] = lo, g->size[k] = hi - lo;
     }
     }
-    upload_buffers(*g, verts, idx);
+    upload_buffers(*g, verts, idx, arrays ? &layers : nullptr);
     if (keep_vertices) *keep_vertices = std::move(verts);
     if (keep_indices) *keep_indices = idx;
     if (!m.collision.empty()) {  // edges of the collision block physics uses (the last), same 10-float layout
@@ -976,7 +1064,7 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
         try {
             Animated a;
             a.item = i;
-            a.gpu = upload_sm(sm_parse(vfs.read(item.mesh)), item.mesh, vfs, *textures, &a.base, &a.idx);
+            a.gpu = upload_sm(sm_parse(vfs.read(item.mesh)), item.mesh, vfs, *textures, &a.base, &a.idx, true);
             {  // weld by rest position; winding sign from the stored normals
                 size_t n = a.base.size() / 10;
                 std::map<std::array<float, 3>, uint32_t> at;
@@ -1027,7 +1115,7 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
         try {
             bool tree = item.mesh.size() > 3 && item.mesh.compare(item.mesh.size() - 3, 3, ".tm") == 0;
             meshes[item.mesh] = tree ? upload_tm(tm_parse(vfs.read(item.mesh)), *textures)
-                                     : upload_sm(sm_parse(vfs.read(item.mesh)), item.mesh, vfs, *textures);
+                                     : upload_sm(sm_parse(vfs.read(item.mesh)), item.mesh, vfs, *textures, nullptr, nullptr, true);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "mesh %s: %s\n", item.mesh.c_str(), e.what());
             meshes[item.mesh] = std::make_unique<GpuMesh>();
@@ -1053,6 +1141,7 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     glUniform1i(glGetUniformLocation(prog, "tex"), 0);
     glUniform1i(glGetUniformLocation(prog, "tiles"), 1);
     glUniform1i(glGetUniformLocation(prog, "lmap"), 2);
+    glUniform1i(glGetUniformLocation(prog, "texs"), 8);
     glUniform1i(glGetUniformLocation(prog, "detail"), 3);
     glUniform1i(glGetUniformLocation(prog, "water2"), 4);
     glUniform1i(glGetUniformLocation(prog, "water_n"), 5);
@@ -1225,6 +1314,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
     const Mat4 identity = Mat4::identity();
     fx1p->step(fx1p_clock < 0 ? 0.0f : std::clamp(seconds - fx1p_clock, 0.0f, 0.1f));
     fx1p_clock = seconds;
+    textures->build();
         glViewport(0, 0, W, H);
         glClearColor(fogc[0], fogc[1], fogc[2], 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1449,6 +1539,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         for (size_t i = 0; i < scene.size(); ++i)
             if (scene[i].cockpit == 2 && scene[i].world.m[13] > -5000) overlay[i] = 1, fov1p = fov1p > 0 ? fov1p : 1.0f;
         const GLint u_shade = glGetUniformLocation(prog, "shade");
+        const GLint u_arrayed = glGetUniformLocation(prog, "arrayed");
         const GLint u_mirror = glGetUniformLocation(prog, "mirror"), u_opacity = glGetUniformLocation(prog, "opacity");
         glActiveTexture(GL_TEXTURE7), glBindTexture(GL_TEXTURE_CUBE_MAP, surroundings), glActiveTexture(GL_TEXTURE0);
         const GLint u_many = glGetUniformLocation(prog, "many"), u_spots = glGetUniformLocation(prog, "spots");
@@ -1468,9 +1559,9 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             return ball_in_view(vp, mid, std::sqrt(ball) * scale);
         };
         // What the shader was last given, to send only what changes; forget() where others may have set it.
-        struct { float mode, sprite, has_lm, shade[3], opacity, mirror, unlit, ref, diffuse[3], specular[4]; } sent;
-        GLuint sent_tex = 0, sent_lm = 0;
-        const auto forget = [&] { std::fill_n(&sent.mode, sizeof sent / sizeof(float), -1e30f), sent_tex = sent_lm = 0; };
+        struct { float mode, sprite, has_lm, shade[3], opacity, mirror, unlit, ref, diffuse[3], specular[4], arrayed; } sent;
+        GLuint sent_tex = 0, sent_lm = 0, sent_arr = 0;
+        const auto forget = [&] { std::fill_n(&sent.mode, sizeof sent / sizeof(float), -1e30f), sent_tex = sent_lm = sent_arr = 0; };
         const auto changes = [](float* had, const float* v, size_t n) {
             if (std::equal(v, v + n, had)) return false;
             std::copy_n(v, n, had);
@@ -1488,6 +1579,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         std::vector<Batch> batches;  // as they come: the order decides between faces in one plane
         std::map<std::pair<const void*, bool>, size_t> batch_of;
         const auto send_look = [&](const GpuMesh::Part& p, bool mirrors) {
+            send_i(u_arrayed, sent.arrayed, p.arr != nullptr);
+            if (!p.arr) {
+                if (p.tex != sent_tex) glBindTexture(GL_TEXTURE_2D, sent_tex = p.tex);
+            } else if (*p.arr != sent_arr)
+                glActiveTexture(GL_TEXTURE8), glBindTexture(GL_TEXTURE_2D_ARRAY, sent_arr = *p.arr), glActiveTexture(GL_TEXTURE0);
             send_i(u_mirror, sent.mirror, p.mirror && mirrors), send_i(u_unlit, sent.unlit, p.unlit), send_f(u_ref, sent.ref, p.alpha_ref);
             if (changes(sent.diffuse, p.diffuse, 3)) glUniform3fv(u_mat_diffuse, 1, p.diffuse);
             if (changes(sent.specular, p.specular, 4)) glUniform4fv(u_mat_specular, 1, p.specular);
@@ -1545,7 +1641,6 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 send_f(u_opacity, sent.opacity, p.fade ? std::min((dx * dx + dy * dy + dz * dz) / (item.fade * item.fade), 1.0f) : -1.0f);
                 send_look(p, sunny && surroundings && quality.mirrors);
                 if (blended) glDepthMask(p.depth ? GL_TRUE : GL_FALSE), glBlendFunc(GL_SRC_ALPHA, p.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
-                if (p.tex != sent_tex) glBindTexture(GL_TEXTURE_2D, sent_tex = p.tex);
                 glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset));
             }
             if (rolls) glUniform2f(u_scroll, 0, 0);
@@ -1586,7 +1681,6 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 for (const GpuMesh::Part& p : *b.parts) {
                     if (p.blend) continue;
                     send_look(p, b.mirror);
-                    if (p.tex != sent_tex) glBindTexture(GL_TEXTURE_2D, sent_tex = p.tex);
                     glDrawElementsInstanced(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset), spots / 4);
                 }
             }
@@ -1631,8 +1725,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             }
             draw_meshes(rods);
         }
-        draw_meshes(fx_meshes);
-        draw_sprites(sprites, cam, vp);
+        draw_meshes(fx_meshes), draw_sprites(sprites, cam, vp);
         glBindVertexArray(vao);
         if (fov1p > 0) {  // the 1p rig sits 0.2-0.5 m from the eye: a near plane of 5 cm, depth cleared
             glClear(GL_DEPTH_BUFFER_BIT);
