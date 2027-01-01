@@ -25,6 +25,7 @@ import java.io.OutputStream;
 // folders only through its own documents, or with access to everything on the phone.
 public class ChooseActivity extends Activity {
     private static boolean copying;  // outlives the activity, as its thread does
+    private static ChooseActivity open;  // the one there is now, for that thread to tell; null: none
     private TextView text;
     private Button button;
     private long copied, shown;
@@ -36,6 +37,7 @@ public class ChooseActivity extends Activity {
             play();
             return;
         }
+        open = this;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         text = new TextView(this);
         text.setTextSize(18);
@@ -52,6 +54,12 @@ public class ChooseActivity extends Activity {
         box.addView(text);
         box.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(box);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (open == this) open = null;
+        super.onDestroy();
     }
 
     private void play() {
@@ -82,11 +90,11 @@ public class ChooseActivity extends Activity {
             final String why = failed;
             copying = false;
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                if (why == null) play();
+                if (open == null) return;
+                if (why == null) open.play();
                 else {
-                    text.setText(why);
-                    button.setEnabled(true);
+                    open.text.setText(why);
+                    open.button.setEnabled(true);
                 }
             });
         }).start();
@@ -128,7 +136,7 @@ public class ChooseActivity extends Activity {
                         if (copied - shown < 10 << 20) continue;
                         shown = copied;
                         final String now = getString(R.string.copying, copied >> 20);
-                        runOnUiThread(() -> text.setText(now));
+                        runOnUiThread(() -> { if (open != null) open.text.setText(now); });
                     }
                 }
             }
