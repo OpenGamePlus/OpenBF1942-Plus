@@ -3,8 +3,11 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "mat.h"
@@ -66,5 +69,28 @@ void skin_apply(const Skin& skin, const std::vector<int>& map, const std::vector
                 const std::vector<Mat4>& world, const std::vector<float>& vertices, size_t floats_per_vertex,
                 std::vector<float>& out);
 std::vector<int> bone_index(const Skin& skin, const Skeleton& s);  // skin bone -> skeleton bone, -1 if absent
+
+// AnimationStateMachine states (animations/*.con) and play-once transition chaining (addTransitionWhenDone).
+struct AnimState {
+    std::string baf;
+    float speed = 1;
+    std::string baf1p;   // the state's second animation: first person
+    float speed1p = 1;
+    float morph = 5;     // how fast a soldier's bones turn to it from the state before (setMorphFactor): 1 / s
+    std::string next;    // addTransitionWhenDone target (e.g. ub_fireno4 -> ub_standreloadno4 for bolt cycling)
+    std::string weapon;  // setOtherState c_AsmWeaponState target (e.g. weaponreloadno4)
+};
+
+// Parse AnimationStateMachine calls into lower-case state names. `has_file` checks normalized VFS keys.
+std::map<std::string, AnimState> anim_states(const std::vector<std::pair<std::string, std::vector<std::string>>>& calls,
+                                             const std::function<bool(const std::string&)>& has_file);
+
+struct ResolvedUpper {
+    std::string upper, weapon;
+    float upper_hold = -1, weapon_hold = -1, span = 0;
+};
+// Follow addTransitionWhenDone chains for a play-once upper-body state at `seconds`.
+ResolvedUpper resolve_upper(const std::map<std::string, AnimState>& states, const ResolvedUpper& in,
+                            bool first_person, float hold, float seconds);
 
 }  // namespace obf

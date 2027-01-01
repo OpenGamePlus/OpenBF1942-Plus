@@ -1,7 +1,9 @@
 #include "anim.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 
@@ -266,6 +268,99 @@ void skin_apply(const Skin& skin, const std::vector<int>& map, const std::vector
                 o[k] += inf.weight * (m.m[k] * inf.offset[0] + m.m[4 + k] * inf.offset[1] + m.m[8 + k] * inf.offset[2] + m.m[12 + k]);
         }
     }
+}
+
+namespace {
+std::string ascii_lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+std::string vfs_key(std::string s) {
+    std::replace(s.begin(), s.end(), '\\', '/');
+    while (!s.empty() && s.front() == '/') s.erase(s.begin());
+    return ascii_lower(std::move(s));
+}
+std::string replace_all(std::string s, const std::string& from, const std::string& to) {
+    if (from.empty()) return s;
+    for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
+    return s;
+}
+}  // namespace
+
+std::map<std::string, AnimState> anim_states(const std::vector<std::pair<std::string, std::vector<std::string>>>& calls,
+                                             const std::function<bool(const std::string&)>& has_file) {
+    std::map<std::string, AnimState> states;
+    std::string cur;
+    float morph = 5;
+    for (const auto& [method, args] : calls) {
+        if (method == "createstate" && !args.empty()) cur = ascii_lower(args[0]), morph = 5;
+        if (method == "setactivestate" && !args.empty()) cur = ascii_lower(args[0]);
+        if (method == "setmorphfactor" && !args.empty()) {
+            morph = static_cast<float>(std::atof(args[0].c_str()));
+            if (!cur.empty()) states[cur].morph = morph;
+        }
+        if (method == "addtransitionwhendone" && !args.empty() && !cur.empty()) {
+            std::string nxt = ascii_lower(args[0]);
+            if (nxt != "_pose_" && nxt != "stopdummystate") states[cur].next = std::move(nxt);
+        }
+        if (method == "setotherstate" && args.size() >= 2 && !cur.empty() && ascii_lower(args[0]) == "c_asmweaponstate")
+            states[cur].weapon = ascii_lower(args[1]);
+        // the weapons' own speeds, set by name after all states are made
+        if ((method == "set3panimationspeed" || method == "set1panimationspeed") && args.size() >= 2)
+            if (auto st = states.find(ascii_lower(args[0])); st != states.end())
+                if (const float sp = static_cast<float>(std::atof(args[1].c_str())); sp != 0 && std::isfinite(sp))  // retail has a "--1.0"
+                    (method[3] == '3' ? st->second.speed : st->second.speed1p) = sp;
+        // copyState2 <new> <from> [<3p weapon> <speed> <1p weapon> <speed>]: the state just made, for another
+        // weapon: <from> replaced in its name and animation paths (Ub_StandAimThompson -> Ub_StandAimBar1918).
+        // copyState (K98 from No4, WalterP38 from Colt) takes the same arguments.
+        if ((method == "copystate2" || method == "copystate") && args.size() >= 2 && states.count(cur) && !states[cur].baf.empty()) {
+            const std::string to = ascii_lower(args[0]), from = ascii_lower(args[1]), name = replace_all(cur, from, to);
+            AnimState st = states[cur];
+            // Weapon states pose the weapon's own skeleton: its own animation first (WalterP38Reload, not Colt's).
+            const std::string own = replace_all(st.baf, from, to);
+            const std::string baf = replace_all(st.baf, from, ascii_lower(args.size() >= 3 ? args[2] : args[0]));
+            if (cur.rfind("weapon", 0) == 0 && has_file(own)) st.baf = own;
+            else if (has_file(baf)) st.baf = baf;
+            const std::string baf1p = replace_all(st.baf1p, from, ascii_lower(args.size() >= 5 ? args[4] : args[0]));
+            if (has_file(baf1p)) st.baf1p = baf1p;
+            if (!st.next.empty()) st.next = replace_all(st.next, from, to);
+            if (!st.weapon.empty()) st.weapon = replace_all(st.weapon, from, to);
+            if (name != cur && (!states.count(name) || states[name].baf.empty())) states[name] = std::move(st);
+        }
+        if (method == "addanimation" && !args.empty() && !cur.empty()) {
+            const float sp = args.size() > 1 ? static_cast<float>(std::atof(args[1].c_str())) : 1.0f;
+            AnimState& st = states[cur];
+            if (st.baf.empty()) st.baf = vfs_key(args[0]), st.speed = std::isfinite(sp) ? sp : 1.0f, st.morph = morph;
+            else if (st.baf1p.empty()) st.baf1p = vfs_key(args[0]), st.speed1p = std::isfinite(sp) ? sp : 1.0f;
+        }
+    }
+    return states;
+}
+
+ResolvedUpper resolve_upper(const std::map<std::string, AnimState>& states, const ResolvedUpper& in,
+                            bool first_person, float hold, float seconds) {
+    ResolvedUpper r = in;
+    if (r.upper.empty() || r.upper_hold < 0 || hold != -1) return r;
+    float elapsed = seconds - r.upper_hold;
+    for (int hops = 0; hops < 4; ++hops) {
+        const auto st = states.find(r.upper);
+        if (st == states.end() || st->second.next.empty()) break;
+        const bool one = first_person && !st->second.baf1p.empty();
+        const float sp = std::fabs(one ? st->second.speed1p : st->second.speed);
+        const float dur = r.span > 0 ? r.span : (sp > 1e-4f ? 1.0f / sp : 0.0f);
+        if (dur <= 0.0f || elapsed < dur) break;
+        const auto nxt = states.find(st->second.next);
+        if (nxt == states.end() || nxt->second.baf.empty()) break;
+        elapsed -= dur;
+        r.upper_hold += dur;
+        r.upper = st->second.next;
+        r.span = 0;
+        if (!nxt->second.weapon.empty()) {
+            r.weapon = nxt->second.weapon;
+            r.weapon_hold = r.upper_hold;
+        }
+    }
+    return r;
 }
 
 }  // namespace obf

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Bolt-action rifles cycle their bolt after firing
+
+- Bolt-action rifles (`No4`, `K98`, sniper and prone states) did not cycle their bolt between shots: retail `AnimationStatesShoot.con` chains `Ub_Fire*` into `Ub_StandReload*` via `setActiveState` + `addTransitionWhenDone`, and `AnimationStatesReload.con` binds the weapon skeleton via `setOtherState c_AsmWeaponState WeaponReload*` before `addAnimation`.
+- Moved `AnimationStateMachine` state parsing and play-once `addTransitionWhenDone` chaining into `engine/anim.*` (`anim_states`, `resolve_upper`), preserving `next` and `weapon` across `copyState`/`copyState2`, and added synthetic unit tests in `engine/test_engine.cpp`.
+- Verified live on `No4` / `K98` (1.00 s fire state + 1.67 s bolt-cycle handoff matches retail `roundOfFire 0.37` = 2.70 s); full engine, tool and doc checks pass.
+
 ## 2027-01-01 — News of a new version
 
 - Withdrawn releases stay with whoever has them, so the menu now tells of a newer one: GitHub's `releases/latest` redirect, asked with the system's `curl` (ADR 0007, amended). The redirect has no hourly limit as the API has. Nothing is downloaded.

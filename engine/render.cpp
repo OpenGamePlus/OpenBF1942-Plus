@@ -476,14 +476,6 @@ Mat4 rigid_inverse(const Mat4& m) {  // rotation and translation only
     return r;
 }
 
-struct State {
-    std::string baf;
-    float speed = 1;
-    std::string baf1p;  // the state's second animation: first person
-    float speed1p = 1;
-    float morph = 5;    // how fast a soldier's bones turn to it from the state before (setMorphFactor): 1 / s
-};
-
 }  // namespace
 
 struct Renderer::Impl {
@@ -510,7 +502,7 @@ struct Renderer::Impl {
     std::vector<const GpuMesh*> item_mesh;
     std::vector<Animated> animated;
     std::vector<int> anim_of_item;  // scene item -> animated index, or -1
-    std::map<std::string, State> states;
+    std::map<std::string, AnimState> states;
     std::map<std::string, std::shared_ptr<Animation>> anims;
     std::map<std::string, std::shared_ptr<Skeleton>> skeletons;  // by path
     TerrainShadow shadow;
@@ -925,46 +917,8 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
         for (auto& [k, a] : con.templates["geometrytemplate"]["skybox"].props)
             if (k == "file" && !a.empty()) sky_file = "standardmesh/" + Vfs::key(a[0]) + ".sm";
 
-    // Animation states: createState <name>, then addAnimation <baf> <speed> <flags>; the first animation is used.
-    {
-        std::string cur;
-        float morph = 5;
-        auto swap = [](std::string s, const std::string& from, const std::string& to) {
-            for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
-            return s;
-        };
-        for (auto& [method, args] : con.settings["animationstatemachine"]) {
-            if (method == "createstate" && !args.empty()) cur = lower(args[0]), morph = 5;
-            if (method == "setmorphfactor" && !args.empty()) {
-                morph = static_cast<float>(std::atof(args[0].c_str()));
-                if (states.count(cur)) states[cur].morph = morph;
-            }
-            // the weapons' own speeds, set by name after all states are made
-            if ((method == "set3panimationspeed" || method == "set1panimationspeed") && args.size() >= 2)
-                if (auto st = states.find(lower(args[0])); st != states.end())
-                    if (const float sp = static_cast<float>(std::atof(args[1].c_str())); sp != 0 && std::isfinite(sp))  // retail has a "--1.0"
-                        (method[3] == '3' ? st->second.speed : st->second.speed1p) = sp;
-            // copyState2 <new> <from> [<3p weapon> <speed> <1p weapon> <speed>]: the state just made, for another
-            // weapon: <from> replaced in its name and animation paths (Ub_StandAimThompson -> Ub_StandAimBar1918).
-            // copyState (K98 from No4, WalterP38 from Colt) takes the same arguments.
-            if ((method == "copystate2" || method == "copystate") && args.size() >= 2 && states.count(cur)) {
-                std::string to = lower(args[0]), from = lower(args[1]), name = swap(cur, from, to);
-                State st = states[cur];
-                // Weapon states pose the weapon's own skeleton: its own animation first (WalterP38Reload, not Colt's).
-                std::string own = swap(st.baf, from, to), baf = swap(st.baf, from, lower(args.size() >= 3 ? args[2] : args[0]));
-                if (cur.rfind("weapon", 0) == 0 && vfs.has(own)) st.baf = own;
-                else if (vfs.has(baf)) st.baf = baf;
-                std::string baf1p = swap(st.baf1p, from, lower(args.size() >= 5 ? args[4] : args[0]));
-                if (vfs.has(baf1p)) st.baf1p = baf1p;
-                if (name != cur && !states.count(name)) states[name] = st;
-            }
-            if (method == "addanimation" && !args.empty() && !cur.empty()) {
-                float sp = args.size() > 1 ? static_cast<float>(std::atof(args[1].c_str())) : 1.0f;
-                if (!states.count(cur)) states[cur] = {Vfs::key(args[0]), std::isfinite(sp) ? sp : 1.0f, "", 1, morph};
-                else if (states[cur].baf1p.empty()) states[cur].baf1p = Vfs::key(args[0]), states[cur].speed1p = std::isfinite(sp) ? sp : 1.0f;
-            }
-        }
-    }
+    // Animation states: createState / setActiveState / copyState* / addTransitionWhenDone / setOtherState.
+    states = anim_states(con.settings["animationstatemachine"], [&](const std::string& p) { return vfs.has(p); });
     fx1p = std::make_unique<Effects>(con);
     {
         const auto a = vec3_or(setting("terrain", "shadowambient"), 10, 10, 10);
@@ -1267,20 +1221,22 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glUniform3f(u_right, std::cos(cam.yaw), 0.0f, -std::sin(cam.yaw));
 
         // Soldier animation states chosen by the game (lower / upper body, death hold).
-        for (const SoldierView& sv : soldiers)
+        for (const SoldierView& sv : soldiers) {
+            const ResolvedUpper res = resolve_upper(states, {sv.upper, sv.weapon, sv.upper_hold, sv.weapon_hold, sv.span},
+                                                    sv.first_person, sv.hold, seconds);
             for (size_t i = sv.first; i < sv.first + sv.parts && i < anim_of_item.size(); ++i) {
                 if (anim_of_item[i] < 0) continue;
                 Animated& a = animated[static_cast<size_t>(anim_of_item[i])];
                 if (a.anims0.empty()) continue;
                 a.phase = static_cast<float>(sv.first % 17) / 17;  // one for all its parts: apart, the hands slid along the gun
-                a.anims = a.anims0, a.hold = sv.hold, a.upper_speed = 0, a.upper_hold = sv.upper_hold, a.span = sv.span;
+                a.anims = a.anims0, a.hold = sv.hold, a.upper_speed = 0, a.upper_hold = res.upper_hold, a.span = res.span;
                 a.lower_speed = 0, a.lower_hold = sv.lower_hold;
                 float ls = 0;
                 if (auto an = sv.lower.empty() ? nullptr : state_anim(sv.lower, sv.first_person, &ls)) a.anims[0] = an, a.lower_speed = ls;
                 // First person: the 1p arms' animations only; the legs' 3p states lifted the hands (and the gun) into view.
                 if (sv.first_person) a.anims[0] = nullptr;
                 float us = 0;
-                if (auto an = sv.upper.empty() || a.anims.size() < 2 ? nullptr : state_anim(sv.upper, sv.first_person, &us))
+                if (auto an = res.upper.empty() || a.anims.size() < 2 ? nullptr : state_anim(res.upper, sv.first_person, &us))
                     a.anims[1] = an, a.upper_speed = us;
                 // On to a new state from the pose of the last one (AnimationStateMachineInstance::updateState), but
                 // for one who stood up from the dead, changed view or was not drawn for a while
@@ -1288,7 +1244,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 const bool anew = since < 0 || since > 0.25f || a.first_person != sv.first_person || (a.was_held && sv.hold == -1);
                 a.blend.weights.resize(2, 1);
                 for (size_t k = 0; k < 2; ++k) {
-                    const std::string& to = k ? sv.upper : sv.lower;
+                    const std::string& to = k ? res.upper : sv.lower;
                     const auto st = states.find(to);
                     const float morph = st == states.end() ? 5 : st->second.morph;
                     float& w = a.blend.weights[k];
@@ -1298,6 +1254,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 }
                 a.first_person = sv.first_person, a.was_held = sv.hold != -1, a.half = sv.half;
             }
+        }
         // Skinning on the CPU. A state's speed is cycles of its animation per second, however many frames that has
         // (AnimationStateMachineInstance::updateState, BoneAnimation::applyOnSkeleton); once: held on the last frame.
         const auto at = [](const Animation& an, float cycles, bool once) {
@@ -1364,9 +1321,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                     if ((*a.skeleton)[b].name == "Bip01 R Hand") body = &a, rh = static_cast<int>(b);
             }
             if (!body) continue;
+            const ResolvedUpper res = resolve_upper(states, {sv.upper, sv.weapon, sv.upper_hold, sv.weapon_hold, sv.span},
+                                                    sv.first_person, sv.hold, seconds);
             Mat4 at_hand = scene[body->item].world * body->bones[static_cast<size_t>(rh)];
             float wspeed = 1;
-            std::shared_ptr<Animation> wanim = sv.weapon.empty() ? nullptr : state_anim(sv.weapon, false, &wspeed);
+            std::shared_ptr<Animation> wanim = res.weapon.empty() ? nullptr : state_anim(res.weapon, false, &wspeed);
             for (size_t i = sv.held_first; i < sv.held_first + sv.held_parts && i < scene.size(); ++i) {
                 const DrawItem& it = scene[i];
                 auto& ws = skeletons[it.skeleton];
@@ -1377,8 +1336,8 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 std::vector<const Animation*> wl;
                 std::vector<float> wf;
                 if (wanim)
-                    wl.push_back(wanim.get()), wf.push_back(sv.weapon_hold < 0 ? at(*wanim, seconds * wspeed, false)
-                                                            : at(*wanim, (seconds - sv.weapon_hold) * (sv.span > 0 ? 1 / sv.span : wspeed), true));
+                    wl.push_back(wanim.get()), wf.push_back(res.weapon_hold < 0 ? at(*wanim, seconds * wspeed, false)
+                                                            : at(*wanim, (seconds - res.weapon_hold) * (res.span > 0 ? 1 / res.span : wspeed), true));
                 std::vector<Mat4> wp = pose(*ws, wl, wf);
                 size_t bi = 1;
                 for (size_t b = 0; b < ws->size(); ++b)
