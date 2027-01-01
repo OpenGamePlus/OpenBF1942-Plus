@@ -86,7 +86,7 @@ Per weapon, from the Thompson states through `copyState2`:
 | `Ub_StandReload<w>` / `Ub_LieReload<w>` | once (`c_AsmPlayOnce`) | from the start of a reload |
 | `WeaponFire<w>`, `WeaponReload<w>` | on the weapon's own skeleton (bolt, magazine) | the same moments |
 
-Reloads (the arms and the weapon's own animation) are stretched to the weapon's `reloadTime`. (Our choice: the state's own speed, 0.4, gives 2.5 s.) The upper body runs at its own speed and start time while the legs keep theirs; `pose()` takes one frame per animation. The state machine's own transitions (`addTransitionOne c_PIFire …`) are not interpreted.
+Reloads (the arms and the weapon's own animation) are stretched to the weapon's `reloadTime`. (Our choice: the state's own speed, 0.4, gives 2.5 s.) The upper body runs at its own speed and start time while the legs keep theirs; `pose()` takes one frame per animation. Conditional transitions (`addTransitionOne c_PIFire …`) are not interpreted; `addTransitionWhenDone` (with `setActiveState` and `setOtherState c_AsmWeaponState`) is followed for play-once upper-body states, chaining bolt-action rifles (`Ub_FireNo4`, `Ub_FireK98`, sniper and prone states) into their bolt-cycling reload state and weapon skeleton animation (`Ub_StandReload*` + `WeaponReload*`).
 
 ## Movement states
 

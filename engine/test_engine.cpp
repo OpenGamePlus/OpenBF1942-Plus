@@ -538,6 +538,65 @@ int main() {
         assert(throws([&] { baf_parse(d); }));
     }
 
+    // AnimationStateMachine: setOtherState before addAnimation, setActiveState + addTransitionWhenDone, copyState
+    // propagation, and bolt-action fire -> reload chaining with weapon skeleton handoff and cycle guard.
+    {
+        const std::vector<std::pair<std::string, std::vector<std::string>>> calls = {
+            {"createstate", {"Ub_FireNo4"}},
+            {"addanimation", {"Animations/3p/No4/3PFireNo4.baf", "1.0", "c_AsmPlayOnce"}},
+            {"addanimation", {"Animations/1p/No4/1PFireNo4.baf", "1.0", "c_AsmPlayOnce"}},
+            {"copystate", {"K98", "No4"}},
+            {"createstate", {"Ub_StandReloadNo4"}},
+            {"setotherstate", {"c_AsmWeaponState", "WeaponReloadNo4"}},
+            {"addanimation", {"Animations/3p/No4/3PReloadNo4.baf", "0.4", "c_AsmPlayOnce"}},
+            {"addanimation", {"Animations/1p/No4/1PReloadNo4.baf", "0.4", "c_AsmPlayOnce"}},
+            {"addtransitionwhendone", {"_POSE_"}},
+            {"copystate", {"K98", "No4"}},
+            {"createstate", {"WeaponReloadNo4"}},
+            {"addanimation", {"Animations/Weapons/No4/No4Reload.baf", "0.4", "c_AsmPlayOnce"}},
+            {"addtransitionwhendone", {"StopDummyState"}},
+            {"setactivestate", {"WeaponReloadNo4"}},
+            {"copystate2", {"No4Sniper", "No4"}},
+            {"setactivestate", {"Ub_FireNo4"}},
+            {"addtransitionwhendone", {"Ub_StandReloadNo4"}},
+            {"setactivestate", {"Ub_FireK98"}},
+            {"addtransitionwhendone", {"Ub_StandReloadK98"}},
+            {"set1panimationspeed", {"Ub_FireNo4", "1.0"}},
+            {"set1panimationspeed", {"Ub_StandReloadNo4", "0.6"}},
+            {"createstate", {"Ub_LoopA"}},
+            {"addanimation", {"a.baf", "2.0"}},
+            {"addtransitionwhendone", {"Ub_LoopB"}},
+            {"createstate", {"Ub_LoopB"}},
+            {"addanimation", {"b.baf", "2.0"}},
+            {"addtransitionwhendone", {"Ub_LoopA"}},
+        };
+        const auto has = [](const std::string& p) {
+            return p.find("k98") != std::string::npos || p.find("no4") != std::string::npos;
+        };
+        const auto st = anim_states(calls, has);
+        assert(st.at("ub_standreloadno4").baf == "animations/3p/no4/3preloadno4.baf");
+        assert(st.at("ub_standreloadno4").baf1p == "animations/1p/no4/1preloadno4.baf");
+        assert(st.at("ub_standreloadno4").weapon == "weaponreloadno4");
+        assert(st.at("ub_standreloadno4").next.empty());  // _POSE_ is ignored
+        assert(st.at("ub_standreloadk98").weapon == "weaponreloadk98");
+        assert(st.at("weaponreloadno4").next.empty());  // StopDummyState is ignored
+        assert(st.count("weaponreloadno4sniper") == 1);
+        assert(st.at("ub_fireno4").next == "ub_standreloadno4");
+        assert(st.at("ub_firek98").next == "ub_standreloadk98");
+
+        const ResolvedUpper fire{"ub_fireno4", "weaponfireno4", 10.0f, 10.0f, 0.0f};
+        const ResolvedUpper mid = resolve_upper(st, fire, true, -1.0f, 10.5f);
+        assert(mid.upper == "ub_fireno4" && mid.weapon == "weaponfireno4" && mid.upper_hold == 10.0f);
+        const ResolvedUpper bolt = resolve_upper(st, fire, true, -1.0f, 11.2f);
+        assert(bolt.upper == "ub_standreloadno4" && bolt.weapon == "weaponreloadno4");
+        assert(std::fabs(bolt.upper_hold - 11.0f) < 1e-5f && std::fabs(bolt.weapon_hold - 11.0f) < 1e-5f && bolt.span == 0.0f);
+        // Death hold disables chaining; cyclic states stop within the hop limit.
+        const ResolvedUpper dead = resolve_upper(st, fire, true, 10.0f, 12.0f);
+        assert(dead.upper == "ub_fireno4");
+        const ResolvedUpper cyc = resolve_upper(st, {"ub_loopa", "", 0.0f, -1.0f, 0.0f}, false, -1.0f, 10.0f);
+        assert(cyc.upper == "ub_loopa" || cyc.upper == "ub_loopb");
+    }
+
     // Regressions from the code review: malformed input must not crash.
     {
         std::string unclosed = "subshader \"a\" \"b\" {" + std::string(300000, 'x');
