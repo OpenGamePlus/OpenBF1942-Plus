@@ -5,14 +5,10 @@
 #include <cstdlib>
 
 #include "controls.h"
+#include "text.h"
 
 namespace obf {
 namespace {
-
-std::string low(std::string s) {
-    for (char& c : s) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
-    return s;
-}
 
 struct Setting {
     const char *command, *variable, *option;  // option: obf_server's, "" none
@@ -51,14 +47,14 @@ std::string shown_text(const Meme& meme, const char* name) {  // fit for a quote
 
 std::string level_name(const std::map<std::string, std::string>& words, std::string folder) {
     for (const auto& [k, v] : words)
-        if (k.size() == folder.size() && !v.empty() && low(k) == low(folder)) return v;  // some of the second expansion's are empty
+        if (k.size() == folder.size() && !v.empty() && lower(k) == lower(folder)) return v;  // some of the second expansion's are empty
     std::replace(folder.begin(), folder.end(), '_', ' ');
     return folder;
 }
 
 void HostGame::find(const Vfs& vfs, const std::map<std::string, std::string>& words, const std::string& mod_) {
     static const std::set<std::string> known = {"conquest", "coop", "ctf", "objectivemode", "tdm"};
-    mod = low(mod_);
+    mod = lower(mod_);
     std::map<std::string, Entry> found;
     const std::string root = "bf1942/levels/";
     for (const std::string& p : vfs.paths(root)) {
@@ -74,7 +70,7 @@ void HostGame::find(const Vfs& vfs, const std::map<std::string, std::string>& wo
             about.assign(bytes.begin(), bytes.end());
         }
         // The first expansion shows its own levels alone (CreateGameMenu::selectGameType)
-        if (mod == "xpack1" && low(con_arg(about, "game.setMapId")) != mod) continue;
+        if (mod == "xpack1" && lower(con_arg(about, "game.setMapId")) != mod) continue;
         e.folder = folder, e.name = level_name(words, folder), e.icon = con_arg(about, "game.setServerInfoIcon");
         e.picture = "../bf1942/levels/" + folder + "/menu/thumbnail.tga";
         any.insert(e.modes.begin(), e.modes.end());

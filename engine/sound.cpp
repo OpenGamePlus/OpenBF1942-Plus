@@ -5,24 +5,19 @@
 #include <cctype>
 #include <functional>
 
-namespace obf {
+#include "text.h"
 
-namespace {
-std::string low(std::string s) {
-    for (char& c : s) c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-}  // namespace
+namespace obf {
 
 std::string Sounds::script(const std::string& tmpl, const std::string& type, bool children) const {
     auto& ts = con_.templates.at("objecttemplate");
     std::function<std::string(const std::string&, int)> find = [&](const std::string& n, int depth) -> std::string {
-        auto it = ts.find(low(n));
+        auto it = ts.find(lower_path(n));
         if (it == ts.end() || depth > 6) return "";
         const ConObject& o = it->second;
-        if (type.empty() || low(o.type) == low(type))
+        if (type.empty() || lower_path(o.type) == lower_path(type))
             for (auto& [k, a] : o.props)
-                if (k == "loadsoundscript" && !a.empty()) return low(o.dir.empty() ? a[0] : o.dir + "/" + a[0]);
+                if (k == "loadsoundscript" && !a.empty()) return lower_path(o.dir.empty() ? a[0] : o.dir + "/" + a[0]);
         if (!children) return "";
         for (auto& [k, a] : o.props)
             if (k == "addtemplate" && !a.empty())
@@ -63,7 +58,7 @@ size_t Sounds::preload() {
     size_t before = wavs_.size();
     if (!con_.templates.count("objecttemplate")) return 0;
     for (auto& [name, t] : con_.templates.at("objecttemplate")) {
-        std::string type = low(t.type);
+        std::string type = lower_path(t.type);
         if (type == "engine" || type == "rotationalbundle" || type == "wing" || type == "landinggear") {  // part loops
             auto key = name + "\n own";
             auto sc = scripts_.find(key);
@@ -133,10 +128,10 @@ void Sounds::effect(const std::string& tmpl, const float pos[3]) {
 std::string Sounds::language(const std::string& tmpl) const {
     if (con_.templates.count("objecttemplate")) {
         auto& ts = con_.templates.at("objecttemplate");
-        if (auto it = ts.find(low(tmpl)); it != ts.end())
+        if (auto it = ts.find(lower_path(tmpl)); it != ts.end())
             for (auto& [k, a] : it->second.props)
                 if (k == "setradiolanguage" && !a.empty()) {
-                    std::string l = low(a[0]);
+                    std::string l = lower_path(a[0]);
                     l.erase(std::remove(l.begin(), l.end(), '"'), l.end());
                     return l;
                 }

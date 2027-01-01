@@ -6,6 +6,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "text.h"
+
 namespace obf {
 
 namespace {
@@ -214,11 +216,6 @@ const Layout* layout(const std::string& cls) {
     }();
     auto it = all.find(cls);
     return it == all.end() ? nullptr : &it->second;
-}
-
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
 }
 
 }  // namespace

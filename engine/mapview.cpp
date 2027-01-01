@@ -43,7 +43,7 @@
 
 #include "conscript.h"
 #include "bink.h"
-#include "controls.h"
+#include "playerinput.h"
 #include "game.h"
 #include "hostgame.h"
 #include "mat.h"
@@ -1439,12 +1439,11 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
 
     // Playing: the mouse always turns the view (captured); F10 or leaving the window frees it, a click takes it back.
     // Free camera: right mouse held looks, as before.
-    Controls controls;  // the profile's ControlMap scripts; the mod's own, else bf1942's, else the defaults
+    PlayerInput player_input;
+    Controls& controls = player_input.controls;  // the profile's ControlMap scripts; the mod's own, else bf1942's, else the defaults
     if (!controls.load(argv[1], argv[2]) && !controls.load(argv[1], "bf1942")) std::printf("controls: default keys\n");
-    std::map<std::string, bool> was_held;  // inputs that act once per press
     float point_x = -1, point_y = -1;  // the mouse on the spawn screen, in its 800 x 600 layout
-    bool show_scores = false;  // the scoreboard key is down
-    bool stays_low = false;    // the touch screen's CROUCH
+    PlayerInput::Keys keys;
     bool clicked = false, fire_held = false;  // there: the button went down this frame; and is still down from there
     touch = touch && !play.empty();
     touch::Pad pad;
@@ -1466,7 +1465,6 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     } fingers(touch);
     bool running = true, look = false, grab = shot.empty() && !play.empty() && !touch;
     Uint64 last = SDL_GetPerformanceCounter();
-    float mouse_dt = 0, mouse_sum[2] = {}, mouse_rate[2] = {};
     std::vector<float> projectiles;
     std::optional<Music> end_music;
     int ended = 0;  // the round's winner, once its music has begun
@@ -1566,10 +1564,10 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             const bool away = game.dead() || game.spawn.open;
             if (game.spawn.open) pad.release();
             if (pad.editing && pad.held("reset buttons")) pad.moved.clear();
-            if (const bool h = pad.held("edit buttons"); (h && !std::exchange(was_held["edit buttons"], h)) || (pad.editing && away)) {
+            if (const bool h = pad.held("edit buttons"); (h && !std::exchange(player_input.was_held["edit buttons"], h)) || (pad.editing && away)) {
                 if (pad.editing && !(std::ofstream(pad_file) << pad.layout())) std::printf("touch: %s not written\n", pad_file.c_str());
                 pad.editing = !pad.editing;
-            } else was_held["edit buttons"] = h;
+            } else player_input.was_held["edit buttons"] = h;
             pad.buttons = touch_buttons(game.dead() ? "" : game.control_map(), pad.editing);
             mouse_x += pad.look()[0] * 720, mouse_y += pad.look()[1] * 720;  // a mouse count is a point of 720 lines
         }
@@ -1594,23 +1592,8 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                 return c != SDL_SCANCODE_UNKNOWN && k[c] != 0;
             };
             const std::string map = game.control_map();
-            // The mouse as the original's 30 Hz input reads it: counts x 0.001 x scale / seconds of the tick.
-            mouse_dt += dt, mouse_sum[0] += mouse_x, mouse_sum[1] += mouse_y;
-            if (mouse_dt >= 1.0f / 30) {
-                for (int i = 0; i < 2; ++i) mouse_rate[i] = mouse_sum[i] * 0.001f * controls.scale(map) / mouse_dt, mouse_sum[i] = 0;
-                mouse_dt = 0;
-            }
-            auto axis = [&](const char* input) { return std::clamp(controls.axis(map, input, down, mouse_rate), -1.0f, 1.0f); };
-            auto held = [&](const std::string& input) { return controls.held(map, input, down) || pad.held(input); };
-            auto pressed = [&](const std::string& input) {  // once per press (c_CMNonRepetive)
-                bool h = held(input), was = was_held[input];
-                return was_held[input] = h, h && !was;
-            };
-            GameInput in;
-            in.throttle = in.forward = std::clamp(axis("c_pithrottle") + pad.stick()[1], -1.0f, 1.0f);
-            in.yaw = in.right = std::clamp(axis("c_piyaw") + pad.stick()[0], -1.0f, 1.0f);
-            in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
-            in.look_x = axis("c_pimouselookx"), in.look_y = axis("c_pimouselooky");  // mouse right / down = +
+            const float moved_by[2] = {mouse_x, mouse_y};
+            GameInput in = player_input.read(map, down, pad, moved_by, dt, game.dead(), toggle_view, keys);
             if (!play.empty()) {  // view on foot: 0.004 rad per count at the default sensitivity (shortcut: ours, the original's degrees per count unread)
                 // zoomed, slower by the field of view, as the original
                 const float turn = 0.004f / 1.35f * controls.scale(map) * cam.fov, moved[2] = {mouse_x * turn, mouse_y * turn};
@@ -1618,23 +1601,9 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                 cam.yaw += controls.axis(map, "c_pimouselookx", none, moved);
                 cam.pitch = std::clamp(cam.pitch - controls.axis(map, "c_pimouselooky", none, moved), -1.5f, 1.5f);
             }
-            in.jump = held("c_piaction"), in.slow = held("c_piwalk"), in.use = pressed("c_piuse"), in.reload = held("c_pireload");
-            in.crouch = held("c_picrouch"), in.prone = pressed("c_pilie"), in.view = pressed("c_pitogglecameramode") || toggle_view;
-            for (int n = 0; n < 9; ++n)  // on foot a kit weapon, in a vehicle a seat (as the original's c_PIMenuSelect)
-                if (pressed("c_pimenuselect" + std::to_string(n + 1))) in.select = in.seat = n;
-            for (int n = 0; n < 8; ++n)
-                if (pressed("c_piradio" + std::to_string(n + 1))) in.radio = n;
-            in.wheel = held("c_pinextitem") || pressed("next weapon") ? 1 : held("c_piprevitem") ? -1 : 0;
-            if (pressed("next seat")) in.seat = game.next_seat();
-            if (pressed("crouch")) stays_low = !stays_low;
-            stays_low = stays_low && !in.jump && !in.prone && !game.dead();
-            in.crouch = in.crouch || stays_low;
-            in.fire = held("c_pifire"), in.alt_fire = held("c_pialtfire");
-            if (pressed("c_pimap")) game.big_map = !game.big_map;
-            show_scores = held("c_pishowscoreboard") || controls.held("defaultgamecontrolmap", "c_gishowscoreboard", down) || pad.held("c_gishowscoreboard");
-            const bool menu_key = controls.held("defaultgamecontrolmap", "c_giingamemenu", down) || pad.held("c_giingamemenu");
-            if (menu_key && !std::exchange(was_held["c_giingamemenu"], menu_key) && opt.spawn_screen) game.spawn.open = !game.spawn.open;
-            was_held["c_giingamemenu"] = menu_key;
+            if (keys.next_seat) in.seat = game.next_seat();
+            if (keys.map) game.big_map = !game.big_map;
+            if (keys.menu && opt.spawn_screen) game.spawn.open = !game.spawn.open;
             if (game.spawn.open || game.dead()) {  // the number keys choose the kit
                 if (in.select >= 0 && in.select < 5) game.spawn.kit = in.select;
                 in.select = in.seat = -1;
@@ -1718,8 +1687,8 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             hud.map_alpha = picture.map_alpha, hud.map_turn = picture.map_turns ? cam.yaw : 0;
             if (spawn_screen) {
                 spawn_screen->board = spawn_screen->board && game.spawn.open;
-                if (show_scores || hud.winner || spawn_screen->board) {
-                    hud.big_map = hud.big_map && show_scores && !hud.spawn_open;
+                if (keys.scores || hud.winner || spawn_screen->board) {
+                    hud.big_map = hud.big_map && keys.scores && !hud.spawn_open;
                     std::string name = argv[3];
                     std::replace(name.begin(), name.end(), '_', ' ');
                     panel = spawn_screen->scores(game, {name, online ? online->view.server_name : "", online ? online->address : ""}, point_x, point_y, clicked, seconds, W, H);

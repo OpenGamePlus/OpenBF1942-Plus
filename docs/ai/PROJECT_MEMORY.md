@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — The audit's twelve points
+
+- Server: 64 bare requests kept everybody out for 30 s (now 5); a flood of broken datagrams wrote 160 MB of log in 5 s (now 8 KB); a peer's message could forge log lines; on SIGTERM it left without telling its clients; a round of some five days stood still, so after 12 h with nobody there it starts anew. Checked with real runs; the Windows one (`WSAENETRESET`, a datagram whose time to live expired) only from Microsoft's documentation.
+- `PlayerInput` came out of the window's loop, with a test; one `lower` for all. On Android a screen opened again during the copy now hears of its end (built, not tried on the phone).
+- `check_docs.py` reads every text file, and a push that touches the engine builds the three packages, so a break on Windows or Android shows before a release.
+
 ## 2027-01-01 — Documents brought up to v0.7.0
 
 - v0.7.0 is out, with Android and the first outside contribution (pull request 2). It stays a while, for people to report; the bug form asks for the phone now.

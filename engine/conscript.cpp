@@ -7,11 +7,6 @@
 
 namespace obf {
 
-std::string lower(std::string s) {
-    for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 std::string menu_texture(std::string icon) {
     icon = lower(std::move(icon));
     icon.erase(std::remove(icon.begin(), icon.end(), '"'), icon.end());

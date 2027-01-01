@@ -9,6 +9,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "text.h"
+
 namespace obf {
 
 Wav wav_parse(const std::vector<uint8_t>& d) {
@@ -59,11 +61,6 @@ float SoundEffect::eval(float x) const {
 
 namespace {
 
-std::string lowered(std::string s) {
-    for (char& c : s) c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 std::string dir_of(const std::string& p) {
     auto s = p.rfind('/');
     return s == std::string::npos ? "" : p.substr(0, s);
@@ -97,18 +94,18 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
         std::istringstream ls(line);
         std::string kw;
         if (!(ls >> kw)) continue;
-        std::string k = lowered(kw);
+        std::string k = lower_path(kw);
         if (k == "#templatelevel") {
             std::string lv;
             ls >> lv;
-            active = lowered(lv) == lowered(level);
+            active = lower_path(lv) == lower_path(level);
             continue;
         }
         if (!active) continue;
         if (k == "#include") {
             std::string rel;
             ls >> rel;
-            if (!rel.empty()) parse_into(patches, join(dir_of(path), lowered(rel)), read, level, depth + 1);
+            if (!rel.empty()) parse_into(patches, join(dir_of(path), lower_path(rel)), read, level, depth + 1);
             fx = nullptr;  // the include may have moved the patches
             continue;
         }
@@ -129,7 +126,7 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
             for (SoundLayer& l : patch.layers) l.variant = v > 0 ? static_cast<int>(patches.size()) : 0;
         } else if (k == "load") {
             // @ROOT/Sound/@RTD/x.wav -> sound/44khz/x.wav (@RTD: the sample-rate folder; 44 kHz chosen)
-            std::string p = lowered(arg);
+            std::string p = lower_path(arg);
             if (p.rfind("@root/", 0) == 0) p = p.substr(6);
             else p = join(dir_of(path), p);
             for (size_t r; (r = p.find("@rtd")) != std::string::npos;) p.replace(r, 4, "44khz");
@@ -142,18 +139,18 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
         } else if (k == "loop") {
             layer->loop = true;
         } else if (k == "stop") {
-            layer->finish = lowered(arg) == "finishsample";
+            layer->finish = lower_path(arg) == "finishsample";
         } else if (k == "doppleroff") {
             layer->doppler = false;
         } else if (k == "randomstartpitch") {  // "a / b", with or without spaces
-            const std::string rest = line.substr(lowered(line).find(k) + k.size());
+            const std::string rest = line.substr(lower_path(line).find(k) + k.size());
             const auto slash = rest.find('/');
             const float b = slash == std::string::npos ? 0.0f : static_cast<float>(std::atof(rest.c_str() + slash + 1));
             layer->pitch_below = v, layer->pitch_above = std::isfinite(b) ? b : 0.0f;
         } else if (k == "stereo") {
             layer->stereo = true;
         } else if (k == "trigger") {
-            layer->trigger = lowered(arg) == "volume", layer->on_release = lowered(arg) == "release";
+            layer->trigger = lower_path(arg) == "volume", layer->on_release = lower_path(arg) == "release";
         } else if (k == "volume") {
             layer->volume = v;
         } else if (k == "mindistance") {
@@ -164,18 +161,18 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
         } else if (k == "endeffect") {
             fx = nullptr;
         } else if (fx && k == "controldestination") {
-            fx->dest = lowered(arg) == "pitch" ? SoundEffect::Pitch : SoundEffect::Volume;
+            fx->dest = lower_path(arg) == "pitch" ? SoundEffect::Pitch : SoundEffect::Volume;
         } else if (fx && k == "controlsource") {
-            std::string s = lowered(arg);
+            std::string s = lower_path(arg);
             fx->source = s == "distance" ? SoundEffect::Distance : s == "time" ? SoundEffect::Time : s == "timerelease" ? SoundEffect::TimeRelease
                        : s == "default" ? SoundEffect::Control : s == "speed" ? SoundEffect::Speed
                        : s == "acceleration" ? SoundEffect::Acceleration : SoundEffect::Unknown;
             if (s == "extern" && ls >> s) {  // a value by its name in an included map; shortcut: only the engines' two are fed
-                s = lowered(s);
+                s = lower_path(s);
                 fx->source = s == "#map<engine::rpm>" ? SoundEffect::Control : s == "#map<engine::diveangle>" ? SoundEffect::Dive : SoundEffect::Unknown;
             }
         } else if (fx && k == "envelope") {
-            fx->shape = lowered(arg) == "linear" ? SoundEffect::Linear : SoundEffect::Ramp;
+            fx->shape = lower_path(arg) == "linear" ? SoundEffect::Linear : SoundEffect::Ramp;
         } else if (fx && k == "param" && !arg.empty()) {
             fx->params.push_back(v);
         }
@@ -187,7 +184,7 @@ void parse_into(std::vector<SoundPatch>& patches, const std::string& path, const
 std::vector<SoundPatch> ssc_patches(const std::string& path, const std::function<std::string(const std::string&)>& read,
                                     const std::string& level) {
     std::vector<SoundPatch> patches;
-    parse_into(patches, join("", lowered(path)), read, level, 0);  // ".." from loadSoundScript paths resolved
+    parse_into(patches, join("", lower_path(path)), read, level, 0);  // ".." from loadSoundScript paths resolved
     return patches;
 }
 

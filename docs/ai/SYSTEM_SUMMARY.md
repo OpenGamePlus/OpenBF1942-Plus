@@ -13,7 +13,7 @@ dist/                release packaging: windows/play.bat, server.bat + README.tx
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, guides/, architecture/adr/, roadmap/, ai/, Doxyfile (docs site)
 android/             the experimental Android app: build.sh (APK from the SDK's tools), the manifest, the activities that fetch the game's files and start the engine
-engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, sai, nav, effects, controls, audio, bink, shake, sound, hud, net, udp, query, cdkey, update, netconn, replica, netgame, meme, menu, hostgame, touch, spawnscreen, profile, game (+ game_net), render, mat.h, mapview.cpp, sim.cpp, server.cpp, test_engine.cpp
+engine/              C++ engine: rfa, vfs, dds, terrain, conscript, sm, tm, anim, scene, physics, damage, conquest, sai, nav, effects, controls, playerinput, audio, bink, shake, sound, hud, net, udp, query, cdkey, update, netconn, replica, netgame, meme, menu, hostgame, touch, spawnscreen, profile, game (+ game_net), render, mat.h, text.h, mapview.cpp, sim.cpp, server.cpp, test_engine.cpp
 tools/rfa.py         RFA archive reader (list, extract)
 tools/conscript.py   CON interpreter + virtual file system (mod/level loader)
 tools/sm.py          static mesh reader, .rs shader parser, OBJ export

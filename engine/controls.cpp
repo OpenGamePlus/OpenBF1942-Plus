@@ -8,17 +8,14 @@
 #include <fstream>
 #include <sstream>
 
+#include "text.h"
+
 namespace obf {
 
 namespace {
 
-std::string low(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 std::string key_name(const std::string& token) {  // IDKey_W -> w, IDButton_0 -> button_0
-    std::string k = low(token);
+    std::string k = lower(token);
     if (k.rfind("idkey_", 0) == 0) return k.substr(6);
     if (k.rfind("id", 0) == 0) return k.substr(2);
     return k;
@@ -95,8 +92,8 @@ void Controls::parse(const std::string& text) {
         std::vector<std::string> a;
         for (std::string w; ws >> w;) a.push_back(w);
         if (a.empty()) continue;
-        std::string cmd = low(a[0]);
-        if (cmd == "controlmap.create" && a.size() >= 2) map = low(a[1]), maps[map];
+        std::string cmd = lower(a[0]);
+        if (cmd == "controlmap.create" && a.size() >= 2) map = lower(a[1]), maps[map];
         else if (cmd.rfind("game.set", 0) == 0 && a.size() >= 2) {
             for (auto [prefix, m] : {std::pair("game.setinf", "defaultplayerinputcontrolmap"), {"game.setlandsea", "landseaplayerinputcontrolmap"}, {"game.setair", "airplayerinputcontrolmap"}}) {
                 float v = static_cast<float>(std::atof(a[1].c_str()));
@@ -105,24 +102,24 @@ void Controls::parse(const std::string& text) {
             }
         } else if (map.empty() || a.size() < 5) continue;
         // input, device, key(s), mode or the negative key; a trailing number picks the second slot (both kept here)
-        else if (cmd == "controlmap.addkeystoaxismapping" || cmd == "controlmap.addbuttonstoaxismapping") maps[map][low(a[1])].push_back({key_name(a[3]), key_name(a[4])});
-        else if (cmd == "controlmap.addaxistoaxismapping" && low(a[2]) == "idfmouse")
-            maps[map][low(a[1])].push_back({key_name(a[3]), "", true, std::atoi(a[4].c_str()) != 0});
+        else if (cmd == "controlmap.addkeystoaxismapping" || cmd == "controlmap.addbuttonstoaxismapping") maps[map][lower(a[1])].push_back({key_name(a[3]), key_name(a[4])});
+        else if (cmd == "controlmap.addaxistoaxismapping" && lower(a[2]) == "idfmouse")
+            maps[map][lower(a[1])].push_back({key_name(a[3]), "", true, std::atoi(a[4].c_str()) != 0});
         else if ((cmd == "controlmap.addkeyandbuttontoaxismapping" || cmd == "controlmap.addbuttonandkeytoaxismapping") && a.size() >= 6)
-            maps[map][low(a[1])].push_back({key_name(a[3]), key_name(a[5])});
-        else if (cmd == "controlmap.addaxistotriggermapping" && low(a[3]) == "idfmouse")  // an input for each way it moves
-            maps[map][low(a[1])].push_back({key_name(a[4]) + "+", ""}), maps[map][low(a[2])].push_back({key_name(a[4]) + "-", ""});
+            maps[map][lower(a[1])].push_back({key_name(a[3]), key_name(a[5])});
+        else if (cmd == "controlmap.addaxistotriggermapping" && lower(a[3]) == "idfmouse")  // an input for each way it moves
+            maps[map][lower(a[1])].push_back({key_name(a[4]) + "+", ""}), maps[map][lower(a[2])].push_back({key_name(a[4]) + "-", ""});
         else if (cmd == "controlmap.addkeytotriggermapping" || cmd == "controlmap.addbuttontotriggermapping")
-            maps[map][low(a[1])].push_back({key_name(a[3]), ""});
+            maps[map][lower(a[1])].push_back({key_name(a[3]), ""});
     }
 }
 
 std::string con_arg(const std::string& body, const std::string& cmd) {
-    const std::string lc = low(cmd);
+    const std::string lc = lower(cmd);
     std::istringstream lines(body);
     for (std::string l; std::getline(lines, l);) {
         size_t at = l.find_first_not_of(" \t");
-        if (at == std::string::npos || low(l.substr(at, lc.size())) != lc) continue;
+        if (at == std::string::npos || lower(l.substr(at, lc.size())) != lc) continue;
         std::string v = l.substr(at + lc.size());
         if (!v.empty() && (std::isalnum(static_cast<unsigned char>(v[0])) || v[0] == '_')) continue;  // a longer command
         while (!v.empty() && (v.back() == '\r' || v.back() == ' ' || v.back() == '\t' || v.back() == '"')) v.pop_back();
@@ -148,11 +145,11 @@ bool Controls::load(const std::string& game_dir, const std::string& mod) {
     for (std::string line; std::getline(lines, line);) {
         std::istringstream ws(line);
         std::string cmd, path;
-        if (!(ws >> cmd >> path) || low(cmd) != "run") continue;
+        if (!(ws >> cmd >> path) || lower(cmd) != "run") continue;
         std::replace(path.begin(), path.end(), '\\', '/');
         std::string body;
         if (!read_file(settings + path, body)) {
-            std::string l = low(path);
+            std::string l = lower(path);
             if (size_t at = l.find("profiles/"); at != std::string::npos)
                 if (size_t end = l.find('/', at + 9); end != std::string::npos)
                     read_file(settings + path.substr(0, at) + "Profiles/Default" + path.substr(end), body);
@@ -244,7 +241,7 @@ const Action* partner(const Action& a) {
 bool is_axis(const std::string& key) { return key.find("_IDAxis_") != std::string::npos; }
 
 std::string prefix_of(const std::string& device) {
-    const std::string d = low(device);
+    const std::string d = lower(device);
     return d == "idfmouse" ? "Mouse_" : d.rfind("idfgamecontroller", 0) == 0 ? "Joystick_" : "";
 }
 
@@ -277,14 +274,14 @@ void KeyMap::load(const std::string files[4]) {
         for (std::string line; std::getline(in, line);) {
             const std::vector<std::string> a = words_of(line);
             if (a.empty()) continue;
-            const std::string cmd = low(a[0]);
-            if (cmd == "controlmap.create") game = a.size() > 1 && low(a[1]) == low(kGameMap);
+            const std::string cmd = lower(a[0]);
+            if (cmd == "controlmap.create") game = a.size() > 1 && lower(a[1]) == lower(kGameMap);
             if (cmd.rfind("controlmap.add", 0) != 0 || a.size() < 5) continue;
             // the input's two ways, or a trigger's one; the number at the end tells an alternate
             const auto put = [&](const std::string& input, int way, const std::string& key, size_t args, bool inverted = false) {
                 for (const Action& x : kTable) {
                     const bool of_game = !*x.input;
-                    if (x.page != page || of_game != game || (std::abs(x.way) == 1 ? x.way : 0) != way || low(input) != low((game ? "c_GI" : "c_PI") + std::string(game ? x.game : x.input))) continue;
+                    if (x.page != page || of_game != game || (std::abs(x.way) == 1 ? x.way : 0) != way || lower(input) != lower((game ? "c_GI" : "c_PI") + std::string(game ? x.game : x.input))) continue;
                     const bool alternate = a.size() > args && std::atoi(a[args].c_str()) != 0;
                     keys[alternate][x.number] = key, inverted_[alternate][x.number] = inverted;
                 }
@@ -296,7 +293,7 @@ void KeyMap::load(const std::string files[4]) {
                 put(a[1], 1, prefix_of(a[2]) + a[3], 6), put(a[1], -1, prefix_of(a[4]) + a[5], 6);
             else if (cmd == "controlmap.addaxistoaxismapping")
                 for (int way : {1, -1}) put(a[1], way, prefix_of(a[2]) + a[3], 5, std::atoi(a[4].c_str()) != 0);
-            else if (cmd == "controlmap.addaxistotriggermapping" && low(a[3]) == "idfmouse") put(a[1], 0, "MWheelUp", 5), put(a[2], 0, "MWheelDown", 5);
+            else if (cmd == "controlmap.addaxistotriggermapping" && lower(a[3]) == "idfmouse") put(a[1], 0, "MWheelUp", 5), put(a[2], 0, "MWheelDown", 5);
         }
     }
 }
@@ -335,10 +332,10 @@ std::string KeyMap::saved(int file, const std::string& old) const {
         return out;
     };
     const auto ours = [&](std::string input, bool game) {
-        input = low(input);
+        input = lower(input);
         return input == "c_pinone" || std::any_of(kTable.begin(), kTable.end(), [&](const Action& a) {
             const std::string name = game ? a.game : a.input;
-            return (a.page == file || a.page == 0) && !name.empty() && input == low((game ? "c_GI" : "c_PI") + name);
+            return (a.page == file || a.page == 0) && !name.empty() && input == lower((game ? "c_GI" : "c_PI") + name);
         });
     };
     std::istringstream in(old);
@@ -346,12 +343,12 @@ std::string KeyMap::saved(int file, const std::string& old) const {
     bool put[2] = {file != 0, false};  // the game's map (Common.con's only), the player's
     for (std::string line; std::getline(in, line);) {
         const std::vector<std::string> a = words_of(line);
-        const std::string cmd = a.empty() ? "" : low(a[0]);
+        const std::string cmd = a.empty() ? "" : lower(a[0]);
         if (cmd == "controlmap.create" && a.size() > 1) {
-            map = low(a[1]), out += line + "\n";
+            map = lower(a[1]), out += line + "\n";
             for (const bool player : {false, true})
-                if (map == low(player ? kPlayerMap[file] : kGameMap) && !put[player]) out += lines(!player), put[player] = true;
-        } else if (cmd.rfind("controlmap.add", 0) != 0 || a.size() < 2 || !ours(a[1], map == low(kGameMap))) out += line + "\n";
+                if (map == lower(player ? kPlayerMap[file] : kGameMap) && !put[player]) out += lines(!player), put[player] = true;
+        } else if (cmd.rfind("controlmap.add", 0) != 0 || a.size() < 2 || !ours(a[1], map == lower(kGameMap))) out += line + "\n";
     }
     for (const bool player : {false, true})
         if (!put[player]) out += std::string("\nControlMap.create ") + (player ? kPlayerMap[file] : kGameMap) + "\n" + lines(!player);

@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "playerinput.h"
 #include "touch.h"
 #include "anim.h"
 #include "audio.h"
@@ -306,6 +307,36 @@ int main() {
         assert(!q.held("fire"));
         q.release(), q.size(1000, 800), q.moved["fire"] = {-9, 9}, q.down(1, 0, 800);  // off this screen: at its edge
         assert(q.held("fire"));
+    }
+
+    {  // PlayerInput: keys and the touch screen together; what acts once per press, and the CROUCH that stays
+        PlayerInput p;
+        touch::Pad pad;
+        pad.size(1600, 800), pad.buttons = {{"crouch", "", 0.5f, 0.5f, 0.1f}, {"c_pifire", "", 1.5f, 0.5f, 0.1f}};  // at 400 and 1200, 400
+        const std::string foot = "defaultplayerinputcontrolmap";
+        p.controls.maps[foot] = {{"c_piuse", {{"e", ""}}}, {"c_pithrottle", {{"w", "s"}}}, {"c_piaction", {{"space", ""}}}, {"c_pimenuselect3", {{"3", ""}}}, {"c_pimap", {{"m", ""}}}};
+        p.controls.maps["defaultgamecontrolmap"] = {{"c_giingamemenu", {{"return", ""}}}, {"c_gishowscoreboard", {{"tab", ""}}}};
+        std::set<std::string> keys;
+        PlayerInput::Keys own;
+        const float still[2] = {};
+        const auto frame = [&] {
+            const GameInput in = p.read(foot, [&](const std::string& k) { return keys.count(k) != 0; }, pad, still, 0.02f, false, false, own);
+            pad.next_frame();
+            return in;
+        };
+        keys = {"e", "w", "3", "m", "return", "tab"};
+        GameInput in = frame();
+        assert(in.use && in.forward == 1 && in.throttle == 1 && in.select == 2 && in.seat == 2 && own.map && own.menu && own.scores && !in.fire && !in.crouch);
+        in = frame();  // still held
+        assert(!in.use && in.forward == 1 && in.select == -1 && !own.map && !own.menu && own.scores);
+        keys = {"s"};
+        pad.down(1, 400, 400), pad.up(1), pad.down(2, 1200, 400);
+        in = frame();
+        assert(in.forward == -1 && in.crouch && in.fire && !own.scores);
+        in = frame();
+        assert(in.crouch && in.fire);  // the finger left CROUCH, which stays
+        keys = {"space"}, pad.release();
+        assert(frame().jump && !frame().crouch);  // a jump ends it
     }
 
     {  // terrain_patch: covers the patch once, its edges whole, whatever the step

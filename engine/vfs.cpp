@@ -6,6 +6,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "text.h"
+
 namespace fs = std::filesystem;
 
 namespace obf {
@@ -24,10 +26,7 @@ fs::path folder_in(const std::string& game_dir, const std::string& path) {
     return p;
 }
 
-std::string Vfs::key(std::string p) {
-    for (auto& c : p) c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return p;
-}
+std::string Vfs::key(std::string p) { return lower_path(std::move(p)); }
 
 void Vfs::mount(const std::string& mod_dir) {
     fs::path arch = fs::path(mod_dir) / "Archives";

@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "text.h"
 #include "vfs.h"
 
 namespace obf {
@@ -51,7 +52,6 @@ private:
     std::string dir_;                // folder of the script running now
 };
 
-std::string lower(std::string s);
 // The VFS path, without extension, of an icon as templates name it ("Ingame/x.tga")
 std::string menu_texture(std::string icon);
 

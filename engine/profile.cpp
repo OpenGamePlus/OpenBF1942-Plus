@@ -2,6 +2,7 @@
 
 #include "controls.h"
 
+#include "text.h"
 #include "vfs.h"
 #include <functional>
 #include <map>
@@ -22,11 +23,6 @@ namespace obf {
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string low(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
 
 // "" for a missing file; none for one that is there and cannot be read whole: writing it back would lose its lines
 std::optional<std::string> read(const fs::path& p) {
@@ -68,13 +64,13 @@ void Profiles::load() {
     std::error_code ec;
     for (fs::directory_iterator it(settings / "Profiles", ec), end; !ec && it != end; it.increment(ec)) {
         std::string folder = it->path().filename().string();
-        if (!it->is_directory(ec) || low(folder) == "default") continue;  // Default: the template, not listed
+        if (!it->is_directory(ec) || lower(folder) == "default") continue;  // Default: the template, not listed
         std::string opts = read(it->path() / "GeneralOptions.con").value_or("");
         std::string player = con_arg(opts, "game.setPlayerName");
         if (player.empty()) player = con_arg(opts, "PlayerName=");
         list.push_back({folder, player});
     }
-    std::sort(list.begin(), list.end(), [](const Entry& a, const Entry& b) { return low(a.folder) < low(b.folder); });
+    std::sort(list.begin(), list.end(), [](const Entry& a, const Entry& b) { return lower(a.folder) < lower(b.folder); });
 }
 
 std::string Profiles::shown(std::string folder) {
@@ -86,8 +82,8 @@ std::string Profiles::use(const std::string& name, const std::string& player) {
     if (name.empty() || name.find_first_of("/\\.*?\":<>|';!") != std::string::npos) return "not a valid profile name";
     std::string folder = name;
     std::replace(folder.begin(), folder.end(), ' ', '_');
-    if (low(folder) == "custom") folder = "Custom";
-    else if (low(folder) == "default") folder = "Default";
+    if (lower(folder) == "custom") folder = "Custom";
+    else if (lower(folder) == "default") folder = "Default";
     const fs::path profiles = settings / "Profiles", dir = profiles / folder;
     std::error_code ec;
     if (!fs::is_directory(dir)) {  // a new profile: a copy of the current one (of Default without one)
@@ -110,7 +106,7 @@ std::string Profiles::use(const std::string& name, const std::string& player) {
     for (std::string l; std::getline(in, l);) {
         if (!l.empty() && l.back() == '\r') l.pop_back();
         size_t at = l.find_first_not_of(" \t");
-        std::string lo = at == std::string::npos ? "" : low(l.substr(at));
+        std::string lo = at == std::string::npos ? "" : lower(l.substr(at));
         if (lo.rfind("game.setplayername", 0) == 0 || lo.rfind("playername=", 0) == 0) l = line, put = true;
         body += l + "\n";
     }
@@ -132,12 +128,12 @@ std::string Profiles::use(const std::string& name, const std::string& player) {
 
 std::string Profiles::options(const std::string& file) const {
     for (const Entry& e : list)  // only a listed folder, so never a path
-        if (low(e.folder) == low(current)) return read(settings / "Profiles" / e.folder / file).value_or("");
+        if (lower(e.folder) == lower(current)) return read(settings / "Profiles" / e.folder / file).value_or("");
     return "";
 }
 
 bool Profiles::set_file(const std::string& file, const std::function<std::string(const std::string& old)>& change) {
-    const auto e = std::find_if(list.begin(), list.end(), [&](const Entry& x) { return low(x.folder) == low(current); });
+    const auto e = std::find_if(list.begin(), list.end(), [&](const Entry& x) { return lower(x.folder) == lower(current); });
     if (e == list.end()) return false;
     const std::optional<std::string> old = read(settings / "Profiles" / e->folder / file);
     return old && write(settings / "Profiles" / e->folder / file, change(*old));
@@ -156,7 +152,7 @@ std::string with_lines(const std::string& old, const std::vector<std::pair<std::
         std::string cmd;
         std::istringstream(l) >> cmd;
         for (size_t i = 0; i < values.size(); ++i)
-            if (low(cmd) == low(values[i].first)) l = values[i].first + " " + values[i].second, put[i] = true;
+            if (lower(cmd) == lower(values[i].first)) l = values[i].first + " " + values[i].second, put[i] = true;
         body += l + end;
     }
     for (size_t i = 0; i < values.size(); ++i)
@@ -217,7 +213,7 @@ bool skirmish_save(Profiles& p, const Meme& meme, const std::string& map) {
     };
     auto single = values(kSkirmish);
     const std::string saved = con_arg(p.options("SinglePlayerSettings.con"), "Game.setSavedSkirmishMap");
-    single.push_back({"Game.setSavedSkirmishMap", low(saved) == low(map) ? saved : map});  // the original's spelling kept
+    single.push_back({"Game.setSavedSkirmishMap", lower(saved) == lower(map) ? saved : map});  // the original's spelling kept
     return p.set_options("SinglePlayerSettings.con", single) && p.set_options("GeneralOptions.con", values(kGeneral));
 }
 
@@ -452,7 +448,7 @@ fs::path loose_file(const fs::path& root, std::string name) {
     const auto inside = [&](const fs::path& at, const std::string& part) {
         if (part != "..")
             for (const auto& e : fs::directory_iterator(at, ec))
-                if (low(e.path().filename().string()) == low(part)) return e.path();
+                if (lower(e.path().filename().string()) == lower(part)) return e.path();
         return fs::path();
     };
     std::replace(name.begin(), name.end(), '\\', '/');
@@ -473,7 +469,7 @@ std::string intro_movie(const std::string& dir, const std::string& mod) {
     for (std::string line; std::getline(in, line);) {
         std::istringstream words(line);
         std::string what, whose, file;
-        if (words >> what >> whose >> file && low(what) == "menu.setintromoviepath" && low(whose) == low(mod)) return file;
+        if (words >> what >> whose >> file && lower(what) == "menu.setintromoviepath" && lower(whose) == lower(mod)) return file;
     }
     return "Movies/Intro.bik";
 }
@@ -484,8 +480,8 @@ fs::path settings_folder(const std::string& dir, const std::string& mod) {
 }
 
 bool Profiles::remove(const std::string& folder) {
-    const std::string lo = low(folder);
-    if (lo == "custom" || lo == "default" || lo == low(current) ||
+    const std::string lo = lower(folder);
+    if (lo == "custom" || lo == "default" || lo == lower(current) ||
         std::none_of(list.begin(), list.end(), [&](const Entry& e) { return e.folder == folder; }))
         return false;  // only a listed folder, so never a path
     std::error_code ec;
@@ -515,7 +511,7 @@ bool profile_call(const std::string& call, Profiles& p, const Meme& meme, MenuIn
         list.rows.clear(), list.selected = -1;
         for (size_t i = 0; i < p.list.size(); ++i) {
             list.rows.push_back(p.list[i].player + "\t" + Profiles::shown(p.list[i].folder));
-            if (low(p.list[i].folder) == low(p.current)) list.selected = static_cast<int>(i), pick(i);
+            if (lower(p.list[i].folder) == lower(p.current)) list.selected = static_cast<int>(i), pick(i);
         }
     };
     const bool chosen = list.selected >= 0 && list.selected < static_cast<int>(p.list.size());
