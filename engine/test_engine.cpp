@@ -46,6 +46,7 @@
 #include "terrain.h"
 #include "tm.h"
 #include "udp.h"
+#include "update.h"
 #include "vfs.h"
 
 using namespace obf;
@@ -1781,6 +1782,13 @@ int main() {
         const std::vector<std::string> game{"ship", "mg", "gun", "mg"}, wire{"ship", "gun", "mg", "mg"};
         assert(same_seat(game, 0, wire) == 0 && same_seat(game, 1, wire) == 2 && same_seat(game, 2, wire) == 1 && same_seat(game, 3, wire) == 3);
         assert(same_seat(game, 4, wire) == -1 && same_seat(game, 1, {"ship"}) == -1);
+    }
+
+    {  // a newer release (update.h)
+        const auto to = [](const std::string& v) { return "HTTP/2 302\r\nlocation: https://github.com/o/r/releases/tag/" + v + "\r\n\r\n"; };
+        assert(newer_release(to("v0.6.2"), "v0.6.1") == "v0.6.2" && newer_release(to("v0.10.0"), "v0.9.9") == "v0.10.0" && newer_release(to("v1.0.0"), "v0.6.1") == "v1.0.0");
+        assert(newer_release(to("v0.6.1"), "v0.6.1").empty() && newer_release(to("v0.6.0"), "v0.6.1").empty());
+        assert(newer_release("", "v0.6.1").empty() && newer_release(to("nightly"), "v0.6.1").empty() && newer_release(to("vx"), "v0.6.1").empty() && newer_release(to("v0.6.2"), "").empty());
     }
 
     // UDP sockets (udp.h): a packet from one loopback socket to another, an empty socket, address parsing

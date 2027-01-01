@@ -58,6 +58,7 @@
 #include "spawnscreen.h"
 #include "terrain.h"
 #include "touch.h"
+#include "update.h"
 #include "vfs.h"
 
 using namespace obf;
@@ -488,7 +489,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
     for (auto& [cls, n] : meme.records) records += n;
     std::printf("menu: %d records, %d references to nothing\n", records, meme.unresolved);
     MenuInput in;
-    const std::map<std::string, std::string> words = all_words(argv[1], argv[2]);
+    std::map<std::string, std::string> words = all_words(argv[1], argv[2]);
     in.words = &words;
     MenuInput::List& levels = in.lists["Skirmish/SkirmishLevelsList"];
     skirmish_levels(vfs, words, sk, levels);
@@ -662,6 +663,13 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
     // and those the screens themselves know (Mac client Ref2System::onPreUpdate, with the retail Controls.con)
     const std::map<SDL_Keycode, int> menu_keys = {{SDLK_BACKSPACE, 3}, {SDLK_LEFT, 5}, {SDLK_UP, 6}, {SDLK_RIGHT, 7}, {SDLK_DOWN, 8}, {SDLK_PAGEUP, 11}, {SDLK_PAGEDOWN, 12},
                                                   {SDLK_DELETE, 14}, {SDLK_TAB, 16}, {SDLK_RETURN, 18}, {SDLK_KP_ENTER, 18}};
+    std::optional<std::string> error_heading;  // put aside while the news of a release is shown
+    static std::future<std::string> release;  // asked once, when the program starts
+    if (at == MenuAt::Start && *OBF_VERSION && !std::getenv("OBF_NO_UPDATE_CHECK")) {
+        std::packaged_task<std::string()> task(ask_release);
+        release = task.get_future();
+        std::thread(std::move(task)).detach();
+    }
     const Uint32 start = SDL_GetTicks();
     for (int frame = 0, running = 1; running; ++frame) {
         SDL_Event ev;
@@ -738,6 +746,14 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
                 std::printf("menu: %s\n", e.what());
                 show_error(meme, words, std::string("No server list: ") + net::kMaster + " does not answer");
             }
+        if (at != MenuAt::Paused && in.now > 3 && release.valid() && release.wait_for(std::chrono::seconds(0)) == std::future_status::ready)  // after the opening
+            if (const std::string newer = newer_release(release.get(), OBF_VERSION); !newer.empty()) {
+                std::printf("menu: %s is out, this is %s\n", newer.c_str(), OBF_VERSION);
+                show_error(meme, words, "OpenBF1942-Plus " + newer + " is out; this is " OBF_VERSION ". Get it at github.com/OpenGamePlus/OpenBF1942-Plus/releases");
+                error_heading = std::exchange(words["CONFIRMATION_HEADING_ERROR"], "NEW VERSION");  // the dialog's own, until it closes
+            }
+        if (const MemeObject* v = meme.named("InfoErrorMessage/ShowErrorText"); error_heading && v && v->num("value") == 0)
+            words["CONFIRMATION_HEADING_ERROR"] = *std::exchange(error_heading, std::nullopt);
         if (MemeObject* v = meme.named("Join/Internet/Updating")) v->fields["value"].num = master.valid();
         if (local.search.poll(net::clock_ms())) show_servers(local);
         if (online.search.poll(net::clock_ms())) show_servers(online);

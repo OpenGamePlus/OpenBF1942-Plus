@@ -30,6 +30,7 @@
 | `engine/udp.*` | non-blocking IPv4 UDP sockets and addresses, and one TCP question and answer (`tcp_ask`); the only module touching sockets ([ADR 0007](adr/0007-udp-sockets.md)) | std, OS sockets (POSIX / Winsock) |
 | `engine/query.*` | GameSpy queries: splitting answers, reading them, the search for servers on the local network, a master server's list | `udp` |
 | `engine/cdkey.*` | the player's own CD key (registry, or `BF1942_CDKEY`) and the proof of it a server asks for; never logged or stored | std, OS registry |
+| `engine/update.*` | is a newer release out: GitHub's answer, asked with the system's `curl` | std, `curl` as a program |
 | `engine/netconn.*` | transport connections in both roles, pure state machines with an injected clock; `pump` moves their datagrams through a socket | `net`, `udp` |
 | `engine/replica.*` | what a payload carries: actions, game events, object updates; component lists from the templates | `net`, `conscript` |
 | `engine/netgame.*` | networked play: the server's game as objects and events for each client (what changed, what was lost), people's actions into the game; the client's copy of it; `Follower` plays a client's game on it | `game`, `netconn`, `replica`, `cdkey` |
@@ -42,7 +43,7 @@
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
 | `engine/profile.*` | player profiles in the install's `Settings` (read, created, used, deleted through temporary files) and the menu's `Profile/…`, sound and mouse option calls | `controls` (`con_arg`), `meme`, `menu` (types), `std::filesystem` |
 | `engine/hostgame.*` | the menu's CREATE GAME: its lists, `ServerSettings.con` and `maplist.con`, the options `obf_server` is started with (`obf_mapview` starts it) |
-| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `render`, `sound`, `controls`, `touch`, `menu`, `profile`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
+| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `render`, `sound`, `controls`, `touch`, `menu`, `profile`, `update`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL; `--net` a server and clients in one process | `game`, `netgame`, `conscript` |
 | `engine/server.cpp` | executable `obf_server`: dedicated server and test client, headless | `game`, `netgame`, `netconn`, `vfs`, `conscript` |
 | `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding`, `meme`, `bfnet` |

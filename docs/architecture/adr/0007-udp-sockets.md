@@ -22,3 +22,7 @@
 ## Amendment, 2026-12-31
 
 The internet server list comes over TCP. `udp.*` also has `tcp_ask`: connect, read a greeting, send one question, read until the other side hangs up, all within a time limit. It waits, so callers run it on a thread of its own. Still no networking library, and no other use of TCP.
+
+## Amendment, 2027-01-01
+
+The news of a release needs HTTPS, which GitHub alone offers. `update.*` runs the system's `curl` (Windows 10 from 2018 and nearly every Linux have it) with a fixed command and reads three numbers from the answer. No TLS library for one question; without `curl` there is no news and no error. Android has none.

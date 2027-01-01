@@ -26,7 +26,8 @@ jobs:
         shell: pwsh
         run: |
           $v = $env:VCPKG_INSTALLATION_ROOT
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$v\scripts\buildsystems\vcpkg.cmake" `
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '' }
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DOBF_VERSION=$tag" "-DCMAKE_TOOLCHAIN_FILE=$v\scripts\buildsystems\vcpkg.cmake" `
             "-DPKG_CONFIG_EXECUTABLE=$v\installed\x64-windows\tools\pkgconf\pkgconf.exe"
           if ($LASTEXITCODE) { exit 1 }
       - name: Build
@@ -61,7 +62,7 @@ jobs:
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake g++ git libsdl2-dev libepoxy-dev
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOBF_VERSION=${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - name: Build
         run: cmake --build build -j
       - name: Engine tests

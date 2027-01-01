@@ -78,6 +78,12 @@ What to expect
   Online play is new: expect crashes and odd things. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 
+New versions
+------------
+  When it starts, the menu asks GitHub whether a newer version is out and tells
+  you; it downloads nothing. GitHub sees your address, as when you visit its
+  page. To turn it off, before you start: set OBF_NO_UPDATE_CHECK=1
+
 Reporting a problem
 -------------------
 Open an issue at https://github.com/OpenGamePlus/OpenBF1942-Plus/issues

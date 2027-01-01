@@ -54,7 +54,7 @@ FetchContent_Declare(JoltPhysics
 FetchContent_MakeAvailable(JoltPhysics)
 target_compile_options(Jolt PRIVATE -w)  # third-party code; our -Wconversion is for our sources
 
-add_library(obf STATIC engine/meme.cpp engine/menu.cpp engine/rfa.cpp engine/vfs.cpp engine/dds.cpp engine/terrain.cpp engine/conscript.cpp engine/sm.cpp engine/scene.cpp engine/tm.cpp engine/anim.cpp engine/physics.cpp engine/damage.cpp engine/conquest.cpp engine/game.cpp engine/game_net.cpp engine/controls.cpp engine/profile.cpp engine/hostgame.cpp engine/sai.cpp engine/nav.cpp engine/audio.cpp engine/bink.cpp engine/shake.cpp engine/sound.cpp engine/hud.cpp engine/touch.cpp engine/spawnscreen.cpp engine/effects.cpp engine/net.cpp engine/udp.cpp engine/query.cpp engine/cdkey.cpp engine/netconn.cpp engine/replica.cpp engine/netgame.cpp)
+add_library(obf STATIC engine/meme.cpp engine/menu.cpp engine/rfa.cpp engine/vfs.cpp engine/dds.cpp engine/terrain.cpp engine/conscript.cpp engine/sm.cpp engine/scene.cpp engine/tm.cpp engine/anim.cpp engine/physics.cpp engine/damage.cpp engine/conquest.cpp engine/game.cpp engine/game_net.cpp engine/controls.cpp engine/profile.cpp engine/hostgame.cpp engine/sai.cpp engine/nav.cpp engine/audio.cpp engine/bink.cpp engine/shake.cpp engine/sound.cpp engine/hud.cpp engine/touch.cpp engine/spawnscreen.cpp engine/effects.cpp engine/net.cpp engine/udp.cpp engine/query.cpp engine/cdkey.cpp engine/update.cpp engine/netconn.cpp engine/replica.cpp engine/netgame.cpp)
 target_include_directories(obf PUBLIC engine)
 target_link_libraries(obf PRIVATE Jolt)
 if(WIN32)
@@ -71,6 +71,8 @@ else()
   add_executable(obf_mapview engine/mapview.cpp)
 endif()
 target_link_libraries(obf_mapview PRIVATE obf_render ${SDL2_LIB})
+set(OBF_VERSION "" CACHE STRING "The release this is (v1.2.3, from release.yml): the menu then tells of a newer one; empty: it does not ask")
+target_compile_definitions(obf_mapview PRIVATE OBF_VERSION="${OBF_VERSION}")
 
 add_executable(obf_sim engine/sim.cpp)
 target_link_libraries(obf_sim PRIVATE obf)
