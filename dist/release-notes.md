@@ -6,6 +6,7 @@
 - Android, experimental: the same game and menu on a phone, with buttons on the screen. See below.
 - Nothing is drawn beyond the level's view distance, as in the original: faster, above all in cities, and the sea's horizon is straight.
 - The bots look for their way without stopping the game.
+- Soldiers work the bolt of the No. 4 and K98 rifles after each shot, as in the original. By 6700XT_Dude, the project's first outside contribution.
 - A new icon.
 
 **New in v0.6.2:**
