@@ -1813,6 +1813,11 @@ int main(int argc, char** argv) {
 #endif
 #ifdef __ANDROID__
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // the phone's Back is Escape
+    SDL_SetEventFilter([](void*, SDL_Event* e) {
+        if ((e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) && e->key.keysym.sym == SDLK_AC_BACK) e->key.keysym.sym = SDLK_ESCAPE, e->key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+        return 1;
+    }, nullptr);
 #endif
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered: a log file or pipe sees each message as it happens
     try {

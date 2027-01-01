@@ -8,20 +8,20 @@ import android.view.View;
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
 
-// Starts the engine on the game's files in Android/data/<package>/files/game. Other options than the default level:
-// am start -n io.github.opengameplus.openbf1942/.GameActivity --es args "Berlin --play 1" --ei height 720
+// Starts the engine on the game's files in Android/data/<package>/files/game. Other options than the menu:
+// am start -n io.github.opengameplus.openbf1942/.GameActivity --es args "Berlin --play 1" --ei height 1080
 public class GameActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         String args = getIntent().getStringExtra("args");
-        if (args == null) args = "El_Alamein --play 2";
+        if (args == null) args = "--menu";
         return (getExternalFilesDir(null) + "/game bf1942 " + args).split(" ");
     }
 
-    // height: lines to draw, stretched over the screen by the system; without it as many as the screen has
+    // height: lines to draw, stretched over the screen by the system: 720, more is too much for a phone of the middle range
     @Override
     protected SDLSurface createSDLSurface(Context context) {
-        final int lines = getIntent().getIntExtra("height", 0);
+        final int lines = getIntent().getIntExtra("height", 720);
         return new SDLSurface(context) {
             @Override
             protected void onMeasure(int w, int h) {  // the whole screen, whatever the size of the picture
@@ -31,7 +31,7 @@ public class GameActivity extends SDLActivity {
             @Override
             protected void onSizeChanged(int w, int h, int oldW, int oldH) {
                 super.onSizeChanged(w, h, oldW, oldH);
-                if (lines > 0 && w > h) getHolder().setFixedSize(w * lines / h, lines);
+                if (lines < h && w > h) getHolder().setFixedSize(w * lines / h, lines);
             }
 
             @Override

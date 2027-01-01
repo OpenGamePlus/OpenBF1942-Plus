@@ -1,11 +1,11 @@
 name: release
-# Windows build as a zip, Linux build as a tar.gz. A v* tag: a draft release with both, published by hand after a look.
-# Run by hand (workflow_dispatch), or when a change touches the packaging: both as workflow artifacts only.
+# Windows build as a zip, Linux build as a tar.gz, Android build as an apk. A v* tag: a draft release with them, published by hand after a look.
+# Run by hand (workflow_dispatch), or when a change touches the packaging: as workflow artifacts only.
 on:
   push:
     tags: ['v*']
     branches: [dev]
-    paths: ['.github/workflows/release.yml', 'dist/linux/**', 'dist/windows/**', 'dist/icon/**', 'CMakeLists.txt']
+    paths: ['.github/workflows/release.yml', 'dist/linux/**', 'dist/windows/**', 'dist/icon/**', 'android/**', 'CMakeLists.txt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -81,9 +81,35 @@ jobs:
         with:
           name: linux-tar
           path: OpenBF1942-Plus-*.tar.gz
+  android:
+    runs-on: ubuntu-24.04  # its image has the Android SDK and an NDK
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34' 'build-tools;35.0.0' > /dev/null
+      - name: Build
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}  # base64; kept by the maintainer, every release needs the same
+          OBF_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          OBF_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ -n "$KEY" ] || { echo "no signing key: a release signed with another could not be updated"; exit 1; }
+            base64 -d <<< "$KEY" > "$RUNNER_TEMP/release.keystore"
+            export OBF_KEYSTORE=$RUNNER_TEMP/release.keystore
+            name=$GITHUB_REF_NAME
+          else name=${GITHUB_SHA::7}; fi
+          android/build.sh
+          cp build-android/openbf1942.apk "OpenBF1942-Plus-$name-android-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: OpenBF1942-Plus-*.apk
   release:
     if: github.ref_type == 'tag'
-    needs: [windows, linux]
+    needs: [windows, linux, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

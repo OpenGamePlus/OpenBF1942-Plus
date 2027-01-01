@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — The Android app opens the menu
+
+- The original's menu worked on the phone by touch as it was: INSTANT BATTLE lists the levels copied, a battle starts, Back pauses it behind the menu and returns. So the icon opens it instead of El Alamein.
+- 720 lines by default, the maintainer's choice: 22 to 27 ms a frame in Berlin.
+- For a public version: `release.yml` builds the APK, with a version, the licences inside and no `debuggable`. A tag without the signing key fails rather than sign with a passing one.
+
 ## 2027-01-01 — Nothing drawn beyond the view distance
 
 - On the phone, Berlin: 55 to 42 ms a frame in the middle. The level sees 100 m and we drew to 1,500, all in the fog's plain colour. The view distance is now the far plane, as the original's; that also took away the sea's edge showing as a slanted band at Midway.
