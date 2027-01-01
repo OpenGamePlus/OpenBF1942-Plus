@@ -557,6 +557,14 @@ int main() {
         a1.channels[3][0] = 1;
         auto w = pose(one, {&a1}, std::nanf(""));  // NaN frame (speed "nan" in a script) is clamped
         assert(w.size() == 1 && w[0].m[15] == 1);
+        {  // the animation's bones in another order than the skeleton's, one unknown to it, one left as it is
+            const Skeleton four{{"A", -1, Mat4::identity()}, {"B", -1, Mat4::identity()}, {"C", -1, Mat4::identity()}, {"D", -1, Mat4::identity()}};
+            Animation mixed;
+            mixed.bones = {"C", "nobody", "D", "A"}, mixed.frames = 1, mixed.channels.assign(28, {0});
+            for (size_t b = 0; b < 4; ++b) mixed.channels[b * 7 + 3][0] = 1, mixed.channels[b * 7 + 4][0] = static_cast<float>(b + 1);
+            const auto at = pose(four, {&mixed}, 0);
+            assert(at[0].m[12] == 4 && at[1].m[12] == 0 && at[2].m[12] == 1 && at[3].m[12] == 3);
+        }
         {  // backwards (negative speed): frame -0.5 of a 4-frame move is frame 3.5, between the last and the first
             Animation mv;
             mv.bones = {"Root"};

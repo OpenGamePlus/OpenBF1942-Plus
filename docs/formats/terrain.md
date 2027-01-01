@@ -46,6 +46,8 @@ Check: 57–90 % of placed objects per map sit within 0.5 m of the nearest sampl
 | `renderer.fogColorVec`, `Game.setViewDistance`, `renderer.fogStart` / `fogEnd` | linear fog by distance. In the script's order: a view distance *v* sets it from v/4 − 50 to v − 50 (from v/4 to v up to 200 m); a later `fogStart` counts if below the view distance and the end, a later `fogEnd` if below the view distance. Given before `setViewDistance` they are lost (Coral Sea, Omaha Beach, Caen and six expansion levels). The sky is drawn without fog | read in the Mac client (`RenderSetup::setViewDistance`, `setFogStart`, `setFogEnd`, `renderWorld`); Kursk's haze and sky compared with original captures |
 | `GeometryTemplate.detailTexName` | terrain colour = tile + detail − 0.5 per channel (`D3DTOP_ADDSIGNED`), mip bias −1.5, at every distance; one repeat per 4 m | the sum read in the Mac client (`PatchTerrain::draw`), Kursk's ground within 10 % of original captures; the repeat matched by eye (`detailTexScale`, default 0.5, unit unknown) |
 
+Nothing beyond the view distance is drawn: it is the far plane, counted from the near one (read in the Mac client: `RenderView::updateProjectionMatrix`, `getFrustum`); the sky keeps its own here.
+
 Values seen: view distance 500 m (Wake, El Alamein), 200 m (Bulge), 100 m (Berlin). Lens flares and clouds (`Sky.addCloud`) are not used yet; `renderer.specularColor` is the light of the materials' [shine](sm.md#shader-file-rs).
 
 ## Water (`Water.*` in `Init.con`)

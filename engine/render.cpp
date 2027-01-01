@@ -1248,8 +1248,8 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             const bool whole = quality.view >= 1;
             glUniform2f(glGetUniformLocation(prog, "fog_range"), whole ? fog_start : v * 0.25f - cut, whole ? fog_end : v - cut);
         }
-        Mat4 vp = perspective(cam.fov, static_cast<float>(W) / static_cast<float>(H), 0.1f, std::max(ws * 2, 4000.0f)) *
-                  view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, cam.roll);
+        const auto sees = [&](float end) { return perspective(cam.fov, static_cast<float>(W) / static_cast<float>(H), 0.1f, end) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, cam.roll); };
+        Mat4 vp = sees(4000);  // the sky's box
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         glUniform3f(u_cam, cam.x, cam.y, cam.z);
         if (sky) {  // box around the camera, behind everything
@@ -1264,6 +1264,8 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             }
             glDepthMask(GL_TRUE);
         }
+        vp = sees(0.1f + view_dist * quality.view);  // nothing beyond the view distance (RenderView::updateProjectionMatrix, getFrustum)
+        glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         glUniform3f(u_right, std::cos(cam.yaw), 0.0f, -std::sin(cam.yaw));
 
         // Soldier animation states chosen by the game (lower / upper body, death hold).
@@ -1309,8 +1311,8 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (a.anims.empty()) continue;
             float dx = scene[a.item].world.m[12] - cam.x, dz = scene[a.item].world.m[14] - cam.z;
             if (dx * dx + dz * dz > 300.f * 300.f) continue;
-            // out of sight and too far for a shadow (cast_shadows: 50 m)
-            if (dx * dx + dz * dz > 60.f * 60.f && !ball_in_view(vp, scene[a.item].world.m + 12, 6)) continue;
+            // out of sight, and its shadow too (cast_shadows: to 50 m, under 10 m high, the sun never low)
+            if (!ball_in_view(vp, scene[a.item].world.m + 12, dx * dx + dz * dz > 60.f * 60.f ? 6 : 12)) continue;
             std::vector<const Animation*> list;
             for (auto& an : a.anims) list.push_back(an.get());
             std::vector<float> frames(list.size(), 0.0f);

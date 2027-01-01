@@ -173,9 +173,11 @@ std::vector<Mat4> pose(const Skeleton& s, const std::vector<const Animation*>& a
         if (!(f < static_cast<float>(a->frames))) f = 0;  // fmod rounding at the end
         uint32_t f0 = static_cast<uint32_t>(f), f1 = (f0 + 1) % a->frames;
         float t = f - static_cast<float>(f0);
-        for (size_t b = 0; b < a->bones.size(); ++b)
-            for (size_t i = 0; i < s.size(); ++i) {
+        for (size_t b = 0, next = 0; b < a->bones.size(); ++b)
+            for (size_t tried = 0; tried < s.size(); ++tried) {  // on from the last one found: both list them in nearly one order
+                const size_t i = (next + tried) % s.size();
                 if (s[i].name != a->bones[b]) continue;
+                next = i + 1;
                 float v[7];
                 float dot = 0;  // q and -q are one turn: go the short way (81 first-person animations flip signs), as the original does
                 for (int c = 0; c < 4; ++c) dot += a->channel(b, c)[f0] * a->channel(b, c)[f1];
@@ -194,6 +196,7 @@ std::vector<Mat4> pose(const Skeleton& s, const std::vector<const Animation*>& a
                     std::copy(v, v + 7, was.begin());
                 }
                 local[i] = quat_local(v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+                break;
             }
     }
     // Biped rigs animate in 3ds Max space: up -z, facing +y. A quarter turn about x makes them Y-up facing +z.

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Nothing drawn beyond the view distance
+
+- On the phone, Berlin: 55 to 42 ms a frame in the middle. The level sees 100 m and we drew to 1,500, all in the fog's plain colour. The view distance is now the far plane, as the original's; that also took away the sea's edge showing as a slanted band at Midway.
+- A bone's name was looked for from the skeleton's start, 2,900 comparisons a pose; now on from the last one found, about 50 (8 to 2.5 ms a frame there). Soldiers out of sight whose shadow is too are not posed.
+- Tried and left out: the repeated objects' places in a uniform buffer (no gain). Each draw costs the phone's processor about 20 to 27 µs, so fewer draws is what helps.
+
 ## 2027-01-01 — Bots' ways on threads of their own
 
 - `PathFinder` (`engine/nav.*`): two threads look for the ways, and each answer is handed over 8 steps after the question, waited for if need be, so a run still repeats to the byte. At most 4 at a time; until then a bot goes on along its old way.
