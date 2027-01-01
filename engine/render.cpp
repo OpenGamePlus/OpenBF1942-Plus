@@ -614,7 +614,9 @@ struct Renderer::Impl {
     int cast_shadows(const std::vector<DrawItem>& scene, const std::vector<SoldierView>& soldiers, const Camera& cam);
     float shade_of(const std::vector<DrawItem>& scene, size_t i, float now);
     std::multimap<size_t, std::pair<Mat4, size_t>> held;  // this frame's held-weapon parts and whose body; a networked game shares a model between soldiers
-    GLint u_caster = -1, u_caster_alpha = -1;
+    GLuint ground_prog = 0;
+    int casters = 0;  // this frame's, as cast_shadows left them: world to silhouette, and how dark
+    float caster_at[10 * 16], caster_alpha[10];
     GLint u_scroll = -1, u_sprite = -1, u_has_lm = -1, u_vp = -1, u_model = -1, u_mode = -1, u_right = -1, u_cam = -1;
     const Vfs& vfs;
 
@@ -1138,6 +1140,23 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     glAttachShader(prog, compile(GL_VERTEX_SHADER, kVert));
     glAttachShader(prog, compile(GL_FRAGMENT_SHADER, kFrag));
     glLinkProgram(prog);
+    // The ground's own: the same shaders with the mode fixed. It has no cut-outs, and a phone's chip puts off whatever
+    // might cut out, hidden or not; half of an open level's picture is ground.
+    ground_prog = glCreateProgram();
+    for (const auto& [type, src] : {std::pair{GL_VERTEX_SHADER, std::string(kVert)}, {GL_FRAGMENT_SHADER, std::string(kFrag)}}) {
+        std::string text = src;
+        const std::string mode = "uniform int mode;";
+        text.replace(text.find(mode), mode.size(), "const int mode = 0;");
+        glAttachShader(ground_prog, compile(type, text.c_str()));
+    }
+    glLinkProgram(ground_prog);
+    glUseProgram(ground_prog);
+    for (const auto& [name, unit] : {std::pair{"tex", 0}, {"tiles", 1}, {"lmap", 2}, {"detail", 3}, {"water2", 4}, {"water_n", 5}, {"silhouettes", 6}, {"surroundings", 7}, {"texs", 8}})
+        glUniform1i(glGetUniformLocation(ground_prog, name), unit);
+    glUniform1i(glGetUniformLocation(ground_prog, "ntiles"), ntiles);
+    glUniform1f(glGetUniformLocation(ground_prog, "world"), info.world_size);
+    glUniform1f(glGetUniformLocation(ground_prog, "detail_scale"), detail_scale);
+    glUniformMatrix4fv(glGetUniformLocation(ground_prog, "model"), 1, GL_FALSE, Mat4::identity().m);
     glUseProgram(prog);
     glUniform1i(glGetUniformLocation(prog, "ntiles"), ntiles);
     glUniform1f(glGetUniformLocation(prog, "world"), info.world_size);
@@ -1153,7 +1172,6 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     glUniform1f(glGetUniformLocation(prog, "detail_scale"), detail_scale);
     glUniform1f(glGetUniformLocation(prog, "lm_scale"), 2.0f);
     u_scroll = glGetUniformLocation(prog, "scroll"), u_sprite = glGetUniformLocation(prog, "sprite"), u_has_lm = glGetUniformLocation(prog, "has_lm");
-    u_caster = glGetUniformLocation(prog, "caster"), u_caster_alpha = glGetUniformLocation(prog, "caster_alpha");
     u_vp = glGetUniformLocation(prog, "vp"), u_model = glGetUniformLocation(prog, "model"), u_mode = glGetUniformLocation(prog, "mode"),
     u_right = glGetUniformLocation(prog, "cam_right"), u_cam = glGetUniformLocation(prog, "cam_pos");
     {
@@ -1270,7 +1288,6 @@ int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::
     glDisable(GL_DEPTH_TEST);
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);  // once, and one pass for all: each change of target is a pass of its own to a phone's chip
-    float casters[kMost * 16], alphas[kMost];
     glUniform1i(u_mode, 7), glUniform1i(u_sprite, 0);
     const float* s = shadow_sun;
     const float l = std::hypot(s[0], s[2]), right[3] = {l > 1e-4f ? -s[2] / l : 1, 0, l > 1e-4f ? s[0] / l : 0};
@@ -1301,10 +1318,9 @@ int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::
             }
             run();
         }
-        std::copy(m.m, m.m + 16, casters + n * 16), alphas[n] = alpha;
+        std::copy(m.m, m.m + 16, caster_at + n * 16), caster_alpha[n] = alpha;
         ++n;
     }
-    if (n) glUniformMatrix4fv(u_caster, n, GL_FALSE, casters), glUniform1fv(u_caster_alpha, n, alphas);
     glEnable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(fbo)), glViewport(port[0], port[1], port[2], port[3]);
     glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D, shadow_tex), glActiveTexture(GL_TEXTURE0);
@@ -1318,32 +1334,17 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
     fx1p->step(fx1p_clock < 0 ? 0.0f : std::clamp(seconds - fx1p_clock, 0.0f, 0.1f));
     fx1p_clock = seconds;
     textures->build();
-        glViewport(0, 0, W, H);
-        glClearColor(fogc[0], fogc[1], fogc[2], 1);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         // near plane 0.1 m, the original's (RenderView::RenderView): a swimmer's eyes are 0.25 m above the water
+        float fog_at[2];
         {  // RenderSetup::setViewDistance again, with the options' part of the level's (Mac client BfMenu::updateHud)
             const float v = view_dist * quality.view, cut = v * 0.25f > 50 ? 50.0f : 0.0f;
             const bool whole = quality.view >= 1;
-            glUniform2f(glGetUniformLocation(prog, "fog_range"), whole ? fog_start : v * 0.25f - cut, whole ? fog_end : v - cut);
+            fog_at[0] = whole ? fog_start : v * 0.25f - cut, fog_at[1] = whole ? fog_end : v - cut;
+            glUniform2fv(glGetUniformLocation(prog, "fog_range"), 1, fog_at);
         }
         const auto sees = [&](float end) { return perspective(cam.fov, static_cast<float>(W) / static_cast<float>(H), 0.1f, end) * view(cam.x, cam.y, cam.z, cam.yaw, cam.pitch, cam.roll); };
-        Mat4 vp = sees(4000);  // the sky's box
-        glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         glUniform3f(u_cam, cam.x, cam.y, cam.z);
-        if (sky) {  // box around the camera, behind everything
-            Mat4 m = translate(cam.x, cam.y, cam.z) * rotation_ypr(static_cast<float>(std::atof(sky_rot.c_str())), 0, 0);
-            glUniformMatrix4fv(u_model, 1, GL_FALSE, m.m);
-            glUniform1i(u_mode, 4);
-            glDepthMask(GL_FALSE);
-            glBindVertexArray(sky->vao);
-            for (auto& p : sky->parts) {
-                glBindTexture(GL_TEXTURE_2D, p.tex);
-                glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset));
-            }
-            glDepthMask(GL_TRUE);
-        }
-        vp = sees(0.1f + view_dist * quality.view);  // nothing beyond the view distance (RenderView::updateProjectionMatrix, getFrustum)
+        const Mat4 vp = sees(0.1f + view_dist * quality.view);  // nothing beyond the view distance (RenderView::updateProjectionMatrix, getFrustum)
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
         glUniform3f(u_right, std::cos(cam.yaw), 0.0f, -std::sin(cam.yaw));
 
@@ -1511,30 +1512,26 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             }
         }
 
-        // The ground, once the soldiers are posed: their shadows fall on it.
-        glUniform1i(glGetUniformLocation(prog, "casters"), cast_shadows(scene, soldiers, cam));
+        // The shadows first, once the soldiers are posed: to leave the picture for them and come back would cost a phone's
+        // chip a copy of all of it, out and in.
+        casters = cast_shadows(scene, soldiers, cam);
+        glViewport(0, 0, W, H);
+        glClearColor(fogc[0], fogc[1], fogc[2], 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (sky) {  // box around the camera, behind everything
+            Mat4 m = translate(cam.x, cam.y, cam.z) * rotation_ypr(static_cast<float>(std::atof(sky_rot.c_str())), 0, 0);
+            glUniformMatrix4fv(u_vp, 1, GL_FALSE, sees(4000).m);
+            glUniformMatrix4fv(u_model, 1, GL_FALSE, m.m);
+            glUniform1i(u_mode, 4);
+            glDepthMask(GL_FALSE);
+            glBindVertexArray(sky->vao);
+            for (auto& p : sky->parts) {
+                glBindTexture(GL_TEXTURE_2D, p.tex);
+                glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset));
+            }
+            glDepthMask(GL_TRUE);
+        }
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp.m);
-        glUniformMatrix4fv(u_model, 1, GL_FALSE, identity.m);
-        glUniform1i(u_mode, 0);
-        glBindVertexArray(vao);
-        size_t from = 0;
-        GLsizei count = 0;
-        const auto flush = [&] { if (count) glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, reinterpret_cast<void*>(from)); count = 0; };
-        std::vector<std::pair<size_t, GLsizei>> seen;
-        for (const Patch& p : patches) {
-            if (!ball_in_view(vp, p.mid, p.radius)) continue;
-            seen.push_back({p.offset, p.count});
-            const float far = std::hypot(p.mid[0] - cam.x, p.mid[1] - cam.y, p.mid[2] - cam.z) - p.radius;
-            if (quality.far_models)
-                for (auto& s : p.simple)
-                    if (s.count && s.off < far * 0.0015f) seen.back() = {s.offset, s.count};  // about a pixel of 720 lines
-        }
-        std::sort(seen.begin(), seen.end());
-        for (const auto& [offset, n] : seen) {  // neighbours in the buffer go together
-            if (from + static_cast<size_t>(count) * 4 != offset) flush(), from = offset;
-            count += n;
-        }
-        flush();
 
         // First-person arms and their weapon: drawn last, over everything, with their own field of view.
         std::vector<char> overlay(scene.size(), 0);
@@ -1697,6 +1694,46 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             }
         }
         glUniform1i(u_many, 0);
+
+        // The ground after what stands on it: what that hides is not worked out. Its patches in two lots, those a shadow falls on
+        // and the rest: most are out of their reach.
+        glUseProgram(ground_prog);
+        glUniformMatrix4fv(glGetUniformLocation(ground_prog, "vp"), 1, GL_FALSE, vp.m);
+        glUniform3f(glGetUniformLocation(ground_prog, "cam_pos"), cam.x, cam.y, cam.z);
+        glUniform3f(glGetUniformLocation(ground_prog, "fog_color"), fogc[0], fogc[1], fogc[2]);
+        glUniform2fv(glGetUniformLocation(ground_prog, "fog_range"), 1, fog_at);
+        if (casters) glUniformMatrix4fv(glGetUniformLocation(ground_prog, "caster"), casters, GL_FALSE, caster_at), glUniform1fv(glGetUniformLocation(ground_prog, "caster_alpha"), casters, caster_alpha);
+        glBindVertexArray(vao);
+        std::vector<std::pair<size_t, GLsizei>> seen[2];  // in no shadow, and in one
+        for (const Patch& p : patches) {
+            if (!ball_in_view(vp, p.mid, p.radius)) continue;
+            bool shaded = false;
+            for (int i = 0; i < casters && !shaded; ++i) {  // its ball in the shader's box, whose sides are 2 over the scale
+                const float* m = caster_at + i * 16;
+                const auto q = [&](int row) { return m[row] * p.mid[0] + m[4 + row] * p.mid[1] + m[8 + row] * p.mid[2] + m[12 + row]; };
+                const float r = p.radius * std::hypot(m[0], m[4], m[8]);
+                shaded = std::fabs(q(0)) < 1 + r && std::fabs(q(1)) < 1 + r && q(2) > -1 - r;
+            }
+            auto& lot = seen[shaded];
+            lot.push_back({p.offset, p.count});
+            const float far = std::hypot(p.mid[0] - cam.x, p.mid[1] - cam.y, p.mid[2] - cam.z) - p.radius;
+            if (quality.far_models)
+                for (auto& s : p.simple)
+                    if (s.count && s.off < far * 0.0015f) lot.back() = {s.offset, s.count};  // about a pixel of 720 lines
+        }
+        for (auto& lot : seen) {
+            glUniform1i(glGetUniformLocation(ground_prog, "casters"), &lot == seen ? 0 : casters);
+            size_t from = 0;
+            GLsizei count = 0;
+            const auto flush = [&] { if (count) glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, reinterpret_cast<void*>(from)); count = 0; };
+            std::sort(lot.begin(), lot.end());
+            for (const auto& [offset, n] : lot) {  // neighbours in the buffer go together
+                if (from + static_cast<size_t>(count) * 4 != offset) flush(), from = offset;
+                count += n;
+            }
+            flush();
+        }
+        glUseProgram(prog);
 
         glUniformMatrix4fv(u_model, 1, GL_FALSE, identity.m);
         glBindVertexArray(vao);

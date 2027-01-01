@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — A phone's frame: the chip after all
+
+- Correction to the two stages below: the run "at half the lines" had drawn 720, its option never reached the app. Drawn at 360 lines both levels reach the screen's 55 Hz, so the graphics chip is the limit at 720; the sleeping vehicles and the far soldiers' half pace save processor time (El Alamein's worst game step 7.8 to 4.9 ms) and no frame time.
+- Shadows before the picture is begun, the ground after the objects and by a program without `discard`, and the shadows' sum only on patches they reach: taking turns on a hot phone, Berlin 22.5 to 20.8 ms a frame, El Alamein 22.4 to 21.1. The swap interval is set every frame: a new surface forgets it.
+- Rejected: 16-bit floats in the fragment shader. All of them: 13 ms, but of a picture of nothing but fog; only where they suffice: no gain. Lesson: look at the picture of a fast variant, and take turns between versions, since the phone slows down as it warms.
+
 ## 2027-01-01 — Standing vehicles sleep, far soldiers move every other frame
 
 - A vehicle at rest for a second costs nothing until something wakes it, on every platform and the server: a game step on a PC from about 320 to 190 us in El Alamein and 130 to 90 in Berlin. Not on ships or other vehicles, nor in water.
