@@ -3,7 +3,7 @@
 **Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. This one does not send what caused it.
 
 **New in v0.6.1:**
-- MULTIPLAY → INTERNET lists the players' own servers, with sorting and filters. Joining uses the CD key of your installed game, as the original does (on Linux, put it in the environment variable `BF1942_CDKEY`). Entry was tried on one server, without the window: tell us how it goes. Servers of the expansions, and those that check the game's files, will probably turn you away.
+- MULTIPLAY → INTERNET lists the players' own servers, with sorting and filters. Joining uses the CD key of your installed game, as the original does (on Linux, put it in the environment variable `BF1942_CDKEY`). Entry was tried on one server, without the window: tell us how it goes. If the list looks short, above all the first time, press UPDATE. Servers of the expansions, and those that check the game's files, will probably turn you away.
 - On Windows, the game or our server could close with a network error after someone it was talking to went away. Fixed.
 - The game draws much less to show the same picture, so it runs faster, and bots no longer stall the start of a round.
 
