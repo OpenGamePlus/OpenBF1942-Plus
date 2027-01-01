@@ -1162,6 +1162,14 @@ void Game::get_in_out() {
 }
 
 // F1..F8: move to another free seat of the same vehicle.
+int Game::next_seat() const {
+    if (cur < 0) return -1;
+    const auto& seats = vehicles[static_cast<size_t>(cur)].seats;
+    for (size_t k = 1; k < seats.size(); ++k)
+        if (const size_t s = (static_cast<size_t>(seat) + k) % seats.size(); seats[s].who == -2) return static_cast<int>(s);
+    return -1;
+}
+
 void Game::take_seat(int s) {
     if (cur < 0) return;
     Veh& v = vehicles[static_cast<size_t>(cur)];

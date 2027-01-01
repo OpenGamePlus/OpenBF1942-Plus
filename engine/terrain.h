@@ -30,6 +30,10 @@ struct Heightmap {
 Heightmap load_heightmap(const std::vector<uint8_t>& raw, float y_scale);
 // Terrain height under world (x, z), bilinear between samples, clamped to the edge.
 float terrain_height(const Heightmap& hm, float world_size, float x, float z);
+// Triangles (sample indices row * n + col) of the square patch of `side` cells at (row, col) with only every `step`-th
+// sample inside and all of them along its edges, so that it meets its neighbours whatever their step. `step` divides
+// `side`, at most a quarter of it. Returns also how far (m) the samples left out are from it at most.
+std::pair<std::vector<uint32_t>, float> terrain_patch(const Heightmap& hm, int row, int col, int side, int step);
 
 // The water's colour and opacity by depth (Water.* in Init.con); defaults as in the original (WaterPatch::WaterPatch).
 struct WaterLook {

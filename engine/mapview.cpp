@@ -54,6 +54,7 @@
 #include "sound.h"
 #include "spawnscreen.h"
 #include "terrain.h"
+#include "touch.h"
 #include "vfs.h"
 
 using namespace obf;
@@ -311,6 +312,21 @@ Watched watch(const std::filesystem::path& file, float skip, float volume, Windo
 } catch (const std::exception& e) {  // a movie that cannot be read is left out
     std::printf("movie: %s: %s\n", file.filename().string().c_str(), e.what());
     return Watched::Over;
+}
+
+// The buttons of a touch screen by control map (empty: dead), named as the inputs they stand for; "next weapon", "crouch" (stays)
+// and "next seat" act once a touch.
+// shortcut: sizes and places are ours and fixed; an editor when people ask for other ones.
+std::vector<touch::Button> touch_buttons(const std::string& map) {
+    std::vector<touch::Button> b = {{"c_giingamemenu", "SPAWN", 0.75f, 0.13f, 0.05f}, {"c_gishowscoreboard", "SCORES", 0.88f, 0.13f, 0.05f}};
+    if (map.empty()) return b;
+    const bool foot = map == "defaultplayerinputcontrolmap";
+    b.insert(b.end(), {{"c_pifire", "FIRE", -0.34f, -0.40f, 0.11f}, {"c_pialtfire", foot ? "AIM" : "ALT", -0.58f, -0.33f, 0.075f}, {"c_piuse", foot ? "ENTER" : "EXIT", -0.12f, -0.56f, 0.065f},
+                       {"c_pitogglecameramode", "VIEW", 1.01f, 0.13f, 0.05f}, {"c_pimap", "MAP", 1.14f, 0.13f, 0.05f}});
+    if (foot) b.insert(b.end(), {{"c_piaction", "JUMP", -0.12f, -0.38f, 0.07f}, {"crouch", "CROUCH", -0.36f, -0.17f, 0.065f}, {"c_pilie", "PRONE", -0.52f, -0.15f, 0.06f},
+                                 {"c_pireload", "RELOAD", -0.50f, -0.53f, 0.065f}, {"next weapon", "WEAPON", -0.285f, -0.57f, 0.065f}});
+    else b.push_back({"next seat", "SEAT", -0.285f, -0.57f, 0.065f});
+    return b;
 }
 
 constexpr int kWindowW = 1280, kWindowH = 720;
@@ -1127,7 +1143,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                      "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y | --key button]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; in a game: pause it behind this menu, and back; profiles from <mod>/Settings, written there);\n"
                      "  a skirmish started there plays as <level> --play <team> --mode singleplayeraxis|singleplayerallied --skirmish ... (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--kit 0-4] [--shot out.ppm [--sim s]] [--gles]   play on an obf_server\n"
-                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--lod] [--gles]\n"
+                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--lod] [--touch] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes (driving: first / third person), esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -1151,9 +1167,9 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     std::string mode = "conquest", soldier, drive, play;
     bool gles = false;       // --gles: OpenGL ES 3.0 instead of desktop GL 3.3
 #ifdef __ANDROID__
-    bool far_models = true;  // --lod
+    bool far_models = true, touch = true;  // --lod, --touch
 #else
-    bool far_models = false;
+    bool far_models = false, touch = false;
 #endif
     bool look_demo = false;  // --shot vehicle demo: keep the gun straight ahead (--fire-ahead)
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
@@ -1168,6 +1184,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!std::strcmp(argv[i], "--no-objects")) objects = false;
         else if (!std::strcmp(argv[i], "--lod")) far_models = true;
+        else if (!std::strcmp(argv[i], "--touch")) touch = true;
         else if (!std::strcmp(argv[i], "--collision")) show_collision = true;
         else if (!std::strcmp(argv[i], "--mode") && i + 1 < argc) mode = argv[++i];
         else if (!std::strcmp(argv[i], "--soldier") && i + 1 < argc) soldier = argv[++i];
@@ -1329,8 +1346,17 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     std::map<std::string, bool> was_held;  // inputs that act once per press
     float point_x = -1, point_y = -1;  // the mouse on the spawn screen, in its 800 x 600 layout
     bool show_scores = false;  // the scoreboard key is down
+    bool stays_low = false;    // the touch screen's CROUCH
     bool clicked = false, fire_held = false;  // there: the button went down this frame; and is still down from there
-    bool running = true, look = false, grab = shot.empty() && !play.empty();
+    touch = touch && !play.empty();
+    touch::Pad pad;
+    const struct Fingers {  // ours, not SDL's mouse, while the game runs; without a touch screen (--touch on a desktop) the mouse is one
+        bool on;
+        explicit Fingers(bool t) : on(t) { take(true); }
+        ~Fingers() { take(false); }
+        void take(bool ours) const { if (on) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, ours ? "0" : "1"), SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, ours ? "1" : "0"); }
+    } fingers(touch);
+    bool running = true, look = false, grab = shot.empty() && !play.empty() && !touch;
     Uint64 last = SDL_GetPerformanceCounter();
     float mouse_dt = 0, mouse_sum[2] = {}, mouse_rate[2] = {};
     std::vector<float> projectiles;
@@ -1360,6 +1386,17 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         bool toggle_view = false;        // V, or the profile's camera key: first / third person
         Camera& cam = game.cam;
         while (SDL_PollEvent(&ev)) {
+            if (touch && (ev.type == SDL_MOUSEMOTION || ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP)) continue;
+            if (ev.type == SDL_FINGERDOWN || ev.type == SDL_FINGERMOTION || ev.type == SDL_FINGERUP) {
+                if (!touch) continue;
+                if (game.spawn.open) {
+                    if (ev.type != SDL_FINGERUP) point(static_cast<int>(ev.tfinger.x * static_cast<float>(ww)), static_cast<int>(ev.tfinger.y * static_cast<float>(wh)));
+                    clicked = clicked || ev.type == SDL_FINGERDOWN;
+                } else if (const float x = ev.tfinger.x * static_cast<float>(W), y = ev.tfinger.y * static_cast<float>(H); ev.type == SDL_FINGERDOWN) pad.down(ev.tfinger.fingerId, x, y);
+                else if (ev.type == SDL_FINGERMOTION) pad.move(ev.tfinger.fingerId, x, y);
+                else pad.up(ev.tfinger.fingerId);
+                continue;
+            }
             if (ev.type == SDL_QUIT) running = false, closed = true;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE && !ev.key.repeat) {
                 if (menu) pause = true;
@@ -1400,13 +1437,14 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                 game.pose();
                 return true;
             };
+            fingers.take(false), pad.release();
             const int r = run_menu(menu->argc, menu->argv, menu->sk, MenuAt::Paused, online ? std::function<bool()>(behind) : nullptr);
             if (r != kResume) {  // given up, another skirmish chosen, or the program closed
                 closed = r == 0 && menu->sk.start.empty() && menu->sk.join.empty() && menu->sk.mod.empty();
                 break;
             }
             menu->sk = joined;
-            window.take();
+            window.take(), fingers.take(true);
             profile.load(), sounds.mixer.volume = master_volume(profile), use_options();  // they may have changed there
             if (!controls.load(argv[1], argv[2])) controls.load(argv[1], "bf1942");
             actx.last = 0;
@@ -1415,13 +1453,19 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             start += away, next_at += next_at ? away : 0;
             last = SDL_GetPerformanceCounter(), look = false;
         }
+        if (touch) {
+            if (game.spawn.open) pad.release();
+            pad.size(static_cast<float>(W), static_cast<float>(H));
+            pad.buttons = touch_buttons(game.dead() ? "" : game.control_map());
+            mouse_x += pad.look()[0] * 720, mouse_y += pad.look()[1] * 720;  // a mouse count is a point of 720 lines
+        }
         SDL_SetRelativeMouseMode((look || grab) && !game.spawn.open ? SDL_TRUE : SDL_FALSE);
         Uint64 now = SDL_GetPerformanceCounter();
         float dt = static_cast<float>(now - last) / static_cast<float>(SDL_GetPerformanceFrequency());
         last = now;
         const Uint8* k = SDL_GetKeyboardState(nullptr);
         if (live) {
-            Uint32 buttons = SDL_GetMouseState(nullptr, nullptr);
+            Uint32 buttons = touch ? 0 : SDL_GetMouseState(nullptr, nullptr);
             Controls::Down down = [&](const std::string& name) {
                 if (name.rfind("button_", 0) == 0) {
                     constexpr int sdl[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2};
@@ -1440,14 +1484,14 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                 mouse_dt = 0;
             }
             auto axis = [&](const char* input) { return std::clamp(controls.axis(map, input, down, mouse_rate), -1.0f, 1.0f); };
-            auto held = [&](const std::string& input) { return controls.held(map, input, down); };
+            auto held = [&](const std::string& input) { return controls.held(map, input, down) || pad.held(input); };
             auto pressed = [&](const std::string& input) {  // once per press (c_CMNonRepetive)
                 bool h = held(input), was = was_held[input];
                 return was_held[input] = h, h && !was;
             };
             GameInput in;
-            in.throttle = in.forward = axis("c_pithrottle");
-            in.yaw = in.right = axis("c_piyaw");
+            in.throttle = in.forward = std::clamp(axis("c_pithrottle") + pad.stick()[1], -1.0f, 1.0f);
+            in.yaw = in.right = std::clamp(axis("c_piyaw") + pad.stick()[0], -1.0f, 1.0f);
             in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
             in.look_x = axis("c_pimouselookx"), in.look_y = axis("c_pimouselooky");  // mouse right / down = +
             if (!play.empty()) {  // view on foot: 0.004 rad per count at the default sensitivity (shortcut: ours, the original's degrees per count unread)
@@ -1463,11 +1507,15 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                 if (pressed("c_pimenuselect" + std::to_string(n + 1))) in.select = in.seat = n;
             for (int n = 0; n < 8; ++n)
                 if (pressed("c_piradio" + std::to_string(n + 1))) in.radio = n;
-            in.wheel = held("c_pinextitem") ? 1 : held("c_piprevitem") ? -1 : 0;
+            in.wheel = held("c_pinextitem") || pressed("next weapon") ? 1 : held("c_piprevitem") ? -1 : 0;
+            if (pressed("next seat")) in.seat = game.next_seat();
+            if (pressed("crouch")) stays_low = !stays_low;
+            stays_low = stays_low && !in.jump && !in.prone && !game.dead();
+            in.crouch = in.crouch || stays_low;
             in.fire = held("c_pifire"), in.alt_fire = held("c_pialtfire");
             if (pressed("c_pimap")) game.big_map = !game.big_map;
-            show_scores = held("c_pishowscoreboard") || controls.held("defaultgamecontrolmap", "c_gishowscoreboard", down);
-            const bool menu_key = controls.held("defaultgamecontrolmap", "c_giingamemenu", down);
+            show_scores = held("c_pishowscoreboard") || controls.held("defaultgamecontrolmap", "c_gishowscoreboard", down) || pad.held("c_gishowscoreboard");
+            const bool menu_key = controls.held("defaultgamecontrolmap", "c_giingamemenu", down) || pad.held("c_giingamemenu");
             if (menu_key && !std::exchange(was_held["c_giingamemenu"], menu_key) && opt.spawn_screen) game.spawn.open = !game.spawn.open;
             was_held["c_giingamemenu"] = menu_key;
             if (game.spawn.open || game.dead()) {  // the number keys choose the kit
@@ -1480,6 +1528,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             const float t = static_cast<float>(SDL_GetTicks() - start) / 1000.0f;
             if (online) online->follow.step(online->view, online->link, game, in, t, dt);
             else game.step(t, dt, in);
+            pad.next_frame();
         } else {
             game.demo(sim_seconds);
         }
@@ -1561,6 +1610,12 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             }
             std::vector<HudQuad> quads = hud_layout(font, hud, W, H);
             quads.insert(quads.end(), panel.begin(), panel.end());
+            if (touch && !game.spawn.open && !hud.winner)
+                for (const touch::Disc& d : pad.discs()) {
+                    quads.push_back({d.x - d.r, d.y - d.r, d.r * 2, d.r * 2, 0, 0, 1, 1, {1, 1, 1, d.alpha}, "@disc"});
+                    const float white[4] = {1, 1, 1, std::min(d.alpha + 0.3f, 1.0f)}, scale = static_cast<float>(H) / 480;
+                    hud_text(font, d.label, d.x - text_width(font, d.label, scale) / 2, d.y - 4 * scale, scale, white, quads);
+                }
 #ifdef __ANDROID__  // a trial build: frames a second and memory, on the screen
             static float shown_for = 1;
             static int frames = 0;

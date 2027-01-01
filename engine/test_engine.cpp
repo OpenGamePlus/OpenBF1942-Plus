@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "touch.h"
 #include "anim.h"
 #include "audio.h"
 #include "bink.h"
@@ -265,6 +266,41 @@ static void test_replica() {
 }
 
 int main() {
+    {  // touch: two fingers at once, a short tap, the stick's ends and its rest
+        touch::Pad p;
+        p.size(1600, 800), p.buttons = {{"fire", "FIRE", -0.25f, -0.25f, 0.1f}};  // at 1400, 600
+        p.down(7, 300, 500), p.move(7, 300 + 800 * p.stick_r, 490);
+        assert(p.stick()[0] == 1 && p.stick()[1] == 0 && p.look()[0] == 0);
+        p.down(9, 1390, 610), p.move(9, 1390, 650);
+        assert(p.held("fire") && p.look()[1] == 0.05f && p.stick()[0] == 1);
+        p.up(9);
+        assert(p.held("fire"));
+        p.next_frame();
+        assert(!p.held("fire") && p.look()[1] == 0);
+        p.up(7);
+        assert(p.stick()[0] == 0);
+        p.down(3, 1000, 300), p.move(3, 1080, 300);  // off everything: looks
+        assert(!p.held("fire") && p.look()[0] == 0.1f && p.stick()[0] == 0);
+    }
+
+    {  // terrain_patch: covers the patch once, its edges whole, whatever the step
+        Heightmap hm;
+        hm.n = 17, hm.y_scale = 1, hm.h.assign(17 * 17, 256);
+        hm.h[8 * 17 + 8] = 512, hm.h[9 * 17 + 9] = 768;  // 1 and 2 m bumps, on a kept sample and off them
+        for (int step : {2, 4}) {
+            const auto [idx, off] = terrain_patch(hm, 0, 0, 16, step);
+            int area = 0, edge = 0;
+            for (size_t k = 0; k < idx.size(); k += 3) {
+                int r[3], c[3];
+                for (size_t q = 0; q < 3; ++q) r[q] = static_cast<int>(idx[k + q]) / 17, c[q] = static_cast<int>(idx[k + q]) % 17;
+                const int a = (r[1] - r[0]) * (c[2] - c[0]) - (c[1] - c[0]) * (r[2] - r[0]);
+                assert(a > 0), area += a;
+                for (size_t q = 0; q < 3; ++q) edge += r[q] == 0 && r[(q + 1) % 3] == 0 && std::abs(c[q] - c[(q + 1) % 3]) == 1;
+            }
+            assert(area == 2 * 16 * 16 && edge == 16 && off > 1 && off <= 2);
+        }
+    }
+
     {  // what is drawn: a ball ahead, beside, behind, and one that reaches in from the side
         const Mat4 vp = perspective(1.0f, 1.5f, 0.1f, 1000) * view(10, 0, 10, 0, 0, 0);  // looks along +z
         const float ahead[3] = {10, 0, 60}, behind[3] = {10, 0, -40}, beside[3] = {110, 0, 20}, far_off[3] = {10, 0, 1200};

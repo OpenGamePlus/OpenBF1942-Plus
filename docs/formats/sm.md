@@ -35,7 +35,7 @@ Material data: `nverts × stride` bytes, then `nindices × u16`.
 
 `GeometryTemplate.setLodDistance <lod> <metres>`; the original takes the last LOD whose distance², times the view's and `renderer.globalLodPercent`'s factors, is under (distance² / a scale) − radius² (Mac client `BStandardMesh::getLod`; the factors are unread). Meshes smaller than `renderer.globalLodRadius` vanish 50 m (added in squares) past their last one.
 
-Ours, on Android or with `--lod`, takes those factors as 1 and the radius from the mesh's box, and does not make the small ones vanish; otherwise LOD 0 always. The lightmap uv of every LOD but the first is 0 (all 6,990 materials that have one, bf1942), so the far ones are lit as what has no lightmap; how the original lights them is unread.
+Ours, on Android or with `--lod`, takes those factors as 1 and the radius from the mesh's box (the small ones: those with a radius under 1 m, `VideoDefault.con`'s `globalLodRadius`); otherwise LOD 0 always. The lightmap uv of every LOD but the first is 0 (all 6,990 materials that have one, bf1942), so the far ones are lit as what has no lightmap; how the original lights them is unread.
 
 After the last LOD (verified on all 2,458 `.sm` of the three mods, every file read to its end; layout from a received spec, see references.md):
 

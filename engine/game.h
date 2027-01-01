@@ -283,6 +283,7 @@ public:
     bool controls_camera() const { return cur >= 0 || player >= 0; }
     // The ControlMap that applies: on foot, in a land or sea vehicle, in an aircraft
     const char* control_map() const;
+    int next_seat() const;  // the next free one of the player's vehicle; -1 none
     // The wheel and the trigger on the weapon bar, before the step: a confirmed choice becomes in.select. True: the
     // trigger confirmed, which is no shot.
     bool choose_weapon(GameInput& in);

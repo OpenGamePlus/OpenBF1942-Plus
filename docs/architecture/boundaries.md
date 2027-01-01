@@ -22,6 +22,7 @@
 | `engine/bink.*` | the sound and the pictures of Bink files (music, movies) | std only |
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |
 | `engine/hud.*` | `.font`, HUD layout as quads | std only |
+| `engine/touch.*` | on-screen stick, buttons and looking for touch screens; namespace `touch`, no other module's types, to be reused elsewhere | std only |
 | `engine/meme.*` | MemeFile 2.0 menus (port of `tools/meme.py`); a reference by name loads `menu/<name>` through a loader callback | std only |
 | `engine/menu.*` | `.dif` fonts; the menu tree laid out as quads, its actions (screen switches, variables, timeouts) | `meme`, `hud` (types), `conscript` (`menu_texture`) |
 | `engine/spawnscreen.*` | the scoreboard, and the spawn screen: the original's kit panel from `menu/InGame` over the HUD's large map, clicks to the game's choice | `game`, `menu`, `hud`, `vfs` |
@@ -40,7 +41,7 @@
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
 | `engine/profile.*` | player profiles in the install's `Settings` (read, created, used, deleted through temporary files) and the menu's `Profile/…`, sound and mouse option calls | `controls` (`con_arg`), `meme`, `menu` (types), `std::filesystem` |
 | `engine/hostgame.*` | the menu's CREATE GAME: its lists, `ServerSettings.con` and `maplist.con`, the options `obf_server` is started with (`obf_mapview` starts it) |
-| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `render`, `sound`, `controls`, `menu`, `profile`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
+| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `render`, `sound`, `controls`, `touch`, `menu`, `profile`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL; `--net` a server and clients in one process | `game`, `netgame`, `conscript` |
 | `engine/server.cpp` | executable `obf_server`: dedicated server and test client, headless | `game`, `netgame`, `netconn`, `vfs`, `conscript` |
 | `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding`, `meme`, `bfnet` |

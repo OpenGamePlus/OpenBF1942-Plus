@@ -316,6 +316,17 @@ struct GpuMesh {
         float alpha_ref = 0;                   // alphaTestRef
         float diffuse[3] = {1, 1, 1}, specular[4] = {0, 0, 0, 20};  // materialDiffuse; materialSpecular and its power
     };
+    static void add(std::vector<Part>& to, const Part& p) {  // one draw with the part before where only the triangles differ
+        if (!to.empty()) {
+            Part& q = to.back();
+            if (q.offset + static_cast<size_t>(q.count) * 4 == p.offset && q.tex == p.tex && q.blend == p.blend && q.additive == p.additive && q.depth == p.depth && q.unlit == p.unlit && q.mirror == p.mirror &&
+                q.fade == p.fade && q.alpha_ref == p.alpha_ref && std::equal(q.diffuse, q.diffuse + 3, p.diffuse) && std::equal(q.specular, q.specular + 4, p.specular)) {
+                q.count += p.count;
+                return;
+            }
+        }
+        to.push_back(p);
+    }
     std::vector<Part> parts;
     std::vector<std::vector<Part>> far_parts;  // the same of its simpler LODs, from the 2nd
     bool blends = false;  // any part does
@@ -379,7 +390,7 @@ std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, con
             if (is("lightingspecular", "true")) std::fill_n(p.specular, 3, 1.0f), numbers("materialspecular", p.specular, 3);
         }
         g->blends = g->blends || p.blend;
-        (lod ? g->far_parts.back() : g->parts).push_back(p);
+        GpuMesh::add(lod ? g->far_parts.back() : g->parts, p);
     }
     for (size_t k = 0; k < 3 && !lod && !verts.empty(); ++k) {
         float lo = verts[k], hi = lo;
@@ -470,7 +481,14 @@ struct Renderer::Impl {
     GLuint vao = 0, prog = 0;
     GLuint hud_prog = 0, hud_vao = 0, hud_vbo = 0, hud_tex = 0;
     std::string hud_font;
-    GLsizei terrain_count = 0;
+    struct Patch {
+        float mid[3], radius;
+        size_t offset;  // bytes into the index buffer
+        GLsizei count;
+        struct Simple { size_t offset; GLsizei count; float off; } simple[2] = {};  // with fewer triangles, and by how many metres they are off
+    };
+    std::vector<Patch> patches;  // the ground's, in the index buffer's order
+    std::vector<GLuint> item_lightmap;  // per scene item, 0 none; looked up at first use
     size_t water_first = 0;
     int water_count = 0;
     GLuint water_tex[3] = {};                     // layer 1, layer 2, normal map
@@ -522,7 +540,7 @@ struct Renderer::Impl {
     GLuint fx_prog = 0, fx_vao = 0, fx_vbo = 0;
     std::unique_ptr<Effects> fx1p;  // the first-person muzzle flash, at the 1p weapon (drawn with the arms)
     float fx1p_shot = -1, fx1p_clock = -1;
-    GLuint movie_tex = 0;
+    GLuint movie_tex = 0, disc_tex = 0;  // disc: a ring and a faint inside, white, for the touch controls
     GLuint minimap_tex = 0;  // the colour tiles shrunk to one texture, water tinted: row = z, column = x
 };
 
@@ -682,15 +700,35 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     water_count = wn * wn * 6;
     std::vector<uint32_t> idx;
     idx.reserve(static_cast<size_t>(n - 1) * (n - 1) * 6);
-    for (int r = 0; r + 1 < n; ++r)
-        for (int c = 0; c + 1 < n; ++c) {
-            uint32_t a = static_cast<uint32_t>(r * n + c), b = a + 1, d = a + static_cast<uint32_t>(n), e = d + 1;
-            idx.insert(idx.end(), {a, d, b, b, d, e});
+    const int side = 16;  // cells of a patch: what is left out together when out of view
+    for (int r0 = 0; r0 + 1 < n; r0 += side)
+        for (int c0 = 0; c0 + 1 < n; c0 += side) {
+            const int r1 = std::min(r0 + side, n - 1), c1 = std::min(c0 + side, n - 1);
+            const size_t first = idx.size();
+            float lo = hm.height(r0, c0), hi = lo;
+            for (int r = r0; r <= r1; ++r)
+                for (int c = c0; c <= c1; ++c) lo = std::min(lo, hm.height(r, c)), hi = std::max(hi, hm.height(r, c));
+            for (int r = r0; r < r1; ++r)
+                for (int c = c0; c < c1; ++c) {
+                    uint32_t a = static_cast<uint32_t>(r * n + c), b = a + 1, d = a + static_cast<uint32_t>(n), e = d + 1;
+                    idx.insert(idx.end(), {a, d, b, b, d, e});
+                }
+            const float w = static_cast<float>(c1 - c0) * cell, h = hi - lo, l = static_cast<float>(r1 - r0) * cell;
+            patches.push_back({{static_cast<float>(c0) * cell + w / 2, lo + h / 2, static_cast<float>(r0) * cell + l / 2}, std::sqrt(w * w + h * h + l * l) / 2, first * 4, static_cast<GLsizei>(idx.size() - first)});
+        }
+
+    for (int s = 0; s < 2; ++s)
+        for (Patch& p : patches) {
+            const int r = static_cast<int>(idx[p.offset / 4]) / n, c = static_cast<int>(idx[p.offset / 4]) % n;
+            if (r + side >= n || c + side >= n) continue;  // the last ones are cut short: whole always
+            const auto [tris, off] = terrain_patch(hm, r, c, side, 2 << s);
+            p.simple[s] = {idx.size() * 4, static_cast<GLsizei>(tris.size()), off};
+            idx.insert(idx.end(), tris.begin(), tris.end());
         }
 
     GpuMesh terrain;
     upload_buffers(terrain, verts, idx);
-    vao = terrain.vao, terrain_count = static_cast<GLsizei>(idx.size());
+    vao = terrain.vao;
 
     // Colour tiles Tx<a>x<b>.dds, ntiles x ntiles of equal size, as one texture array.
     int ntiles = 0;
@@ -1355,7 +1393,24 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glUniformMatrix4fv(u_model, 1, GL_FALSE, identity.m);
         glUniform1i(u_mode, 0);
         glBindVertexArray(vao);
-        glDrawElements(GL_TRIANGLES, terrain_count, GL_UNSIGNED_INT, nullptr);
+        size_t from = 0;
+        GLsizei count = 0;
+        const auto flush = [&] { if (count) glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, reinterpret_cast<void*>(from)); count = 0; };
+        std::vector<std::pair<size_t, GLsizei>> seen;
+        for (const Patch& p : patches) {
+            if (!ball_in_view(vp, p.mid, p.radius)) continue;
+            seen.push_back({p.offset, p.count});
+            const float far = std::hypot(p.mid[0] - cam.x, p.mid[1] - cam.y, p.mid[2] - cam.z) - p.radius;
+            if (quality.far_models)
+                for (auto& s : p.simple)
+                    if (s.count && s.off < far * 0.0015f) seen.back() = {s.offset, s.count};  // about a pixel of 720 lines
+        }
+        std::sort(seen.begin(), seen.end());
+        for (const auto& [offset, n] : seen) {  // neighbours in the buffer go together
+            if (from + static_cast<size_t>(count) * 4 != offset) flush(), from = offset;
+            count += n;
+        }
+        flush();
 
         // First-person arms and their weapon: drawn last, over everything, with their own field of view.
         std::vector<char> overlay(scene.size(), 0);
@@ -1388,6 +1443,18 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             }
             return ball_in_view(vp, mid, std::sqrt(ball) * scale);
         };
+        // What the shader was last given, to send only what changes; forget() where others may have set it.
+        struct { float mode, sprite, has_lm, shade[3], opacity, mirror, unlit, ref, diffuse[3], specular[4]; } sent;
+        GLuint sent_tex = 0, sent_lm = 0;
+        const auto forget = [&] { std::fill_n(&sent.mode, sizeof sent / sizeof(float), -1e30f), sent_tex = sent_lm = 0; };
+        const auto changes = [](float* had, const float* v, size_t n) {
+            if (std::equal(v, v + n, had)) return false;
+            std::copy_n(v, n, had);
+            return true;
+        };
+        const auto send_i = [&](GLint where, float& had, bool v) { if (const float f = v; changes(&had, &f, 1)) glUniform1i(where, v); };
+        const auto send_f = [&](GLint where, float& had, float v) { if (changes(&had, &v, 1)) glUniform1f(where, v); };
+        item_lightmap.resize(scene.size(), ~0u);
         auto draw_at = [&](size_t i, const Mat4& at, size_t whose, bool blended) {
             const DrawItem& item = scene[i];
             float dx = at.m[12] - cam.x, dy = at.m[13] - cam.y, dz = at.m[14] - cam.z;
@@ -1398,25 +1465,28 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (!overlay[i] && !in_view(i, at, g)) return;  // the overlay has a view of its own
             const std::vector<GpuMesh::Part>* parts = &g.parts;
             if (quality.far_models && !overlay[i]) {  // the last whose distance is under ours to the mesh's edge (the Mac client's BStandardMesh::getLod, its two factors unread)
-                const float edge = dx * dx + dy * dy + dz * dz - (g.size[0] * g.size[0] + g.size[1] * g.size[1] + g.size[2] * g.size[2]) / 4;
+                const float radius2 = (g.size[0] * g.size[0] + g.size[1] * g.size[1] + g.size[2] * g.size[2]) / 4, edge = dx * dx + dy * dy + dz * dz - radius2;
+                if (radius2 < 1 && !item.lods.empty() && item.lods.back() * item.lods.back() + 50 * 50 < edge) return;  // VideoDefault.con's globalLodRadius
                 for (size_t k = 0; k < std::min(item.lods.size(), g.far_parts.size()); ++k)
                     if (item.lods[k] * item.lods[k] < edge) parts = &g.far_parts[k];
             }
             if (parts->empty()) return;
-            glUniform1i(u_mode, item.skin.empty() ? 2 : 3);
-            glUniform1i(u_sprite, item.mesh.size() > 3 && item.mesh.compare(item.mesh.size() - 3, 3, ".tm") == 0);
+            if (const float mode = item.skin.empty() ? 2 : 3; changes(&sent.mode, &mode, 1)) glUniform1i(u_mode, static_cast<GLint>(mode));
+            send_i(u_sprite, sent.sprite, item.mesh.size() > 3 && item.mesh.compare(item.mesh.size() - 3, 3, ".tm") == 0);
             // the far ones have no uv for it (all 0 where looked): lit as what has no lightmap; the original's way is unread
-            GLuint lm = item.lightmap.empty() || !quality.lightmaps || parts != &g.parts ? 0 : textures->get(item.lightmap.substr(0, item.lightmap.size() - 4));
-            glUniform1i(u_has_lm, lm != 0 && !item.lightmap.empty());
+            GLuint lm = item.lightmap.empty() || !quality.lightmaps || parts != &g.parts ? 0 : item_lightmap[i];
+            if (lm == ~0u) lm = item_lightmap[i] = textures->get(item.lightmap.substr(0, item.lightmap.size() - 4)), sent_tex = 0;  // loading binds
+            send_i(u_has_lm, sent.has_lm, lm != 0);
             bool sunny = false;
             if (!lm) {
                 const float light = shade_of(scene, whose, seconds);
                 sunny = light >= 254.5f && item.skin.empty();  // g_disableEnvMap
                 float s[3];
                 for (size_t k = 0; k < 3; ++k) s[k] = std::min((light + shadow_ambient[k]) / 255, 1.0f);
-                glUniform3fv(u_shade, 1, s);
+                if (changes(sent.shade, s, 3)) glUniform3fv(u_shade, 1, s);
             }
-            if (lm) {
+            if (lm && lm != sent_lm) {
+                sent_lm = lm;
                 glActiveTexture(GL_TEXTURE2);
                 glBindTexture(GL_TEXTURE_2D, lm);
                 glActiveTexture(GL_TEXTURE0);
@@ -1427,15 +1497,17 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (rolls) glUniform2f(u_scroll, item.uv[0], item.uv[1]);
             for (auto& p : *parts) {
                 if (p.blend != blended) continue;
-                glUniform1f(u_opacity, p.fade ? std::min((dx * dx + dy * dy + dz * dz) / (item.fade * item.fade), 1.0f) : -1.0f);
-                glUniform1i(u_mirror, p.mirror && sunny && surroundings && quality.mirrors), glUniform1i(u_unlit, p.unlit), glUniform1f(u_ref, p.alpha_ref), glUniform3fv(u_mat_diffuse, 1, p.diffuse), glUniform4fv(u_mat_specular, 1, p.specular);
+                send_f(u_opacity, sent.opacity, p.fade ? std::min((dx * dx + dy * dy + dz * dz) / (item.fade * item.fade), 1.0f) : -1.0f);
+                send_i(u_mirror, sent.mirror, p.mirror && sunny && surroundings && quality.mirrors), send_i(u_unlit, sent.unlit, p.unlit), send_f(u_ref, sent.ref, p.alpha_ref);
+                if (changes(sent.diffuse, p.diffuse, 3)) glUniform3fv(u_mat_diffuse, 1, p.diffuse);
+                if (changes(sent.specular, p.specular, 4)) glUniform4fv(u_mat_specular, 1, p.specular);
                 if (blended) glDepthMask(p.depth ? GL_TRUE : GL_FALSE), glBlendFunc(GL_SRC_ALPHA, p.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
-                glBindTexture(GL_TEXTURE_2D, p.tex);
+                if (p.tex != sent_tex) glBindTexture(GL_TEXTURE_2D, sent_tex = p.tex);
                 glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset));
             }
             if (rolls) glUniform2f(u_scroll, 0, 0);
             if (show_collision && g.col_vao && !blended) {
-                glUniform1i(u_mode, 5);
+                glUniform1i(u_mode, 5), sent.mode = 5;
                 glDisable(GL_DEPTH_TEST);
                 glBindVertexArray(g.col_vao);
                 glDrawElements(GL_LINES, g.col_count, GL_UNSIGNED_INT, nullptr);
@@ -1453,10 +1525,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 if (which[i] == want && item_mesh[i] && item_mesh[i]->blends) order.push_back({-std::hypot(scene[i].world.m[12] - cam.x, scene[i].world.m[13] - cam.y, scene[i].world.m[14] - cam.z), i});
             std::sort(order.begin(), order.end());
             glEnable(GL_BLEND);
+            forget();
             for (auto& [d, i] : order) draw_item(i, true);
             glDisable(GL_BLEND), glDepthMask(GL_TRUE), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         };
-        glUniform1i(u_mode, 2);
+        forget();
         for (size_t i = 0; i < scene.size(); ++i)
             if (!overlay[i]) draw_item(i, false);
 
@@ -1505,6 +1578,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             glClear(GL_DEPTH_BUFFER_BIT);
             Mat4 vp1 = perspective(fov1p, static_cast<float>(W) / static_cast<float>(H), 0.05f, 50.0f) * view(hands.x, hands.y, hands.z, hands.yaw, hands.pitch, hands.roll);
             glUniformMatrix4fv(u_vp, 1, GL_FALSE, vp1.m);
+            forget();
             for (size_t i = 0; i < scene.size(); ++i)
                 if (overlay[i]) draw_item(i, false);
             draw_blended(overlay, 1);
@@ -1590,6 +1664,14 @@ void main() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
     if (quads.empty()) return;
+    if (!p.disc_tex && std::any_of(quads.begin(), quads.end(), [](const HudQuad& q) { return q.tex == "@disc"; })) {
+        Image img{128, 128, std::vector<uint8_t>(128 * 128 * 4, 255)};
+        for (int k = 0; k < 128 * 128; ++k) {
+            const float r = std::hypot(static_cast<float>(k % 128) - 63.5f, static_cast<float>(k / 128) - 63.5f);
+            img.rgba[static_cast<size_t>(k) * 4 + 3] = static_cast<uint8_t>(255 * std::clamp(63 - r, 0.0f, 1.0f) * (0.25f + 0.75f * std::clamp(r - 57, 0.0f, 1.0f)));
+        }
+        p.disc_tex = upload_texture(img);
+    }
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1616,7 +1698,7 @@ void main() {
                                    q.rgba[0], q.rgba[1], q.rgba[2], q.rgba[3]});
             }
         }
-        glBindTexture(GL_TEXTURE_2D, tex.empty() ? p.hud_tex : tex == "@minimap" ? p.minimap_tex : tex == "@movie" ? p.movie_tex : p.textures->get(tex));
+        glBindTexture(GL_TEXTURE_2D, tex.empty() ? p.hud_tex : tex == "@minimap" ? p.minimap_tex : tex == "@movie" ? p.movie_tex : tex == "@disc" ? p.disc_tex : p.textures->get(tex));
         if (!tex.empty() && tex != "@minimap") {  // HUD art: no wrap, or the far edge bleeds in as a thin line
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
