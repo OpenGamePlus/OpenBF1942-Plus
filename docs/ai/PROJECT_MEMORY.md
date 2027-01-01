@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Standing vehicles sleep, far soldiers move every other frame
+
+- A vehicle at rest for a second costs nothing until something wakes it, on every platform and the server: a game step on a PC from about 320 to 190 us in El Alamein and 130 to 90 in Berlin. Not on ships or other vehicles, nor in water.
+- On Android and with `--lod`, soldiers beyond 40 m (farther through a scope) are posed every other frame, half of them in each. Neither is measured on the phone yet.
+- A longer error of the own soldier on a server in one El Alamein run was chance: over 112 games on four levels, more than 0.5 m off in 7 of 56 before and 6 of 56 after. Where vehicles rest differs by millimetres, so a bot game no longer goes as it did in the old build.
+
 ## 2027-01-01 — A phone's frame: the processor, not the chip
 
 - Measured on a Mali-G72 at 720 lines: half the lines change nothing, so the graphics chip is idle and the time goes on the drawing thread, 15 to 20 us a draw whatever its state, 650 draws in Berlin; and a frame that missed the screen's refresh waited for the next one.
