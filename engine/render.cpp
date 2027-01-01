@@ -121,7 +121,7 @@ uniform mat4 caster[10];             // world to its silhouette, -1 to 1
 uniform float caster_alpha[10];
 uniform int mirror;                  // the material's "envmap true", in the sun
 uniform samplerCube surroundings;
-uniform sampler2DArray silhouettes;  // layer by caster
+uniform sampler2D silhouettes;       // a square each, four a row: one pass draws them all
 out vec4 color;
 vec4 fogged(vec4 c) {
     float f = clamp((distance(wpos, cam_pos) - fog_range.x) / max(fog_range.y - fog_range.x, 1.0), 0.0, 1.0);
@@ -170,7 +170,7 @@ void main() {
         color = fogged(vec4(base.rgb, 1.0));
         for (int i = 0; i < casters; ++i) {  // ShadowManager::apply: black, over the fog
             vec3 q = (caster[i] * vec4(wpos, 1.0)).xyz;
-            if (max(abs(q.x), abs(q.y)) < 1.0 && q.z > -1.0) color.rgb *= 1.0 - caster_alpha[i] * textureLod(silhouettes, vec3(q.xy * 0.5 + 0.5, float(i)), 0.0).r;
+            if (max(abs(q.x), abs(q.y)) < 1.0 && q.z > -1.0) color.rgb *= 1.0 - caster_alpha[i] * textureLod(silhouettes, (vec2(float(i % 4), float(i / 4)) + clamp(q.xy * 0.5 + 0.5, 0.5 / 128.0, 1.0 - 0.5 / 128.0)) / vec2(4.0, 3.0), 0.0).r;  // within its square: no neighbour bleeds in
         }
         return;
     }
@@ -523,6 +523,7 @@ struct Renderer::Impl {
     int cast_shadows(const std::vector<DrawItem>& scene, const std::vector<SoldierView>& soldiers, const Camera& cam);
     float shade_of(const std::vector<DrawItem>& scene, size_t i, float now);
     std::multimap<size_t, std::pair<Mat4, size_t>> held;  // this frame's held-weapon parts and whose body; a networked game shares a model between soldiers
+    GLint u_caster = -1, u_caster_alpha = -1;
     GLint u_scroll = -1, u_sprite = -1, u_has_lm = -1, u_vp = -1, u_model = -1, u_mode = -1, u_right = -1, u_cam = -1;
     const Vfs& vfs;
 
@@ -1060,6 +1061,7 @@ Renderer::Impl::Impl(const Vfs& vfs_, Con& con, const Heightmap& hm, const Terra
     glUniform1f(glGetUniformLocation(prog, "detail_scale"), detail_scale);
     glUniform1f(glGetUniformLocation(prog, "lm_scale"), 2.0f);
     u_scroll = glGetUniformLocation(prog, "scroll"), u_sprite = glGetUniformLocation(prog, "sprite"), u_has_lm = glGetUniformLocation(prog, "has_lm");
+    u_caster = glGetUniformLocation(prog, "caster"), u_caster_alpha = glGetUniformLocation(prog, "caster_alpha");
     u_vp = glGetUniformLocation(prog, "vp"), u_model = glGetUniformLocation(prog, "model"), u_mode = glGetUniformLocation(prog, "mode"),
     u_right = glGetUniformLocation(prog, "cam_right"), u_cam = glGetUniformLocation(prog, "cam_pos");
     {
@@ -1115,9 +1117,9 @@ float Renderer::Impl::shade_of(const std::vector<DrawItem>& scene, size_t i, flo
     return s.light;
 }
 
-// The silhouettes of what moves near the camera, one layer each, seen from the sun (ShadowManager, Mac client); how many.
+// The silhouettes of what moves near the camera, one square each, seen from the sun (ShadowManager, Mac client); how many.
 int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::vector<SoldierView>& soldiers, const Camera& cam) {
-    constexpr int kMost = 10, kSide = 128;  // numberOfActiveShadows; the original's texture
+    constexpr int kMost = 10, kSide = 128;  // numberOfActiveShadows; the original's texture. The shader knows both, and the four a row
     if (shadow_opacity <= 0 || !quality.shadows) return 0;
     struct Caster { float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, dist = 0; std::vector<std::pair<size_t, Mat4>> items; };
     std::vector<Caster> all;
@@ -1162,17 +1164,21 @@ int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo), glGetIntegerv(GL_VIEWPORT, port);
     if (!shadow_fbo) {
         glGenTextures(1, &shadow_tex), glGenFramebuffers(1, &shadow_fbo);
-        glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D_ARRAY, shadow_tex);
-        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, kSide, kSide, kMost, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
-        for (GLenum k : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D_ARRAY, k, GL_LINEAR);
-        for (GLenum k : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D_ARRAY, k, GL_CLAMP_TO_EDGE);
+        glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D, shadow_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kSide * 4, kSide * 3, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+        for (GLenum k : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, k, GL_LINEAR);
+        for (GLenum k : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, k, GL_CLAMP_TO_EDGE);
         glActiveTexture(GL_TEXTURE0);
+        glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, shadow_tex, 0);
     }
-    glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D_ARRAY, 0), glActiveTexture(GL_TEXTURE0);  // not read while written
+    glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D, 0), glActiveTexture(GL_TEXTURE0);  // not read while written
     glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo);
-    glViewport(0, 0, kSide, kSide);
+    glViewport(0, 0, kSide * 4, kSide * 3);
     glDisable(GL_DEPTH_TEST);
     glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);  // once, and one pass for all: each change of target is a pass of its own to a phone's chip
+    float casters[kMost * 16], alphas[kMost];
     glUniform1i(u_mode, 7), glUniform1i(u_sprite, 0);
     const float* s = shadow_sun;
     const float l = std::hypot(s[0], s[2]), right[3] = {l > 1e-4f ? -s[2] / l : 1, 0, l > 1e-4f ? s[0] / l : 0};
@@ -1188,23 +1194,28 @@ int Renderer::Impl::cast_shadows(const std::vector<DrawItem>& scene, const std::
         Mat4 m = Mat4::identity();
         for (int k = 0; k < 3; ++k) m.m[k * 4] = right[k] / r, m.m[k * 4 + 1] = up[k] / r, m.m[k * 4 + 2] = -s[k] / r;
         for (int row = 0; row < 3; ++row) m.m[12 + row] = -(m.m[row] * mid[0] + m.m[4 + row] * mid[1] + m.m[8 + row] * mid[2]);
-        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, shadow_tex, 0, n);
-        glClear(GL_COLOR_BUFFER_BIT);
+        glViewport(n % 4 * kSide, n / 4 * kSide, kSide, kSide);
         glUniformMatrix4fv(u_vp, 1, GL_FALSE, m.m);
         for (auto& [i, at] : c.items) {
             glUniformMatrix4fv(u_model, 1, GL_FALSE, at.m);
             glBindVertexArray(item_mesh[i]->vao);
-            for (auto& p : item_mesh[i]->parts)
-                if (!p.blend) glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(p.offset));
+            size_t from = 0;
+            GLsizei count = 0;  // a silhouette has no look: solid parts that follow one another are one draw
+            const auto run = [&] { if (count) glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, reinterpret_cast<void*>(from)); };
+            for (auto& p : item_mesh[i]->parts) {
+                if (p.blend) continue;
+                if (count && from + static_cast<size_t>(count) * 4 == p.offset) count += p.count;
+                else run(), from = p.offset, count = p.count;
+            }
+            run();
         }
-        const std::string at = "[" + std::to_string(n) + "]";
-        glUniformMatrix4fv(glGetUniformLocation(prog, ("caster" + at).c_str()), 1, GL_FALSE, m.m);
-        glUniform1f(glGetUniformLocation(prog, ("caster_alpha" + at).c_str()), alpha);
+        std::copy(m.m, m.m + 16, casters + n * 16), alphas[n] = alpha;
         ++n;
     }
+    if (n) glUniformMatrix4fv(u_caster, n, GL_FALSE, casters), glUniform1fv(u_caster_alpha, n, alphas);
     glEnable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(fbo)), glViewport(port[0], port[1], port[2], port[3]);
-    glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D_ARRAY, shadow_tex), glActiveTexture(GL_TEXTURE0);
+    glActiveTexture(GL_TEXTURE6), glBindTexture(GL_TEXTURE_2D, shadow_tex), glActiveTexture(GL_TEXTURE0);
     return n;
 }
 
