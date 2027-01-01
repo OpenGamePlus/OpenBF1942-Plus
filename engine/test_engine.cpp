@@ -265,6 +265,12 @@ static void test_replica() {
 }
 
 int main() {
+    {  // what is drawn: a ball ahead, beside, behind, and one that reaches in from the side
+        const Mat4 vp = perspective(1.0f, 1.5f, 0.1f, 1000) * view(10, 0, 10, 0, 0, 0);  // looks along +z
+        const float ahead[3] = {10, 0, 60}, behind[3] = {10, 0, -40}, beside[3] = {110, 0, 20}, far_off[3] = {10, 0, 1200};
+        assert(ball_in_view(vp, ahead, 0) && !ball_in_view(vp, behind, 5) && ball_in_view(vp, behind, 51));
+        assert(!ball_in_view(vp, beside, 10) && ball_in_view(vp, beside, 95) && !ball_in_view(vp, far_off, 5));
+    }
     assert(menu_texture("Load/Eastern2.tga") == "menu/texture/load/eastern2" && menu_texture("\"Ingame/x.tga\"") == "menu/texture/ingame/x");
     assert(menu_texture("../Bf1942/Levels/Wake/Menu/thumbnail.tga") == "bf1942/levels/wake/menu/thumbnail" && menu_texture("../../bf1942/levels/a/b.tga") == "bf1942/levels/a/b");
     test_replica();

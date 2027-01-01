@@ -135,6 +135,9 @@ struct Window {
     SDL_GLContext ctx;
 
     Window(bool gles, int w, int h, bool fresh) {
+#ifdef __ANDROID__
+        gles = true;  // there is nothing else
+#endif
         static SDL_Window* shared = nullptr;
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, gles ? 0 : 3);
@@ -174,6 +177,11 @@ struct Window {
 // The profile's display mode, once at the start and when it changes: a window of that size, or the whole screen without
 // borders for one as large as the desktop. shortcut: the screen's own mode is never changed.
 void show_mode(SDL_Window* win, const Look& look) {
+#ifdef __ANDROID__  // the profile's size is a desktop's
+    (void)look;
+    SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    return;
+#endif
     static std::pair<int, int> last;
     const std::pair<int, int> mode{look.width, look.height};
     if (!mode.first || mode == last) return;
@@ -1119,7 +1127,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
                      "usage: obf_mapview <BF1942_DIR> <mod> --menu [--path layer screen]... [--profiles settings_dir] [--shot out.ppm [--click x y | --key button]... [--type text] [--menu-time s]] [--gles]   the original front end (esc: quit; in a game: pause it behind this menu, and back; profiles from <mod>/Settings, written there);\n"
                      "  a skirmish started there plays as <level> --play <team> --mode singleplayeraxis|singleplayerallied --skirmish ... (with --shot, the game's shot)\n"
                      "       obf_mapview <BF1942_DIR> <mod> --connect a.b.c.d:port [--name s] [--team 1|2] [--password p] [--kit 0-4] [--shot out.ppm [--sim s]] [--gles]   play on an obf_server\n"
-                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--gles]\n"
+                     "       obf_mapview <BF1942_DIR> <mod> <level> [--shot out.ppm] [--cam x y z yaw pitch] [--mode conquest|ctf|tdm|coop|objectivemode|singleplayeraxis|singleplayerallied] [--skirmish skill ratio lives bots%% [cpu%%]] [--score-limit n] [--time-limit min] [--maplist file] [--rounds n] [--soldier <template>] [--drive <vehicle>] [--play <team 1|2 or soldier>] [--kit 0-4] [--friendly-fire pct] [--max-players n] [--sim s] [--fire-ahead] [--collision] [--no-objects] [--lod] [--gles]\n"
                      "  right mouse: look, WASD/QE: move (or drive), shift: fast, C: collision meshes (driving: first / third person), esc: quit\n"
                      "  aircraft: W/S throttle (held), arrows or the mouse pitch (up = nose down) and roll, A/D rudder; the mouse aims turrets (right button held; with --play always)\n"
                      "  --shot with --drive: settles 2 s, drives 4 s (last 2 s steering right), prints the track;\n"
@@ -1142,6 +1150,11 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     bool objects = true, show_collision = false;
     std::string mode = "conquest", soldier, drive, play;
     bool gles = false;       // --gles: OpenGL ES 3.0 instead of desktop GL 3.3
+#ifdef __ANDROID__
+    bool far_models = true;  // --lod
+#else
+    bool far_models = false;
+#endif
     bool look_demo = false;  // --shot vehicle demo: keep the gun straight ahead (--fire-ahead)
     int kit = 1;             // --kit: 0 scout, 1 assault, 2 anti-tank, 3 medic, 4 engineer
     int skirmish[5] = {0, 0, 0, 0, 20};    // --skirmish: skill, ratio, lives, percentage of bots, of CPU (may be left out)
@@ -1154,6 +1167,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     for (int i = 4; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!std::strcmp(argv[i], "--no-objects")) objects = false;
+        else if (!std::strcmp(argv[i], "--lod")) far_models = true;
         else if (!std::strcmp(argv[i], "--collision")) show_collision = true;
         else if (!std::strcmp(argv[i], "--mode") && i + 1 < argc) mode = argv[++i];
         else if (!std::strcmp(argv[i], "--soldier") && i + 1 < argc) soldier = argv[++i];
@@ -1273,6 +1287,9 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         a->worst_ms = std::max(a->worst_ms.load(), static_cast<double>(SDL_GetPerformanceCounter() - t0) / f);
     };
     SDL_AudioDeviceID audio = 0;
+#ifdef __ANDROID__  // shortcut: SDL opens one device at a time there, so no music at a round's end; mix it into the game's when it matters
+    load_music.reset();
+#endif
     if (shot.empty() && SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) audio = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
     struct CloseAudio {  // before `sounds` goes away, also when an exception leaves run()
         SDL_AudioDeviceID id;
@@ -1289,7 +1306,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     Look picture;
     const auto use_options = [&] {
         picture = look_of(profile);
-        renderer.quality = {picture.shadows, picture.mirrors, picture.lightmaps, picture.view};
+        renderer.quality = {picture.shadows, picture.mirrors, picture.lightmaps, picture.view, far_models};
         game.set_effects(picture.effects);
         if (shot.empty()) show_mode(win, picture);
     };
@@ -1544,6 +1561,20 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             }
             std::vector<HudQuad> quads = hud_layout(font, hud, W, H);
             quads.insert(quads.end(), panel.begin(), panel.end());
+#ifdef __ANDROID__  // a trial build: frames a second and memory, on the screen
+            static float shown_for = 1;
+            static int frames = 0;
+            static std::string stats;
+            shown_for += dt, ++frames;
+            if (shown_for >= 1) {
+                long pages = 0;
+                if (std::ifstream in("/proc/self/statm"); in) in >> pages >> pages;
+                stats = std::to_string(static_cast<int>(static_cast<float>(frames) / shown_for)) + " fps " + std::to_string(pages * sysconf(_SC_PAGESIZE) / 1048576) + " MB";
+                shown_for = 0, frames = 0;
+            }
+            const float yellow[4] = {1, 1, 0, 1};
+            hud_text(font, stats, static_cast<float>(W) * 0.3f, static_cast<float>(H) * 0.92f, static_cast<float>(H) / 360, yellow, quads);
+#endif
             renderer.hud(quads, W, H, font.texture);
         }
         if (!shot.empty() && (!online || static_cast<float>(SDL_GetTicks() - began) >= sim_seconds * 1000)) {
@@ -1602,6 +1633,15 @@ int play_online(int argc, char** argv, FromMenu* menu) {
 
 int main(int argc, char** argv) {
     struct Quit { ~Quit() { SDL_Quit(); } } quit;  // not std::atexit: the GL driver's own handlers would run first (Mesa d3d12 crashes)
+#ifdef __ANDROID__  // nobody sees a phone's output: play.log beside the game's folder
+    if (const char* dir = SDL_AndroidGetExternalStoragePath()) {
+        const std::string log = std::string(dir) + "/play.log";
+        if (std::freopen(log.c_str(), "w", stdout)) dup2(fileno(stdout), fileno(stderr));
+    }
+#endif
+#ifdef __ANDROID__
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     std::setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered: a log file or pipe sees each message as it happens
     try {
         if (argc >= 5 && std::any_of(argv + 3, argv + argc, [](const char* s) { return !std::strcmp(s, "--connect"); })) {

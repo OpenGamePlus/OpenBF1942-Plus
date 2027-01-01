@@ -58,6 +58,17 @@ inline Mat4 perspective(float fovy, float aspect, float zn, float zf) {
     return r;
 }
 
+// Whether any of a ball may be on the screen of `vp` (projection x view): false only when it is wholly beyond one side.
+inline bool ball_in_view(const Mat4& vp, const float at[3], float radius) {
+    for (int side = 0; side < 6; ++side) {
+        const float sign = side & 1 ? -1.0f : 1.0f;
+        float p[4];
+        for (int c = 0; c < 4; ++c) p[c] = vp.m[c * 4 + 3] + sign * vp.m[c * 4 + side / 2];
+        if (p[0] * at[0] + p[1] * at[1] + p[2] * at[2] + p[3] < -radius * std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])) return false;
+    }
+    return true;
+}
+
 // How far a frame leans to its right (radians): the roll view() needs beside the yaw and pitch of its z axis.
 inline float lean_of(const Mat4& m) { return std::atan2(-m.m[1], m.m[5]); }
 

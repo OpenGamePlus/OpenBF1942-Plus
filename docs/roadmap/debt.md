@@ -12,6 +12,7 @@
 | C++ reads `Terrain.con` by line scan | shortcut | `terrain` does not run `conscript`; move it there when terrain needs more settings ([boundaries.md](../architecture/boundaries.md#accepted-exceptions)) |
 | C++ VFS mounts archives only, not loose files | shortcut | add when a mod needs it; `init.con` mod paths read by line scan, `if` blocks not evaluated |
 | Missing colour tiles drawn grey | unverified | original behaviour unknown; only over open sea so far |
+| Android | trial | `android/build.sh`: no touch controls, no way to choose the folder (the files are copied to the app's own), no CREATE GAME (it starts a program), no music at a round's end (SDL opens one audio device there); too slow in full view of a base on a Mali-G72 |
 | Audio under WSLg | external | the device stalls for seconds after a minute or so, also in a bare SDL program with no window (see [sound.md](../formats/sound.md#use-in-the-engine)); native Linux does not have it (2026-12-28), native Windows unchecked |
 | Effects | unverified | field readings fitted by eye ([effects.md](../formats/effects.md)); mesh particle orientation and scale read by eye; part effects at rest positions; impacts face up; wrecks burn 30 s; 400 particles per emitter |
 | Bots ignore vehicles their weapon barely hurts | shortcut | a soldier on foot does not target a vehicle that its weapon would need more than 10 hits to destroy (guessed); the original AI's rule is unread |
@@ -20,7 +21,7 @@
 | Little-endian hosts only | accepted | `memcpy` of file integers in C++ |
 | Texture `alternativePath` lookup | unverified | tried as `<alt>/<file name>` before the given path; every level's `init.con` names its own `Texture` folder this way, and 76–146 mesh textures per mod resolve only through it |
 | Tree sprite orientation | unverified | `corner.y` sign chosen visually |
-| Viewer draws LOD 0 / first `LodObject` child only, distance cull 1.5 km | accepted | the original simplifies meshes by `setLodDistance` (a Sherman's hull from 10 m; rule in [sm.md](../formats/sm.md#distance)): only worse to look at while frames are cheap. Do it if a weaker card needs it |
+| On the desktop LOD 0, everywhere the first `LodObject` child only, distance cull 1.5 km | accepted | the original simplifies meshes by `setLodDistance` (a Sherman's hull from 10 m; rule in [sm.md](../formats/sm.md#distance)): only worse to look at while frames are cheap. Do it if a weaker card needs it; Android and `--lod` do ([sm.md](../formats/sm.md#distance)) |
 | Spawner team in the viewer | shortcut | instance `setTeam`, else first `setObjectTemplate`; no game state |
 | Animation rotations and held weapons | unverified | `.baf` quaternions read conjugated and biped roots turned from Max space, chosen from pose checks; held weapon meshes turned 180° on their main bone, fitted; fire / reload states chosen by the game, not the state machine's transitions; no switch, sway or recoil animation; see [anim.md](../formats/anim.md#held-weapons-unverified) |
 | Animation state machine | shortcut | first animation of a state, looping; the game picks the states, `addTransition…` is not interpreted; soldiers blend from state to state as the original, the weapons' own skeletons switch at once; weapon states by prefix |

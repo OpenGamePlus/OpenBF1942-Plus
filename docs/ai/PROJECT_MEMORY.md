@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — A first run on Android (branch `android`)
+
+- El Alamein with its bots runs on a phone (Mali-G72, 4 GB, Android 11), picture and sound right, no touch controls. 6 frames a second at first, the same at 1080, 720 and 480 lines: not the pixels but how much is drawn.
+- Everything within 1.5 km was drawn, behind the camera too; now only what may be in view (`ball_in_view`), on every system, same pictures: 151 to 41 ms a frame at the same spot, facing a wall. In full view of the base still about 7 a second, 790,000 triangles.
+- Far meshes by the original's distances (`--lod`, always on Android): not measured on the phone yet.
+
 ## 2026-12-31 — Alpha, v0.6.0
 
 - The maintainer calls it an alpha from v0.6.0: playable from start to finish, tried by one person on few levels. The numbers go on; beta waits for more people and levels.

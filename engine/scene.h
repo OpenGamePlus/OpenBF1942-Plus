@@ -29,6 +29,7 @@ struct DrawItem {
     int root = -1;           // the first item of the vehicle it is part of; -1: on its own
     bool casts = false;      // a vehicle whose template says hasDynamicShadow
     float fade = 200;        // m: where its textureFade materials are solid (textureFadeMaxDist)
+    std::vector<float> lods{};  // m: from where the mesh's 2nd, 3rd, ... LOD does (setLodDistance)
 };
 
 // A visited template of build_object's tree, in pre-order: Camera nodes give the first-person eye.

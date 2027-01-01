@@ -82,6 +82,12 @@ struct Builder {
                 out.push_back({p, world, type == "animatedmesh" ? skin : "", anim.skeleton, anim.states, lm, owner, anim.spawned, anim.spawn, anim.bone, team, {}, {}, anim.cockpit});
                 for (auto& [k, a] : g->props)
                     if (k == "texturefademaxdist" && !a.empty()) out.back().fade = std::max(static_cast<float>(std::atof(a[0].c_str())), 1.0f);
+                    else if (k == "setloddistance" && a.size() > 1)
+                        if (const int n = std::atoi(a[0].c_str()); n >= 1 && n <= 8) {
+                            std::vector<float>& l = out.back().lods;
+                            if (l.size() < static_cast<size_t>(n)) l.resize(static_cast<size_t>(n), 1e9f);
+                            l[static_cast<size_t>(n) - 1] = static_cast<float>(std::atof(a[1].c_str()));
+                        }
                 return;
             }
         ++skipped["missing mesh file"];

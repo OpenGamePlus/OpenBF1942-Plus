@@ -1,7 +1,11 @@
 // Map viewer renderer: the GL part of what used to be mapview.cpp. See render.h.
 #include "render.h"
 
+#ifdef __ANDROID__  // OpenGL ES 3.0 alone, the system's own
+#include <GLES3/gl3.h>
+#else
 #include <epoxy/gl.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -169,6 +173,17 @@ void main() {
     color = fogged(vec4(c, base.a));
 })";
 
+#ifdef __ANDROID__  // the two questions we ask epoxy elsewhere
+bool epoxy_is_desktop_gl() { return false; }
+bool epoxy_has_gl_extension(const char* name) {
+    GLint n = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+    for (GLint i = 0; i < n; ++i)
+        if (const GLubyte* e = glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)); e && !std::strcmp(reinterpret_cast<const char*>(e), name)) return true;
+    return false;
+}
+#endif
+
 // Anisotropic filtering (GL 4.6 core, EXT before): ground textures seen at grazing angles stay sharp, as in the original.
 void anisotropic(GLenum target) {
     if (!epoxy_has_gl_extension("GL_EXT_texture_filter_anisotropic") && !epoxy_has_gl_extension("GL_ARB_texture_filter_anisotropic")) return;
@@ -302,6 +317,7 @@ struct GpuMesh {
         float diffuse[3] = {1, 1, 1}, specular[4] = {0, 0, 0, 20};  // materialDiffuse; materialSpecular and its power
     };
     std::vector<Part> parts;
+    std::vector<std::vector<Part>> far_parts;  // the same of its simpler LODs, from the 2nd
     bool blends = false;  // any part does
     float lo[3] = {}, size[3] = {};  // its box: least corner and sides
 };
@@ -324,7 +340,7 @@ void upload_buffers(GpuMesh& g, const std::vector<float>& verts, const std::vect
     for (GLuint a = 0; a < 4; ++a) glEnableVertexAttribArray(a);
 }
 
-// LOD 0 of a .sm; lightmap uv dropped. Textures come from the .rs next to it.
+// A .sm, all its LODs (with keep_... the first alone); lightmap uv dropped. Textures come from the .rs next to it.
 std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, const Vfs& vfs, Textures& tex,
                                    std::vector<float>* keep_vertices = nullptr, std::vector<uint32_t>* keep_indices = nullptr) {
     auto g = std::make_unique<GpuMesh>();
@@ -333,7 +349,10 @@ std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, con
     auto shaders = vfs.has(rs_path) ? rs_parse(text(vfs, rs_path)) : decltype(rs_parse("")){};
     std::vector<float> verts;
     std::vector<uint32_t> idx;
-    for (auto& mat : m.lods[0]) {
+    const size_t lods = keep_vertices || keep_indices ? 1 : m.lods.size();
+    for (size_t lod = 0; lod < lods; ++lod) {
+    if (lod) g->far_parts.emplace_back();
+    for (auto& mat : m.lods[lod]) {
         uint32_t base = static_cast<uint32_t>(verts.size() / 10);
         size_t fl = mat.stride / 4;
         for (size_t v = 0; v < mat.vertex_count(); ++v) {
@@ -360,14 +379,15 @@ std::unique_ptr<GpuMesh> upload_sm(const SmMesh& m, const std::string& path, con
             if (is("lightingspecular", "true")) std::fill_n(p.specular, 3, 1.0f), numbers("materialspecular", p.specular, 3);
         }
         g->blends = g->blends || p.blend;
-        g->parts.push_back(p);
+        (lod ? g->far_parts.back() : g->parts).push_back(p);
     }
-    upload_buffers(*g, verts, idx);
-    for (size_t k = 0; k < 3 && !verts.empty(); ++k) {
+    for (size_t k = 0; k < 3 && !lod && !verts.empty(); ++k) {
         float lo = verts[k], hi = lo;
         for (size_t v = k; v < verts.size(); v += 10) lo = std::min(lo, verts[v]), hi = std::max(hi, verts[v]);
         g->lo[k] = lo, g->size[k] = hi - lo;
     }
+    }
+    upload_buffers(*g, verts, idx);
     if (keep_vertices) *keep_vertices = std::move(verts);
     if (keep_indices) *keep_indices = idx;
     if (!m.collision.empty()) {  // edges of the collision block physics uses (the last), same 10-float layout
@@ -1241,6 +1261,8 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (a.anims.empty()) continue;
             float dx = scene[a.item].world.m[12] - cam.x, dz = scene[a.item].world.m[14] - cam.z;
             if (dx * dx + dz * dz > 300.f * 300.f) continue;
+            // out of sight and too far for a shadow (cast_shadows: 50 m)
+            if (dx * dx + dz * dz > 60.f * 60.f && !ball_in_view(vp, scene[a.item].world.m + 12, 6)) continue;
             std::vector<const Animation*> list;
             for (auto& an : a.anims) list.push_back(an.get());
             std::vector<float> frames(list.size(), 0.0f);
@@ -1353,6 +1375,19 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         glActiveTexture(GL_TEXTURE7), glBindTexture(GL_TEXTURE_CUBE_MAP, surroundings), glActiveTexture(GL_TEXTURE0);
         const GLint u_unlit = glGetUniformLocation(prog, "unlit"), u_ref = glGetUniformLocation(prog, "alpha_ref"),
                     u_mat_diffuse = glGetUniformLocation(prog, "mat_diffuse"), u_mat_specular = glGetUniformLocation(prog, "mat_specular");
+        const auto in_view = [&](size_t i, const Mat4& at, const GpuMesh& g) {
+            float mid[3], ball = 0, scale = 0;
+            if (const int n = anim_of_item[i]; n >= 0 && !animated[static_cast<size_t>(n)].bones.empty()) {  // about its bones, and flesh or cloth around them
+                for (const Mat4& b : animated[static_cast<size_t>(n)].bones) ball = std::max(ball, std::hypot(b.m[12], b.m[13], b.m[14]));
+                return ball_in_view(vp, at.m + 12, ball + 2);
+            }
+            for (size_t k = 0; k < 3; ++k) {
+                mid[k] = at.m[12 + k];
+                for (size_t c = 0; c < 3; ++c) mid[k] += at.m[c * 4 + k] * (g.lo[c] + g.size[c] / 2);
+                ball += g.size[k] * g.size[k] / 4, scale = std::max(scale, std::hypot(at.m[k * 4], at.m[k * 4 + 1], at.m[k * 4 + 2]));
+            }
+            return ball_in_view(vp, mid, std::sqrt(ball) * scale);
+        };
         auto draw_at = [&](size_t i, const Mat4& at, size_t whose, bool blended) {
             const DrawItem& item = scene[i];
             float dx = at.m[12] - cam.x, dy = at.m[13] - cam.y, dz = at.m[14] - cam.z;
@@ -1360,9 +1395,18 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (!item_mesh[i] || !item_mesh[i]->vao) return;
             const GpuMesh& g = *item_mesh[i];
             if (blended && !g.blends) return;
+            if (!overlay[i] && !in_view(i, at, g)) return;  // the overlay has a view of its own
+            const std::vector<GpuMesh::Part>* parts = &g.parts;
+            if (quality.far_models && !overlay[i]) {  // the last whose distance is under ours to the mesh's edge (the Mac client's BStandardMesh::getLod, its two factors unread)
+                const float edge = dx * dx + dy * dy + dz * dz - (g.size[0] * g.size[0] + g.size[1] * g.size[1] + g.size[2] * g.size[2]) / 4;
+                for (size_t k = 0; k < std::min(item.lods.size(), g.far_parts.size()); ++k)
+                    if (item.lods[k] * item.lods[k] < edge) parts = &g.far_parts[k];
+            }
+            if (parts->empty()) return;
             glUniform1i(u_mode, item.skin.empty() ? 2 : 3);
             glUniform1i(u_sprite, item.mesh.size() > 3 && item.mesh.compare(item.mesh.size() - 3, 3, ".tm") == 0);
-            GLuint lm = item.lightmap.empty() || !quality.lightmaps ? 0 : textures->get(item.lightmap.substr(0, item.lightmap.size() - 4));
+            // the far ones have no uv for it (all 0 where looked): lit as what has no lightmap; the original's way is unread
+            GLuint lm = item.lightmap.empty() || !quality.lightmaps || parts != &g.parts ? 0 : textures->get(item.lightmap.substr(0, item.lightmap.size() - 4));
             glUniform1i(u_has_lm, lm != 0 && !item.lightmap.empty());
             bool sunny = false;
             if (!lm) {
@@ -1381,7 +1425,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             glBindVertexArray(g.vao);
             const bool rolls = item.uv[0] != 0 || item.uv[1] != 0;
             if (rolls) glUniform2f(u_scroll, item.uv[0], item.uv[1]);
-            for (auto& p : g.parts) {
+            for (auto& p : *parts) {
                 if (p.blend != blended) continue;
                 glUniform1f(u_opacity, p.fade ? std::min((dx * dx + dy * dy + dz * dz) / (item.fade * item.fade), 1.0f) : -1.0f);
                 glUniform1i(u_mirror, p.mirror && sunny && surroundings && quality.mirrors), glUniform1i(u_unlit, p.unlit), glUniform1f(u_ref, p.alpha_ref), glUniform3fv(u_mat_diffuse, 1, p.diffuse), glUniform4fv(u_mat_specular, 1, p.specular);
