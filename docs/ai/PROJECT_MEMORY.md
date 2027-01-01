@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — What has no cut-outs, by a program that cannot cut
+
+- A texture's least alpha, taken as it is read, tells which parts of a static mesh never cut anything out; those are drawn first, by the same shaders without `discard`, so that a phone's chip can skip what they hide. Berlin: 175 of 257 draws.
+- Measured from a fixed camera at 1080 lines, three turns each on a Mali-G72: a street of Berlin 26.2 to 17.8 ms a frame, the screen's pace; El Alamein was at that pace before too. The same picture, on the phone and on eight levels of the desktop.
+- Correction: the phone's Berlin figures in the stages below were taken on the spawn screen, before a wall, and El Alamein's partly so; they compare versions, they are not what a player sees. Lesson: compare from a fixed camera (`--cam`), above 720 lines so that the screen's pace hides nothing, and look at a picture of each run.
+
 ## 2027-01-01 — Far soldiers move every frame again
 
 - Removed the half pace of far soldiers on phones (the stage "Standing vehicles sleep" below): it could be seen and gave no frames, the graphics chip being the limit. The sleeping vehicles stay: they relieve the desktop and the server too.
