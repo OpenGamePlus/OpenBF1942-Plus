@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="choose">OpenBF1942-Plus needs the files of your own copy of Battlefield 1942.\n\nCopy its folder to the phone (the one with Mods inside), then choose it here. The app makes its own copy of Mods; afterwards you can delete yours.</string>
+  <string name="button">Choose the folder</string>
+  <string name="not_there">That folder has no Mods/bf1942 inside. Choose the one Battlefield 1942 is installed in.</string>
+  <string name="copying">Copying… %1$d MB\nLeave this screen open.</string>
+  <string name="busy">Still copying…</string>
+  <string name="failed">The copy failed. Is there room on the phone?</string>
+</resources>

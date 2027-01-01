@@ -6,7 +6,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - El Alamein's base in full view, counted on a PC: 878,000 triangles and 18,000 uniforms a frame. The ground was always drawn whole; now by patches in view, uniforms and textures only when they change, neighbouring parts of one look in one draw: 12 views byte for byte the same.
 - With `--lod` also far ground with fewer triangles where it is off by less than about a pixel (`terrain_patch`, edges whole so there are no cracks), and small objects gone past their last distance, as the original: 334,000 triangles. A flag's pole goes at 100 m, by the original's own mesh; the cloth stays. Not measured on the phone yet.
-- `engine/touch.*`: our own, as the open one that fits (MobileTouchControls) is GPLv2 and ours is AGPLv3, and the others are Kotlin. Walking, looking, firing, weapons, crouching, a tank, its seats: tried with simulated fingers.
+- `engine/touch.*`: our own, as the open one that fits (MobileTouchControls) is GPLv2 and ours is AGPLv3, and the others are Kotlin. Walking, looking, firing, weapons, crouching, a tank, its seats: tried with simulated fingers. The app's first screen (choose the game's folder, its `Mods` are copied) only builds so far.
 
 ## 2026-12-31 — A first run on Android (branch `android`)
 
