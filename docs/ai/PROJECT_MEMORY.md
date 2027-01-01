@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — v0.6.1, and v0.6.0 withdrawn
+
+- Released for the fault below, with the internet list. The maintainer asked for v0.6.0's release to be taken down; its tag stays.
+- The fault is older than the stage below says: v0.3.0, v0.4.0 and v0.5.1 have it too (read in their source).
+
 ## 2026-12-31 — Joining the internet's servers, and a fault that could stop them
 
 - The proof of the CD key (`engine/cdkey.*`) is the original's: equal to a recorded one. With the maintainer's own key and yes, two visits to one empty community server: let in, loaded, spawned, walked, fired, died, spawned again.

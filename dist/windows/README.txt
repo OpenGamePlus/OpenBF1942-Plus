@@ -71,8 +71,10 @@ Controls (your game profile's keys are used when it has them)
 
 What to expect
   An alpha: it can be played from start to finish, but one person has tried it,
-  on a few levels. In the menu, the campaign and the internet list do nothing
-  yet; MULTIPLAY - INTERNET - ADD SERVER joins a server by its address.
+  on a few levels. In the menu, the campaign does nothing yet.
+  MULTIPLAY - INTERNET lists the players' servers; ADD SERVER joins one by its
+  address.
+  It uses the CD key of your installed game, as the original does.
   Online play is new: expect crashes and odd things. Tanks and soldiers move at the original's speeds; cars are
   not yet calibrated. Bots still get stuck in places.
 

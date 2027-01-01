@@ -1,6 +1,12 @@
 **Alpha of OpenBF1942-Plus for Windows and Linux (64-bit).** No longer an early prototype: it can be played from start to finish, but few levels have been tried by hand. An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
-**The news: the original's menu works.** Create a game and play it with friends on your network, change keys, video and mods, all by mouse or keyboard. In battle, tanks can be aimed from inside and their shells are seen in flight.
+**Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. This one does not send what caused it.
+
+**New in v0.6.1:**
+- MULTIPLAY → INTERNET lists the players' own servers, with sorting and filters. Joining uses the CD key of your installed game, as the original does (on Linux, put it in the environment variable `BF1942_CDKEY`). Entry was tried on one server, without the window: tell us how it goes. Servers of the expansions, and those that check the game's files, will probably turn you away.
+- The game draws much less to show the same picture, so it runs faster, and bots no longer stall the start of a round.
+
+**The news of v0.6: the original's menu works.** Create a game and play it with friends on your network, change keys, video and mods, all by mouse or keyboard. In battle, tanks can be aimed from inside and their shells are seen in flight.
 
 **Play on Windows:** unzip, run `play.bat`: SINGLEPLAY → INSTANT BATTLE → a level → START. The first start can take a minute or two with nothing on screen: the programs are not signed, and some antivirus programs check them first.
 
@@ -71,6 +77,6 @@ From another PC, use the server PC's address.
 
 Open an [issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the level, what happened, what the original does, and `play.log` or `server.log` (they show player names, and `server.log` IP addresses: edit them out if you prefer).
 
-**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign and the internet list do nothing yet; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
+**Known gaps:** our server shows in the original game's LAN list but not in its internet list; in our menu the campaign does nothing yet, nor do the internet list's favourites and its panel of players; cars are not calibrated; bots still get stuck in a few places. It is a test server: use it at home or with people you trust, not as a public one on the internet.
 
 Not affiliated with Electronic Arts or DICE. Licence: AGPL-3.0; SDL2 (zlib), libepoxy (MIT) and Jolt Physics (MIT) under their own licences, included in the Windows zip; on Linux, SDL2 and libepoxy come from your distribution.
