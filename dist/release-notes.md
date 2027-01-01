@@ -1,6 +1,9 @@
 **Alpha of OpenBF1942-Plus for Windows and Linux (64-bit).** No longer an early prototype: it can be played from start to finish, but few levels have been tried by hand. An independent reimplementation of the Battlefield 1942 engine: it contains no game files and needs a copy of Battlefield 1942 that you own.
 
-**Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. This one does not send what caused it.
+**Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. Since v0.6.1 the game does not send what caused it.
+
+**New in v0.6.2:**
+- The menu tells you when a newer version is out. It asks GitHub once each time the game starts, and downloads nothing; `README.txt` says how to turn it off. Earlier versions cannot tell you, so this is the one to have.
 
 **New in v0.6.1:**
 - MULTIPLAY → INTERNET lists the players' own servers, with sorting and filters. Joining uses the CD key of your installed game, as the original does (on Linux, put it in the environment variable `BF1942_CDKEY`). Entry was tried on one server, without the window: tell us how it goes. If the list looks short, above all the first time, press UPDATE. Servers of the expansions, and those that check the game's files, will probably turn you away.

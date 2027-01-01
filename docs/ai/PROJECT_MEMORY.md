@@ -5,7 +5,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 ## 2027-01-01 — News of a new version
 
 - Withdrawn releases stay with whoever has them, so the menu now tells of a newer one: GitHub's `releases/latest` redirect, asked with the system's `curl` (ADR 0007, amended). The redirect has no hourly limit as the API has. Nothing is downloaded.
-- From the release after v0.6.1 on; those before cannot tell. Tried with builds marked v0.6.0, on Linux and Windows.
+- From v0.6.2 on; those before cannot tell. Tried with builds marked v0.6.0, on Linux and Windows.
 
 ## 2027-01-01 — v0.6.1, and v0.6.0 withdrawn
 
