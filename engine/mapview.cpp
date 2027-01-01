@@ -141,6 +141,7 @@ constexpr bool kOwnPace = true;
 constexpr bool kOwnPace = false;
 #endif
 void present(SDL_Window* win) {
+    if (kOwnPace) SDL_GL_SetSwapInterval(0);  // every time: it belongs to the surface, and Android makes a new one when the app comes back
     SDL_GL_SwapWindow(win);
     if (!kOwnPace) return;
     static Uint64 next = 0;
@@ -178,7 +179,7 @@ struct Window {
 #endif
         ctx = SDL_GL_CreateContext(win);
         if (!ctx) throw std::runtime_error(SDL_GetError());
-        SDL_GL_SetSwapInterval(kOwnPace ? 0 : 1);
+        SDL_GL_SetSwapInterval(1);
         take();
     }
     // Draws here from now on: at the start, and in a game when the menu over it has gone.
@@ -1481,7 +1482,6 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         ~Fingers() { take(false); }
         void take(bool ours) const { if (on) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, ours ? "0" : "1"), SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, ours ? "1" : "0"); }
     } fingers(touch);
-    if (kOwnPace) SDL_GL_SetSwapInterval(0);  // said again: the loading screen had a context of its own
     bool running = true, look = false, grab = shot.empty() && !play.empty() && !touch;
     Uint64 last = SDL_GetPerformanceCounter();
     std::vector<float> projectiles;
