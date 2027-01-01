@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — Objects that look alike in one draw
+
+- Of the 1,476 draws of objects in El Alamein's base 431 were different; those without a lightmap of their own now go as instances, up to 32 a draw, their places in a uniform array (no buffers to keep). The whole frame: 864 draws there, 243 in Stalingrad; nine views without a pixel changed, OpenGL ES among them.
+- Graphics memory, as sent: textures 88 to 194 MB before mipmaps, models 22 to 117 MB (Midway the most). Left as it is.
+
 ## 2026-12-31 — A cheaper frame for the processor (branch `android`)
 
 - Every vehicle and soldier was built anew from its templates in every frame, ships' meshes read from the archive too. Now once (`plan_object`), then only moved: same bits in five levels' games and pictures. The game's part of a frame on a PC, El Alamein: 6.7 to 1.3 ms; Midway went from under 100 frames in 14 s to 2 ms a frame.
