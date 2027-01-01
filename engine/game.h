@@ -602,7 +602,9 @@ private:
         float jam_pos[2] = {};  // where the first of them was
         std::vector<float> path;  // waypoints (x, z) to the flag it runs for
         size_t waypoint = 0;
-        int path_goal = -1;       // flag index the path leads to
+        int path_goal = -1;       // flag index the path leads to, or the one asked for will
+        int way = 0, way_goal = -1;  // the one asked for last (ways_), 0 once it came
+        bool way_out = false;     // it was asked for because the bot is stuck
         float replan_at = 0;
         int life = 0;
         Tally tally;
@@ -664,9 +666,8 @@ private:
 
     const VehicleDef* def_for(const std::string& name);
     float ground(float x, float z) const;
-    // Infantry route from pos to (gx, gz); from a blocked cell it first leaves by the nearest free cell in sight.
-    int routes_left_ = 0;  // ways to look for in this step: at a round's start every bot wants one, and all at once the game stood still
-    std::vector<float> route(int ch, const float pos[3], float gx, float gz) const;
+    // Asks for the infantry route from pos to (gx, gz); from a blocked cell it first leaves by the nearest free cell in sight.
+    int ask_route(int ch, const float pos[3], float gx, float gz);
     void add_vehicle(const std::string& name, Mat4 world, int team = 0);
     const ConObject* object_template(const std::string& n) const;
     float hitpoints(const std::string& n) const;
@@ -890,6 +891,7 @@ private:
         feed.emplace_back(now, HudInfo::FeedLine{std::move(m), std::move(flag), tm});
     }
     std::mt19937 rng{1942};  // AI aim error; fixed seed: --shot runs repeat
+    PathFinder ways_;  // the bots' ways being looked for; after the maps it reads, so that it ends before them
 };
 
 }  // namespace obf

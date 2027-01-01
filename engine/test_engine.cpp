@@ -1406,6 +1406,19 @@ int main() {
         bool round = false;
         for (size_t i = 0; i + 1 < p.size(); i += 2) round |= p[i + 1] > 50;
         assert(round && std::fabs(p[p.size() - 2] - 30.5f) < 0.01f && std::fabs(p.back() - 10.5f) < 0.01f);
+        {  // the same ways from other threads: in order, each on its step and not before, one unanswered at the end
+            PathFinder f;
+            const NavGrid nothing;
+            const int one = f.ask({&nothing, &open}, 10.5f, 10.5f, 30.5f, 10.5f, {1, 2}), none = f.ask({}, 0, 0, 0, 0);
+            std::vector<PathFinder::Way> got;
+            int steps = 0;
+            while (got.empty() && steps < 100) got = f.step(), ++steps;
+            std::vector<float> with = p;
+            with.insert(with.begin(), {1, 2});
+            assert(steps == 8 && got.size() == 2 && got[0].id == one && got[0].path == with && got[1].id == none && got[1].path.empty());
+            for (int i = 0; i < 4; ++i) assert(f.room()), f.ask({&open}, 10.5f, 10.5f, 30.5f, 10.5f);
+            assert(!f.room());
+        }
         for (int z = 0; z < 64; ++z) open.blocked[static_cast<size_t>(z) * 64 + 20] = 1;  // wall closed: no path
         assert(nav_path(open, 10.5f, 10.5f, 30.5f, 10.5f).empty());
 

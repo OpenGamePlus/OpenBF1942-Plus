@@ -530,13 +530,14 @@ const VehicleDef* Game::def_for(const std::string& name) {
 
 // Spawn points and building interiors can lie in cells the infantry map marks blocked. Planning from the nearest
 // free cell would walk the bot into a wall, so it first heads for the nearest free cell it can see (within 15 m).
-std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) const {
+int Game::ask_route(int ch, const float pos[3], float gx, float gz) {
     int ix = static_cast<int>(pos[0] / nav.cell), iz = static_cast<int>(pos[2] / nav.cell);
-    auto plan = [&](float x, float z) {
-        std::vector<float> p = nav_path(nav, x, z, gx, gz);
-        return p.empty() ? nav_path(nav_fine, x, z, gx, gz) : p;
+    const auto leads = [&](float x, float z) {  // a way from there, on either map
+        for (const NavGrid* g : {&nav, &nav_fine})
+            if (const int a = nav_area(*g, x, z); a >= 0 && a == nav_area(*g, gx, gz)) return true;
+        return false;
     };
-    if (!nav.at(ix, iz)) return plan(pos[0], pos[2]);
+    if (!nav.at(ix, iz)) return ways_.ask({&nav, &nav_fine}, pos[0], pos[2], gx, gz);
     const float eye[3] = {pos[0], pos[1] + 1.2f, pos[2]};
     int reach = static_cast<int>(15.0f / nav.cell);
     for (int r = 1; r <= reach; ++r) {
@@ -548,15 +549,10 @@ std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) c
         for (const auto& [d2, c] : ring) {
             float x = (static_cast<float>(c.first) + 0.5f) * nav.cell, z = (static_cast<float>(c.second) + 0.5f) * nav.cell;
             const float to[3] = {x, std::max(ground(x, z), pos[1]) + 1.2f, z};
-            if (!phys.line_of_sight(eye, to, ch, -1, -1)) continue;
-            std::vector<float> rest = plan(x, z);
-            if (rest.empty()) continue;
-            rest.insert(rest.begin(), {x, z});
-            return rest;
+            if (phys.line_of_sight(eye, to, ch, -1, -1) && leads(x, z)) return ways_.ask({&nav, &nav_fine}, x, z, gx, gz, {x, z});
         }
     }
-    std::vector<float> p = plan(pos[0], pos[2]);
-    if (!p.empty() || ground(pos[0], pos[2]) >= info.water_level) return p;
+    if (leads(pos[0], pos[2]) || ground(pos[0], pos[2]) >= info.water_level) return ways_.ask({&nav, &nav_fine}, pos[0], pos[2], gx, gz);
     // Over water (on a ship's deck, which the map does not cover, or swimming): swim for the nearest cell, within
     // 300 m, of the goal's connected area (on the 2 m grid, else the 1 m map), and on from there.
     for (const NavGrid* g : {&nav, &nav_fine}) {
@@ -567,12 +563,10 @@ std::vector<float> Game::route(int ch, const float pos[3], float gx, float gz) c
                     int x = cx + dx, z = cz + dz;
                     if (g->at(x, z) || g->area[static_cast<size_t>(z) * static_cast<size_t>(g->n) + static_cast<size_t>(x)] != goal) continue;
                     float wx = (static_cast<float>(x) + 0.5f) * g->cell, wz = (static_cast<float>(z) + 0.5f) * g->cell;
-                    p = nav_path(*g, wx, wz, gx, gz);
-                    if (!p.empty()) p.insert(p.begin(), {wx, wz});
-                    return p;
+                    return ways_.ask({g}, wx, wz, gx, gz, {wx, wz});
                 }
     }
-    return p;
+    return ways_.ask({}, 0, 0, 0, 0);  // none
 }
 
 // Terrain material under (x, z) from the level's material map (row = z, verified with spawn points); 0 if none.
@@ -2755,11 +2749,8 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         return disembark(v, t);
     }
     if (stuck) b.reverse_until = t + 3, b.replan_at = 0;
-    if (grid.n > 0 && routes_left_ > 0 && (gi != b.path_goal || (stuck && t >= b.replan_at))) {
-        --routes_left_;
-        b.path = nav_path(grid, b.pos[0], b.pos[2], gp[0], gp[2]);
-        b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;
-    }
+    if (grid.n > 0 && ways_.room() && (gi != b.path_goal || (stuck && t >= b.replan_at)))
+        b.way = ways_.ask({&grid}, b.pos[0], b.pos[2], gp[0], gp[2]), b.way_goal = b.path_goal = gi, b.replan_at = t + 5, b.way_out = false;
     float tx = gp[0], tz = gp[2];
     while (b.waypoint * 2 + 1 < b.path.size()) {
         float wx = b.path[b.waypoint * 2], wz = b.path[b.waypoint * 2 + 1];
@@ -2875,7 +2866,9 @@ void Game::fly(Bot& b, float t, const float* target) {
 
 void Game::think(float t, float step) {
     move_spawns();
-    routes_left_ = 2;
+    for (PathFinder::Way& w : ways_.step())
+        for (Bot& b : bots)  // unless it has asked for another since, or died or changed between feet and wheels
+            if (b.way == w.id && b.path_goal == b.way_goal) b.path = std::move(w.path), b.waypoint = 0, b.way = 0;
     if (sai_on && !game.winner) {
         std::vector<Sai::Unit> units;
         for (size_t i = 0; i < bots.size(); ++i)
@@ -3231,13 +3224,11 @@ void Game::think(float t, float step) {
             b.check_at = t + 2, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];
         }
         const bool lost = nav.n > 0 && (gi != b.path_goal || ((stuck || hunting) && t >= b.replan_at));
-        if (lost && routes_left_ <= 0) b.check_at = stuck ? t : b.check_at;  // in the next step; on along the old way until then
+        if (lost && !ways_.room()) b.check_at = stuck ? t : b.check_at;  // in the next step; on along the old way until then
         else if (lost) {
-            --routes_left_;
-            b.path = route(b.ch, b.pos, gpos[0], gpos[2]);
-            b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;
-            stuck = stuck && b.path.empty();
-        }
+            b.way = ask_route(b.ch, b.pos, gpos[0], gpos[2]), b.way_goal = b.path_goal = gi, b.replan_at = t + 5;
+            b.way_out = std::exchange(stuck, false);  // the sidestep waits for the answer, and is for when there is none
+        } else if (!b.way && std::exchange(b.way_out, false)) stuck = b.path.empty();
         float tx = gpos[0], tz = gpos[2];
         while (b.waypoint * 2 + 1 < b.path.size()) {
             float wx = b.path[b.waypoint * 2], wz = b.path[b.waypoint * 2 + 1];

@@ -2,11 +2,17 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Bots' ways on threads of their own
+
+- `PathFinder` (`engine/nav.*`): two threads look for the ways, and each answer is handed over 8 steps after the question, waited for if need be, so a run still repeats to the byte. At most 4 at a time; until then a bot goes on along its old way.
+- On the phone, El Alamein: the game's part of the worst frame 194 to 11 ms, no stop over 0.1 s in three minutes (14 in six before). 78 levels: deaths 1,532 / 1,522, sidesteps 2,127 / 2,055, boardings 1,437 / 1,388. ThreadSanitizer clean.
+- A way is now asked for only from a cell whose connected area holds the goal (`nav_area`), not by trying each.
+
 ## 2027-01-01 — On the phone again, and buttons that move (branch `android`)
 
 - The maintainer played El Alamein for six minutes with the touch controls: fine in general, the rest is for people to say. 30 ms a frame in the middle (6 to 7 frames a second at first, now 25 to 35), no gaps in the sound, 38 °C.
 - EDIT moves the buttons and the stick (`Pad::editing`, in `engine/touch.*`, so any other project gets it too); kept as distances from the nearer edge; the game waits meanwhile, a server's does not. Tried on the phone, kept after a restart. The first screen (`ChooseActivity`) ran too: a wrong folder is told, the right one copied (515 MB, same checksums) and the game opened.
-- 14 stops of 0.1 to 0.2 s, nearly all a bot's long way over open desert. Weighting the search's guess (1.02 to 1.2) made it worse: more searches fail or repeat. Left for a thread ([debt](../roadmap/debt.md)).
+- 14 stops of 0.1 to 0.2 s, nearly all a bot's long way over open desert. Weighting the search's guess (1.02 to 1.2) made it worse: more searches fail or repeat. Left for a thread (next stage).
 
 ## 2027-01-01 — News of a new version
 

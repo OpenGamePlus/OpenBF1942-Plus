@@ -17,7 +17,7 @@
 | `engine/damage.*` | MaterialManager damage table | std only |
 | `engine/conquest.*` | flags, tickets and the rules of every game mode | `conscript`, `scene` (`parse_vec3`) |
 | `engine/physics.*` | Jolt world, vehicle parts as forces ([ADR 0004](adr/0004-jolt-physics.md)) | `scene`, `sm`, `terrain`, `conscript`, `mat`, Jolt |
-| `engine/nav.*` | path-finding maps, grids generated from terrain and collision meshes, A* | `terrain`, `sm` (types) |
+| `engine/nav.*` | path-finding maps, grids generated from terrain and collision meshes, A*, and the two threads it runs on (`PathFinder`); they only read the grids | `terrain`, `sm` (types) |
 | `engine/shake.*` | the camera's shaking, from the animation states | std only |
 | `engine/bink.*` | the sound and the pictures of Bink files (music, movies) | std only |
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |

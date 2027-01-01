@@ -2,7 +2,12 @@
 // Spec: docs/formats/pathfinding.md; reference: tools/pathfinding.py
 #pragma once
 #include <cstddef>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
+#include <future>
+#include <mutex>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -35,5 +40,38 @@ NavGrid nav_coarse(const NavGrid& g, int factor, bool half = true);
 std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, float bz, int max_expand = 200000);
 // Connected area of the free cell nearest to x, z (as nav_path snaps); -1 if none within 8 cells or areas unknown.
 int nav_area(const NavGrid& g, float x, float z);
+
+// nav_path on threads of its own: a long way over open ground takes 25 ms on a PC and 200 on a phone, and the game stood
+// still. The answer comes a fixed number of steps after the question, ready or not (then step() waits), so that the same
+// game runs the same on every machine.
+class PathFinder {
+public:
+    struct Way {
+        int id;
+        std::vector<float> path;
+    };
+    PathFinder() = default;
+    ~PathFinder();
+    PathFinder(const PathFinder&) = delete;
+    PathFinder& operator=(const PathFinder&) = delete;
+    bool room() const { return asked_.size() < 4; }  // what two threads find in time on a phone
+    // A way from a to b on the first of the grids that has one (they must outlive this); its id, from 1. `first`: a point, or none, to go by before it.
+    int ask(std::vector<const NavGrid*> grids, float ax, float az, float bx, float bz, std::vector<float> first = {});
+    std::vector<Way> step();  // once a step: the answers now due
+
+private:
+    static constexpr int kSteps = 8;
+    struct Asked {
+        int id, due;
+        std::future<std::vector<float>> path;
+    };
+    std::deque<Asked> asked_;
+    int step_ = 0, last_ = 0;
+    std::vector<std::thread> threads_;  // started by the first question
+    std::mutex mutex_;                  // over the two below
+    std::deque<std::packaged_task<std::vector<float>()>> work_;
+    bool over_ = false;
+    std::condition_variable wake_;
+};
 
 }  // namespace obf

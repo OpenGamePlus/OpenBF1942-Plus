@@ -290,4 +290,49 @@ std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, floa
     return out;
 }
 
+PathFinder::~PathFinder() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        over_ = true, work_.clear();
+    }
+    wake_.notify_all();
+    for (std::thread& t : threads_) t.join();
+}
+
+int PathFinder::ask(std::vector<const NavGrid*> grids, float ax, float az, float bx, float bz, std::vector<float> first) {
+    std::packaged_task<std::vector<float>()> task([=] {
+        std::vector<float> p;
+        for (const NavGrid* g : grids)
+            if (p = nav_path(*g, ax, az, bx, bz); !p.empty()) break;
+        if (!p.empty()) p.insert(p.begin(), first.begin(), first.end());
+        return p;
+    });
+    asked_.push_back({++last_, step_ + kSteps, task.get_future()});
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        work_.push_back(std::move(task));
+    }
+    wake_.notify_one();
+    while (threads_.size() < 2)
+        threads_.emplace_back([this] {
+            for (;;) {
+                std::unique_lock<std::mutex> lock(mutex_);
+                wake_.wait(lock, [this] { return over_ || !work_.empty(); });
+                if (over_) return;
+                std::packaged_task<std::vector<float>()> next = std::move(work_.front());
+                work_.pop_front();
+                lock.unlock();
+                next();
+            }
+        });
+    return last_;
+}
+
+std::vector<PathFinder::Way> PathFinder::step() {
+    ++step_;
+    std::vector<Way> out;
+    for (; !asked_.empty() && asked_.front().due <= step_; asked_.pop_front()) out.push_back({asked_.front().id, asked_.front().path.get()});
+    return out;
+}
+
 }  // namespace obf
