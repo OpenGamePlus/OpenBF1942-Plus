@@ -6,7 +6,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - v0.7.0 is out, with Android and the first outside contribution (pull request 2). It stays a while, for people to report; the bug form asks for the phone now.
 - Several documents lagged behind: our client has entered an internet server, the original has followed a change of level, nothing is drawn beyond the view distance, ways are found on threads. Checked against the code and the stages below.
-- `main` may move between releases for documents and issue forms alone: GitHub shows the forms of `main`.
+- `main` may move between releases for documents and issue forms alone: GitHub shows the forms of `main`. The maintainer's rule from now on: no push without a review of all the documentation ([how](DEVELOPMENT_GUIDE.md#before-every-push)).
 
 ## 2027-01-01 — Bolt-action rifles cycle their bolt after firing
 

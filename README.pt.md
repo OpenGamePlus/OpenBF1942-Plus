@@ -101,7 +101,7 @@ A ordem, com os motivos e os critérios de saída, está em [docs/roadmap/roadma
 4. **Soldados e armas completos** (quase feito), **tripulações de veículos** (terra, mar e pilotos feitos), **efeitos** (partículas e destroços em chamas feitos).
 5. **Fidelidade**: medir o original e calibrar (velocidades de tanques e soldados feitas).
 6. **Modos de jogo** (feito: os cinco modos, limite de tempo, rotação), **menus** (o menu principal funciona, exceto a campanha).
-7. **Rede**: servidor e cliente próprios (o jogo original entra no nosso servidor e joga em quatro mapas), depois o nosso cliente em servidores originais (entra e joga a pé e em tanques em Berlin e El Alamein; pela internet entrou em um, com a chave do jogo instalado; por agora só em servidores sem verificação de conteúdo).
+7. **Rede**: servidor e cliente próprios (o jogo original entra no nosso servidor e joga em quatro mapas), depois o nosso cliente em servidores originais (entra e joga em seis mapas, a pé e com tanques, aviões e barcos; pela internet entrou em um, com a chave do jogo instalado; por agora só em servidores sem verificação de conteúdo).
 8. **Renderização**, **distribuição** (pacotes para Windows, Linux e, de forma experimental, Android a cada versão; widescreen, mods).
 
 ## Para colaboradores

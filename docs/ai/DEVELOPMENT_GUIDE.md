@@ -14,6 +14,16 @@
 - Tests, engine build without warnings, engine tests and doc checks from the [SYSTEM_SUMMARY commands](SYSTEM_SUMMARY.md#commands) pass; CI (`.github/workflows/ci.yml`) runs the same on every push.
 - Game changes: the level sweep still runs clean — `obf_sim` on every level of the three mods (`--play 2 --sim 120`), no errors. A refactor must reproduce `--shot` logs and images exactly (same build flags).
 
+## Before every push
+
+Mandatory, however small the change: the whole documentation is reviewed and brought up to date, in the commits being pushed.
+
+1. List what changes: `git log origin/dev..` and `git diff origin/dev... --stat`.
+2. Go through the [doc-sync](#doc-sync) table for each change.
+3. Search every document (`git ls-files '*.md' '*.txt' '*.yml'`) for what was true before: names, numbers, options, "not yet", "only", "open". The README and its five translations, SYSTEM_SUMMARY, `boundaries.md`, `roadmap.md`, `debt.md`, the format specs, the packages' `README.txt`, the release notes and the issue form all repeat facts.
+4. Correct only what the code or a recorded check confirms; PROJECT_MEMORY's old stages and accepted ADRs stay as they were.
+5. `python3 tools/check_docs.py` passes. It finds broken links and personal paths, not stale claims: it does not replace the reading.
+
 ## Commits
 
 - Work goes to the `dev` branch, pull requests too. `main` holds what is released: it moves at a release, by a fast-forward to `dev`; between releases only for documents and issue forms that people need before the next (GitHub shows those of `main`), with the maintainer's yes and nothing else on `dev`.

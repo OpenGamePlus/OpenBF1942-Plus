@@ -10,4 +10,5 @@ Entry point for AI assistants. Read in order: [docs/ai/README_AI.md](docs/ai/REA
  [boundaries](docs/architecture/boundaries.md).
 4. A change that makes a doc wrong updates that doc in the same commit; finished work adds a stage to [PROJECT_MEMORY](docs/ai/PROJECT_MEMORY.md).
 5. Before committing: the quality bar in [DEVELOPMENT_GUIDE](docs/ai/DEVELOPMENT_GUIDE.md#quality-bar) passes.
-6. Mark unverified format claims as such; promote them only after checking against retail data.
+6. Before every push: review all the documentation against what is being pushed and update what it left behind ([how](docs/ai/DEVELOPMENT_GUIDE.md#before-every-push)). No push without it.
+7. Mark unverified format claims as such; promote them only after checking against retail data.

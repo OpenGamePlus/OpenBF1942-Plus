@@ -101,7 +101,7 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 4. **Vollständige Soldaten und Waffen** (größtenteils erledigt), **Fahrzeugbesatzungen** (Land, See und Piloten erledigt), **Effekte** (Partikel und brennende Wracks erledigt).
 5. **Originaltreue**: das Original messen und kalibrieren (Geschwindigkeiten von Panzern und Soldaten erledigt).
 6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü funktioniert bis auf die Kampagne).
-7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß und in Panzern auf Berlin und El Alamein; über das Internet kam er auf einen Server, mit dem CD-Key des installierten Spiels; bisher nur Server ohne Inhaltsprüfung).
+7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt auf sechs Karten, zu Fuß und mit Panzern, Flugzeugen und Booten; über das Internet kam er auf einen Server, mit dem CD-Key des installierten Spiels; bisher nur Server ohne Inhaltsprüfung).
 8. **Rendering**, **Verteilung** (Pakete für Windows, Linux und experimentell Android zu jedem Release; Breitbild, Mods).
 
 ## Für Mitwirkende

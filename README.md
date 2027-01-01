@@ -101,7 +101,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
 6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu works but for the campaign).
-7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on foot and in tanks on Berlin and El Alamein; over the internet it has entered one, with the CD key of the installed game; only servers without the content check, so far).
+7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on six levels, on foot and with tanks, aircraft and boats; over the internet it has entered one, with the CD key of the installed game; only servers without the content check, so far).
 8. **Rendering**, **distribution** (Windows, Linux and experimental Android packages on every release; widescreen, mods).
 
 ## For contributors

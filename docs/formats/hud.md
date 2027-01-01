@@ -1,6 +1,6 @@
 # HUD and fonts
 
-Status: **`.font` decoded and drawn (`font/bf1942.font` and its gray TGA, checked in a screenshot); `.dif` decoded and drawn by the menus (column meanings our reading); `lexiconAll.dat` decoded. The HUD's layout is measured on maintainer captures of the original client, element by element as noted below; `menu/InGame`, which holds the original's layout, is not drawn.** Code: `engine/hud.*` (drawn by `Renderer::hud`), `.dif` in `engine/menu.*`.
+Status: **`.font` decoded and drawn (`font/bf1942.font` and its gray TGA, checked in a screenshot); `.dif` decoded and drawn by the menus (column meanings our reading); `lexiconAll.dat` decoded. The HUD's layout is measured on maintainer captures of the original client, element by element as noted below; of `menu/InGame`, which holds the original's layout, only the kit panel is drawn, on the [spawn screen](#spawn-screen-and-large-map).** Code: `engine/hud.*` (drawn by `Renderer::hud`), `.dif` in `engine/menu.*`.
 
 ## `.font` (text, CRLF)
 

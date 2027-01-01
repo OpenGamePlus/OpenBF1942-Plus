@@ -7,6 +7,7 @@
 - Use synthetic data in tests (Python `unittest`, C++ `test_engine`).
 - Port a format to C++ only after its Python reference and spec exist; keep both in sync.
 - Tools build on each other one way: `rfa` ← `conscript` (VFS) ← the format readers ([boundaries.md](../architecture/boundaries.md)).
+- Review all the documentation before every push ([how](DEVELOPMENT_GUIDE.md#before-every-push)).
 
 ## Must not
 
