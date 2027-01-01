@@ -1,5 +1,6 @@
 // Engine unit tests on synthetic data (no game files). Run via ctest.
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -16,6 +17,7 @@
 
 #include "playerinput.h"
 #include "touch.h"
+#include "workers.h"
 #include "anim.h"
 #include "audio.h"
 #include "bink.h"
@@ -278,6 +280,14 @@ static void test_replica() {
 }
 
 int main() {
+    {  // workers: every index once, whatever the count, and again with the same threads
+        Workers w;
+        for (const size_t n : {0u, 1u, 3u, 1000u, 7u}) {
+            std::vector<std::atomic<int>> seen(n);
+            w.run(n, [&](size_t i) { ++seen[i]; });
+            for (const auto& k : seen) assert(k == 1);
+        }
+    }
     {  // touch: two fingers at once, a short tap, the stick's ends and its rest
         touch::Pad p;
         p.size(1600, 800), p.buttons = {{"fire", "FIRE", -0.25f, -0.25f, 0.1f}};  // at 1400, 600

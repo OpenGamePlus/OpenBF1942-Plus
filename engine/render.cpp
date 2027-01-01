@@ -1,5 +1,8 @@
 // Map viewer renderer: the GL part of what used to be mapview.cpp. See render.h.
 #include "render.h"
+#include "workers.h"
+#include <functional>
+#include <unordered_map>
 
 #ifdef __ANDROID__  // OpenGL ES 3.0 alone, the system's own
 #include <GLES3/gl3.h>
@@ -431,6 +434,7 @@ struct Animated {
     size_t item;
     std::unique_ptr<GpuMesh> gpu;
     std::vector<float> base;  // 10 floats per vertex, as uploaded
+    std::vector<float> out;   // and as posed
     std::shared_ptr<Skeleton> skeleton;
     std::shared_ptr<Skin> skin;
     std::vector<int> map, to_ske;
@@ -506,6 +510,7 @@ struct Renderer::Impl {
     std::map<std::string, std::shared_ptr<Animation>> anims;
     std::map<std::string, std::shared_ptr<Skeleton>> skeletons;  // by path
     TerrainShadow shadow;
+    Workers workers;
     Heightmap ground;
     float shadow_ambient[3] = {10, 10, 10}, shadow_fade = 0.5f, sun_flat[2] = {};  // Terrain.ShadowAmbient, ShadowBorderFadeTime; towards the sun on the map
     struct Shade { float pos[3] = {}, light = 255, when = -1; };
@@ -523,16 +528,32 @@ struct Renderer::Impl {
 
     Impl(const Vfs& vfs, Con& con, const Heightmap& hm, const TerrainInfo& info, const std::vector<DrawItem>& scene, bool objects);
     explicit Impl(const Vfs& v) : textures(std::make_unique<Textures>(v, std::vector<std::string>{})), vfs(v) {}  // screen-space only
+    // A state's animation, loaded once; each name is looked up once (32 soldiers ask every frame)
+    struct StateAnim { std::shared_ptr<Animation> anim; float speed = 0; bool known = false; };
+    std::unordered_map<std::string, StateAnim> state_anims[2];  // third and first person
     std::shared_ptr<Animation> state_anim(const std::string& name, bool first_person = false, float* speed = nullptr) {
-        auto st = states.find(name);
-        if (st == states.end()) return nullptr;
-        bool one = first_person && !st->second.baf1p.empty();
-        const std::string& baf = one ? st->second.baf1p : st->second.baf;
-        if (speed) *speed = one ? st->second.speed1p : st->second.speed;
-        if (!vfs.has(baf)) return nullptr;
-        auto& an = anims[baf];
-        if (!an) an = std::make_shared<Animation>(baf_parse(vfs.read(baf)));
-        return an;
+        const auto [at, anew] = state_anims[first_person].try_emplace(name);
+        StateAnim& e = at->second;
+        if (anew)
+            if (const auto st = states.find(name); st != states.end()) {
+                const bool one = first_person && !st->second.baf1p.empty();
+                const std::string& baf = one ? st->second.baf1p : st->second.baf;
+                e.known = true, e.speed = one ? st->second.speed1p : st->second.speed;
+                if (vfs.has(baf)) {
+                    auto& an = anims[baf];
+                    if (!an) an = std::make_shared<Animation>(baf_parse(vfs.read(baf)));
+                    e.anim = an;
+                }
+            }
+        if (speed && e.known) *speed = e.speed;
+        return e.anim;
+    }
+    std::unordered_map<std::string, float> state_morphs;
+    float state_morph(const std::string& name) {
+        const auto [at, anew] = state_morphs.try_emplace(name, 5.0f);
+        if (anew)
+            if (const auto st = states.find(name); st != states.end()) at->second = st->second.morph;
+        return at->second;
     }
     void draw(const std::vector<DrawItem>& scene, const Camera& cam, const Camera& hands, int W, int H, float seconds, bool show_collision,
               const std::vector<float>& projectiles, const std::vector<SoldierView>& soldiers, const std::vector<Sprite>& sprites,
@@ -1226,6 +1247,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
         for (const SoldierView& sv : soldiers) {
             const ResolvedUpper res = resolve_upper(states, {sv.upper, sv.weapon, sv.upper_hold, sv.weapon_hold, sv.span},
                                                     sv.first_person, sv.hold, seconds);
+            // the same for all its parts
+            float ls = 0, us = 0;
+            const auto lower = sv.lower.empty() ? nullptr : state_anim(sv.lower, sv.first_person, &ls);
+            const auto upper = res.upper.empty() ? nullptr : state_anim(res.upper, sv.first_person, &us);
+            const float morphs[2] = {state_morph(sv.lower), state_morph(res.upper)};
             for (size_t i = sv.first; i < sv.first + sv.parts && i < anim_of_item.size(); ++i) {
                 if (anim_of_item[i] < 0) continue;
                 Animated& a = animated[static_cast<size_t>(anim_of_item[i])];
@@ -1233,13 +1259,10 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 a.phase = static_cast<float>(sv.first % 17) / 17;  // one for all its parts: apart, the hands slid along the gun
                 a.anims = a.anims0, a.hold = sv.hold, a.upper_speed = 0, a.upper_hold = res.upper_hold, a.span = res.span;
                 a.lower_speed = 0, a.lower_hold = sv.lower_hold;
-                float ls = 0;
-                if (auto an = sv.lower.empty() ? nullptr : state_anim(sv.lower, sv.first_person, &ls)) a.anims[0] = an, a.lower_speed = ls;
+                if (lower) a.anims[0] = lower, a.lower_speed = ls;
                 // First person: the 1p arms' animations only; the legs' 3p states lifted the hands (and the gun) into view.
                 if (sv.first_person) a.anims[0] = nullptr;
-                float us = 0;
-                if (auto an = res.upper.empty() || a.anims.size() < 2 ? nullptr : state_anim(res.upper, sv.first_person, &us))
-                    a.anims[1] = an, a.upper_speed = us;
+                if (upper && a.anims.size() >= 2) a.anims[1] = upper, a.upper_speed = us;
                 // On to a new state from the pose of the last one (AnimationStateMachineInstance::updateState), but
                 // for one who stood up from the dead, changed view or was not drawn for a while
                 const float since = seconds - a.posed;
@@ -1247,8 +1270,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 a.blend.weights.resize(2, 1);
                 for (size_t k = 0; k < 2; ++k) {
                     const std::string& to = k ? res.upper : sv.lower;
-                    const auto st = states.find(to);
-                    const float morph = st == states.end() ? 5 : st->second.morph;
+                    const float morph = morphs[k];
                     float& w = a.blend.weights[k];
                     if (anew || morph > 1000) w = 1;
                     else w = a.in[k] == to ? std::min(1.0f, w + since * morph) : 0;
@@ -1263,7 +1285,11 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             const float n = static_cast<float>(an.frames);
             return once ? std::clamp(cycles, 0.0f, 1.0f) * std::max(n - 1.01f, 0.0f) : (cycles - std::floor(cycles)) * n;
         };
-        std::vector<float> skinned, verts10;
+        std::vector<Animated*> posed;
+        const Animated* lead = nullptr;  // the last one posed: a soldier's parts share skeleton, animations and time
+        std::vector<const Animation*> lead_list;
+        std::vector<float> lead_frames;
+        PoseBlend lead_from;
         for (auto& a : animated) {
             if (a.anims.empty()) continue;
             float dx = scene[a.item].world.m[12] - cam.x, dz = scene[a.item].world.m[14] - cam.z;
@@ -1282,14 +1308,27 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (a.hold == -1 && !list.empty() && list[0] && a.lower_speed != 0)  // the legs at their state's speed
                 frames[0] = a.lower_hold < 0 ? at(*list[0], seconds * a.lower_speed + a.phase, false)
                                              : at(*list[0], (seconds - a.lower_hold) * std::fabs(a.lower_speed), true);
-            auto world = pose(*a.skeleton, list, frames, a.biped, a.biped ? &a.blend : nullptr);
-            if (a.half) fold_tree(*a.skeleton, "Bip01 Pelvis", world);  // BFSoldier::setUseSeat
-            a.bones = world, a.posed = seconds;
-            skin_apply(*a.skin, a.map, a.to_ske, world, a.base, 10, skinned);
-            verts10 = a.base;
-            for (size_t v = 0; v < skinned.size() / 3; ++v) std::memcpy(&verts10[v * 10], &skinned[v * 3], 12);
+            if (lead && lead->skeleton == a.skeleton && lead->biped == a.biped && lead->half == a.half && list == lead_list && frames == lead_frames &&
+                a.blend.weights == lead_from.weights && a.blend.bones == lead_from.bones) {
+                a.bones = lead->bones, a.blend = lead->blend;
+            } else {
+                lead_from = a.blend;
+                auto world = pose(*a.skeleton, list, frames, a.biped, a.biped ? &a.blend : nullptr);
+                if (a.half) fold_tree(*a.skeleton, "Bip01 Pelvis", world);  // BFSoldier::setUseSeat
+                a.bones = std::move(world);
+                lead = &a, lead_list = std::move(list), lead_frames = std::move(frames);
+            }
+            a.posed = seconds;
+            posed.push_back(&a);
+        }
+        const std::function<void(size_t)> skin = [&](size_t n) {
+            Animated& a = *posed[n];
+            thread_local std::vector<float> skinned, acc;
+            skin_apply(*a.skin, a.map, a.to_ske, a.bones, a.base, 10, skinned);
+            if (a.out.size() != a.base.size()) a.out = a.base;
+            for (size_t v = 0; v < skinned.size() / 3; ++v) std::memcpy(&a.out[v * 10], &skinned[v * 3], 12);
             // Smooth normals of the posed mesh: area-weighted face normals summed per welded vertex.
-            std::vector<float> acc(skinned.size(), 0.0f);
+            acc.assign(skinned.size(), 0.0f);
             for (size_t t = 0; t + 2 < a.idx.size(); t += 3) {
                 uint32_t i0 = a.idx[t], i1 = a.idx[t + 1], i2 = a.idx[t + 2];
                 if ((static_cast<size_t>(std::max({i0, i1, i2})) + 1) * 3 > skinned.size()) continue;
@@ -1300,13 +1339,15 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                     for (int k = 0; k < 3; ++k) acc[a.weld[i] * 3 + static_cast<size_t>(k)] += fn[k];
             }
             for (size_t v = 0; v < skinned.size() / 3; ++v) {
-                const float* n = &acc[a.weld[v] * 3];
-                float l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                if (l > 1e-12f)
-                    for (int k = 0; k < 3; ++k) verts10[v * 10 + 3 + static_cast<size_t>(k)] = n[k] / l * a.normal_sign;
+                const float* n3 = &acc[a.weld[v] * 3];
+                const float l = std::sqrt(n3[0] * n3[0] + n3[1] * n3[1] + n3[2] * n3[2]);
+                for (size_t k = 0; k < 3; ++k) a.out[v * 10 + 3 + k] = l > 1e-12f ? n3[k] / l * a.normal_sign : a.base[v * 10 + 3 + k];
             }
-            glBindBuffer(GL_ARRAY_BUFFER, a.gpu->vbo);
-            glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(verts10.size() * 4), verts10.data());
+        };
+        workers.run(posed.size(), skin);  // each its own buffer; the uploads below are the context's thread's
+        for (const Animated* a : posed) {
+            glBindBuffer(GL_ARRAY_BUFFER, a->gpu->vbo);
+            glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(a->out.size() * 4), a->out.data());
         }
 
         // Held weapons: parts on their weapon-skeleton bones, the weapon's main bone (Base) on the soldier's right hand.
