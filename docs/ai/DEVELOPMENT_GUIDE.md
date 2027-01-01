@@ -22,7 +22,7 @@ Mandatory, however small the change: the whole documentation is reviewed and bro
 2. Go through the [doc-sync](#doc-sync) table for each change.
 3. Search every document (`git ls-files '*.md' '*.txt' '*.yml'`) for what was true before: names, numbers, options, "not yet", "only", "open". The README and its five translations, SYSTEM_SUMMARY, `boundaries.md`, `roadmap.md`, `debt.md`, the format specs, the packages' `README.txt`, the release notes and the issue form all repeat facts.
 4. Correct only what the code or a recorded check confirms; PROJECT_MEMORY's old stages and accepted ADRs stay as they were.
-5. `python3 tools/check_docs.py` passes. It finds broken links and personal paths, not stale claims: it does not replace the reading.
+5. `python3 tools/check_docs.py` passes. It finds broken links and, in every text file, personal paths and addresses, not stale claims: it does not replace the reading.
 
 ## Commits
 
@@ -32,7 +32,7 @@ Mandatory, however small the change: the whole documentation is reviewed and bro
 ## Releases
 
 - Version tags `vMAJOR.MINOR.PATCH`; `0.x` until it is stable; the README says how far it is (alpha since v0.6.0) and the number does not.
-- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once all are built, Android's too, they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `dev` that touches the packaging, it builds them as artifacts only.
+- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once all are built, Android's too, they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `dev` that touches the engine or the packaging, it builds them as artifacts only.
 - On Android: `android/build.sh` with the tag as `OBF_VERSION`, signed with the maintainer's key from the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEY_PASS`. Without them a tag fails: an app signed with another key cannot update the one people have. Run by hand it is signed with a passing key, and does not install over a release.
 - To release: run the workflow by hand on `dev` and try its packages, then `git switch main && git merge --ff-only dev`, tag there, and push both.
 - Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and each package has been tried once on its system with a real install.

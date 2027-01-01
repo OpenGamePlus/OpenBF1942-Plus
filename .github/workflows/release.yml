@@ -1,11 +1,11 @@
 name: release
 # Windows build as a zip, Linux build as a tar.gz, Android build as an apk. A v* tag: a draft release with them, published by hand after a look.
-# Run by hand (workflow_dispatch), or when a change touches the packaging: as workflow artifacts only.
+# Run by hand (workflow_dispatch), or when a change touches the engine or the packaging: as workflow artifacts only.
 on:
   push:
     tags: ['v*']
     branches: [dev]
-    paths: ['.github/workflows/release.yml', 'dist/linux/**', 'dist/windows/**', 'dist/icon/**', 'android/**', 'CMakeLists.txt']
+    paths: ['engine/**', '.github/workflows/release.yml', 'dist/linux/**', 'dist/windows/**', 'dist/icon/**', 'android/**', 'CMakeLists.txt']
   workflow_dispatch:
 permissions:
   contents: read

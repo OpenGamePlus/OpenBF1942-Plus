@@ -2,7 +2,7 @@
 """Documentation checker. Usage: check_docs.py [repo_root]  (exit 1 on problems)
 
 Flags: broken relative links in .md, repo paths in backticks that do not exist,
-personal data (drive paths, user home dirs, WSL mounts, IPv4 except loopback, private keys) in .md/.py/.cpp/.h/.txt,
+personal data (drive paths, user home dirs, WSL mounts, IPv4 except loopback, private keys) in every text file (TEXT),
 PROJECT_MEMORY stages with more than 3 bullets, file names Windows reserves (con.md: Git for Windows cannot check the
 repository out).
 """
@@ -11,11 +11,12 @@ import re
 import sys
 
 SKIP_DIRS = {".git", "__pycache__", "out", "build"}
+TEXT = (".md", ".py", ".cpp", ".h", ".txt", ".java", ".sh", ".bat", ".yml", ".xml", ".rc", ".css")
 SELF_TESTS = {"test_check_docs.py"}  # holds fake personal data on purpose
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 TICK = re.compile(r"`([^`\s]+)`")
 PERSONAL = [
-    (re.compile(r"\b[A-Za-z]:\\"), "drive path"),
+    (re.compile(r"\b[A-Za-z]:\\(?!Games\\Battlefield 1942)"), "drive path"),  # the launchers' example is nobody's
     (re.compile(r"/(home|mnt)/\w"), "home/mnt path"),
     (re.compile(r"\b(?!127\.)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"), "IP address"),  # loopback is nobody's
     (re.compile(r"-----BEGIN [A-Z ]*KEY"), "private key"),
@@ -29,7 +30,7 @@ def _files(root):
     for dirpath, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith("build")]  # build*/: local CMake trees
         for n in names:
-            if n.endswith((".md", ".py", ".cpp", ".h", ".txt")) and n not in SELF_TESTS:
+            if n.endswith(TEXT) and n not in SELF_TESTS:
                 yield os.path.join(dirpath, n)
 
 

@@ -40,6 +40,8 @@ class CheckDocsTest(unittest.TestCase):
         for text in ["C:\\Games\\X", "/home/someone/x", "/mnt/c/x", "host 192.0.2.1", "-----BEGIN PRIVATE KEY"]:
             d = make_repo({"README.md": text})
             self.assertTrue(check(d), text)
+        for name in ["a.java", "a.sh", "a.bat", "a.yml", "a.xml"]:
+            self.assertTrue(check(make_repo({name: "/home/someone/x"})), name)
         self.assertEqual(check(make_repo({"README.md": "bind 127.0.0.1:14567"})), [])
 
     def test_memory_stage_bullets(self):
