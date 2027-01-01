@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — A phone and a PC on one server
+
+- First time a phone entered our server: Berlin over Wi-Fi with a PC, both ours, a whole round and the next, no drops; an app that was killed is let go after 30 s and comes back. The maintainer saw each other move smoothly; neither was killed by the other, so damage between people is still to be seen.
+- The phone: 52 frames a second in El Alamein and 35 in Berlin alone, 25 to 28 in Berlin on the server.
+- Rejected: two actions a frame below 30 frames a second. Measured under equal conditions it gains a few centimetres at most; a jump lasts the same at 25 and 60 frames a second.
+
 ## 2027-01-01 — The audit's twelve points
 
 - Server: 64 bare requests kept everybody out for 30 s (now 5); a flood of broken datagrams wrote 160 MB of log in 5 s (now 8 KB); a peer's message could forge log lines; on SIGTERM it left without telling its clients; a round of some five days stood still, so after 12 h with nobody there it starts anew. Checked with real runs; the Windows one (`WSAENETRESET`, a datagram whose time to live expired) only from Microsoft's documentation.
