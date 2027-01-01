@@ -31,7 +31,7 @@ body:
     id: log
     attributes:
       label: play.log or server.log
-      description: Drag the play.log or server.log written next to play.bat here, or paste its end. They show player names, and server.log IP addresses; edit them out if you prefer
+      description: Drag the play.log or server.log written next to play.bat here, or paste its end. On Android it is `Android/data/io.github.opengameplus.openbf1942/files/play.log`, easiest to reach by USB from a PC. They show player names, and server.log IP addresses; edit them out if you prefer
   - type: textarea
     id: media
     attributes:
@@ -41,4 +41,4 @@ body:
     id: system
     attributes:
       label: System
-      description: Windows version (or Linux distribution) and graphics card
+      description: Windows version (or Linux distribution) and graphics card. On Android, the phone's model and the Android version (for example Galaxy A52, Android 13)
