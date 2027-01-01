@@ -4,7 +4,7 @@
   <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <uses-permission android:name="android.permission.INTERNET"/>
-  <application android:label="OpenBF1942-Plus" android:hasCode="true" android:allowBackup="false" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+  <application android:label="OpenBF1942-Plus" android:icon="@mipmap/icon" android:hasCode="true" android:allowBackup="false" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
     <activity android:name=".GameActivity" android:exported="true" android:launchMode="singleInstance" android:screenOrientation="sensorLandscape"
         android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"/>
     <activity android:name=".ChooseActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"

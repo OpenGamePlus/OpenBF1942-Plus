@@ -4,7 +4,7 @@
 
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
-![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
+![Platform: Linux | Windows | Android (experimental)](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Android%20(experimental)-lightgrey)
 ![C++17 | OpenGL 3.3](https://img.shields.io/badge/C%2B%2B17-OpenGL%203.3-lightgrey)
 ![Battlefield 1942](https://img.shields.io/badge/Battlefield-1942-8a7a52)
 [![Docs](https://img.shields.io/badge/docs-online-f2b766)](https://opengameplus.github.io/OpenBF1942-Plus/)
@@ -61,6 +61,8 @@
 **Windows:** download the zip from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), unzip it and run `play.bat`; the first time it asks for your Battlefield 1942 folder, the one with `Mods/`. It opens the original main menu: SINGLEPLAY → INSTANT BATTLE → a level → START. The zip's `README.txt` shows how to start a level directly. Problems: [open an issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the `play.log` it writes.
 
 **Linux** (x86-64; from v0.5.1): unpack the `linux-x86_64.tar.gz`, install SDL2 and libepoxy from your distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) and run `./play.sh`, or `./server.sh` for the server; the rest is as on Windows. Not yet tried by a person on a Linux desktop: tell us.
+
+**Android** (experimental; 64-bit ARM, Android 8 or newer; from v0.7.0): copy your Battlefield 1942 folder to the phone, install the `.apk` from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android asks you to allow apps from outside its store) and, the first time, choose that folder. The app copies `Mods` for itself, so it needs as much room again; afterwards you can delete yours. It opens the same menu, and is played with buttons on the screen, which EDIT moves. Tried on one phone: tell us about yours.
 
 **The original game on our server** (testers wanted): run `server.bat` from the zip, then, in a command prompt in your Battlefield 1942 folder, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (from another PC, the server PC's address). Use it at home or with people you trust, not as a public server. One person has played it on Berlin, El Alamein, Midway and Kursk, with aircraft and ships; other levels and several players at once have not been tried: [tell us how it goes](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), with the `server.log` it writes.
 

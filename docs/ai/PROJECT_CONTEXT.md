@@ -28,7 +28,7 @@ Visual identity (README, docs, anything we draw ourselves — not the in-game HU
 |---|---|
 | Research tools | Python 3, stdlib only |
 | Engine | C++17 / CMake / SDL2 / OpenGL 3.3 or ES 3.0 ([ADR 0003](../architecture/adr/0003-engine-stack.md)); Jolt Physics ([ADR 0004](../architecture/adr/0004-jolt-physics.md)); own mixer and UDP sockets ([ADR 0006](../architecture/adr/0006-audio.md), [ADR 0007](../architecture/adr/0007-udp-sockets.md)) |
-| Platform | developed on Linux (WSL); Windows zip and, since v0.5.1, Linux package released; target: modern desktop OSes, Android explored (`--gles`) |
+| Platform | developed on Linux (WSL); Windows zip and, since v0.5.1, Linux package released; an experimental Android APK since v0.7.0; target: modern desktop OSes |
 
 
 ## Constraints

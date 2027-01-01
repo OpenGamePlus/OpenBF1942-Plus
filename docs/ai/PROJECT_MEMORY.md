@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — v0.7.0, with Android as experimental
+
+- The app's signing key is the maintainer's, made once, with two copies outside the repository; every later APK needs it. Its certificate: SHA-256 `D6:FE:33:66:…:21:E5:28`.
+- New icon, the maintainer's choice among ours: "42+" in stencil on olive, one drawing for the three systems.
+
 ## 2027-01-01 — The Android app opens the menu
 
 - The original's menu worked on the phone by touch as it was: INSTANT BATTLE lists the levels copied, a battle starts, Back pauses it behind the menu and returns. So the icon opens it instead of El Alamein.
