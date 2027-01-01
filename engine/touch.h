@@ -14,6 +14,7 @@ namespace touch {
 struct Button {
     std::string name, label;  // what held() is asked, and what the screen shows
     float x, y, r;            // centre and radius in screen heights; x < 0 from the right edge, y < 0 from the bottom
+    bool fixed = false;       // stays put and works while the others are being moved
 };
 
 struct Disc {  // to draw, in pixels
@@ -25,6 +26,12 @@ class Pad {
 public:
     std::vector<Button> buttons;           // may change at any time: a finger keeps the button it went down on
     float stick_x = 0.34f, stick_y = -0.36f, stick_r = 0.17f;  // where the stick rests, as a button
+
+    // Moving the buttons: while `editing` a finger drags the button, or the stick, it went down on; only the fixed ones are held.
+    bool editing = false;
+    std::map<std::string, std::array<float, 2>> moved;  // the centres chosen, by name ("stick" too), as a button's x and y
+    std::string layout() const;           // `moved` as text, to keep
+    void layout(const std::string& text);  // and back; what is unreadable is left out
 
     void size(float w, float h) { w_ = w, h_ = h; }  // pixels
     // A finger by its number, in pixels. Left of the middle, off the buttons, it takes the stick, which centres on it.
@@ -42,10 +49,10 @@ public:
 private:
     struct Finger {
         bool stick = false;
-        std::string button;
+        std::string button, dragged;
         float x, y, from_x, from_y;
     };
-    std::array<float, 2> centre(float x, float y) const { return {x < 0 ? w_ + x * h_ : x * h_, y < 0 ? h_ + y * h_ : y * h_}; }
+    std::array<float, 2> centre(const std::string& name, float x, float y) const;  // pixels
     const Finger* on_stick() const;
     std::map<long long, Finger> fingers_;
     std::set<std::string> tapped_;

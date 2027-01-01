@@ -22,7 +22,7 @@
 | `engine/bink.*` | the sound and the pictures of Bink files (music, movies) | std only |
 | `engine/audio.*` | `.wav`, `.ssc`, software mixer ([ADR 0006](adr/0006-audio.md)) | std only |
 | `engine/hud.*` | `.font`, HUD layout as quads | std only |
-| `engine/touch.*` | on-screen stick, buttons and looking for touch screens; namespace `touch`, no other module's types, to be reused elsewhere | std only |
+| `engine/touch.*` | on-screen stick, buttons and looking for touch screens, and moving those buttons; namespace `touch`, no other module's types, to be reused elsewhere | std only |
 | `engine/meme.*` | MemeFile 2.0 menus (port of `tools/meme.py`); a reference by name loads `menu/<name>` through a loader callback | std only |
 | `engine/menu.*` | `.dif` fonts; the menu tree laid out as quads, its actions (screen switches, variables, timeouts) | `meme`, `hud` (types), `conscript` (`menu_texture`) |
 | `engine/spawnscreen.*` | the scoreboard, and the spawn screen: the original's kit panel from `menu/InGame` over the HUD's large map, clicks to the game's choice | `game`, `menu`, `hud`, `vfs` |

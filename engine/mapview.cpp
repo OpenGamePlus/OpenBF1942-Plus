@@ -320,13 +320,14 @@ Watched watch(const std::filesystem::path& file, float skip, float volume, Windo
 
 // The buttons of a touch screen by control map (empty: dead), named as the inputs they stand for; "next weapon", "crouch" (stays)
 // and "next seat" act once a touch.
-// shortcut: sizes and places are ours and fixed; an editor when people ask for other ones.
-std::vector<touch::Button> touch_buttons(const std::string& map) {
+// EDIT moves them (touch.h). shortcut: their sizes are ours; change them there too when people ask.
+std::vector<touch::Button> touch_buttons(const std::string& map, bool editing) {
     std::vector<touch::Button> b = {{"c_giingamemenu", "SPAWN", 0.75f, 0.13f, 0.05f}, {"c_gishowscoreboard", "SCORES", 0.88f, 0.13f, 0.05f}};
     if (map.empty()) return b;
     const bool foot = map == "defaultplayerinputcontrolmap";
     b.insert(b.end(), {{"c_pifire", "FIRE", -0.34f, -0.40f, 0.11f}, {"c_pialtfire", foot ? "AIM" : "ALT", -0.58f, -0.33f, 0.075f}, {"c_piuse", foot ? "ENTER" : "EXIT", -0.12f, -0.56f, 0.065f},
-                       {"c_pitogglecameramode", "VIEW", 1.01f, 0.13f, 0.05f}, {"c_pimap", "MAP", 1.14f, 0.13f, 0.05f}});
+                       {"c_pitogglecameramode", "VIEW", 1.01f, 0.13f, 0.05f}, {"c_pimap", "MAP", 1.14f, 0.13f, 0.05f}, {"edit buttons", editing ? "DONE" : "EDIT", 0.62f, 0.13f, 0.05f, true}});
+    if (editing) b.push_back({"reset buttons", "RESET", 0.49f, 0.13f, 0.05f, true});
     if (foot) b.insert(b.end(), {{"c_piaction", "JUMP", -0.12f, -0.38f, 0.07f}, {"crouch", "CROUCH", -0.36f, -0.17f, 0.065f}, {"c_pilie", "PRONE", -0.52f, -0.15f, 0.06f},
                                  {"c_pireload", "RELOAD", -0.50f, -0.53f, 0.065f}, {"next weapon", "WEAPON", -0.285f, -0.57f, 0.065f}});
     else b.push_back({"next seat", "SEAT", -0.285f, -0.57f, 0.065f});
@@ -1447,6 +1448,16 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
     bool clicked = false, fire_held = false;  // there: the button went down this frame; and is still down from there
     touch = touch && !play.empty();
     touch::Pad pad;
+#ifdef __ANDROID__
+    const std::string pad_file = std::string(argv[1]) + "/../touch.txt";  // beside the game's folder, as play.log
+#else
+    const std::string pad_file = "touch.txt";
+#endif
+    if (touch) {
+        std::ifstream f(pad_file);
+        pad.layout({std::istreambuf_iterator<char>(f), {}});
+    }
+    Uint32 frame_at = SDL_GetTicks();
     const struct Fingers {  // ours, not SDL's mouse, while the game runs; without a touch screen (--touch on a desktop) the mouse is one
         bool on;
         explicit Fingers(bool t) : on(t) { take(true); }
@@ -1551,15 +1562,24 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             last = SDL_GetPerformanceCounter(), look = false;
         }
         if (touch) {
-            if (game.spawn.open) pad.release();
             pad.size(static_cast<float>(W), static_cast<float>(H));
-            pad.buttons = touch_buttons(game.dead() ? "" : game.control_map());
+            const bool away = game.dead() || game.spawn.open;
+            if (game.spawn.open) pad.release();
+            if (pad.editing && pad.held("reset buttons")) pad.moved.clear();
+            if (const bool h = pad.held("edit buttons"); (h && !std::exchange(was_held["edit buttons"], h)) || (pad.editing && away)) {
+                if (pad.editing && !(std::ofstream(pad_file) << pad.layout())) std::printf("touch: %s not written\n", pad_file.c_str());
+                pad.editing = !pad.editing;
+            } else was_held["edit buttons"] = h;
+            pad.buttons = touch_buttons(game.dead() ? "" : game.control_map(), pad.editing);
             mouse_x += pad.look()[0] * 720, mouse_y += pad.look()[1] * 720;  // a mouse count is a point of 720 lines
         }
         SDL_SetRelativeMouseMode((look || grab) && !game.spawn.open ? SDL_TRUE : SDL_FALSE);
         Uint64 now = SDL_GetPerformanceCounter();
         float dt = static_cast<float>(now - last) / static_cast<float>(SDL_GetPerformanceFrequency());
         last = now;
+        const Uint32 ticks = SDL_GetTicks(), passed = ticks - std::exchange(frame_at, ticks);
+        const bool still = pad.editing && !online;  // the game waits while its buttons are moved; a server's does not
+        if (still) start += passed, next_at += next_at ? passed : 0;
         const Uint8* k = SDL_GetKeyboardState(nullptr);
         if (live) {
             Uint32 buttons = touch ? 0 : SDL_GetMouseState(nullptr, nullptr);
@@ -1624,7 +1644,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             if (fire_held) in.fire = in.alt_fire = false;
             const float t = static_cast<float>(SDL_GetTicks() - start) / 1000.0f;
             if (online) online->follow.step(online->view, online->link, game, in, t, dt);
-            else game.step(t, dt, in);
+            else if (!still) game.step(t, dt, in);
             pad.next_frame();
         } else {
             game.demo(sim_seconds);

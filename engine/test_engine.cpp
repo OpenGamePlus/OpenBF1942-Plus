@@ -292,6 +292,20 @@ int main() {
         assert(p.stick()[0] == 0);
         p.down(3, 1000, 300), p.move(3, 1080, 300);  // off everything: looks
         assert(!p.held("fire") && p.look()[0] == 0.1f && p.stick()[0] == 0);
+        // moving them: a button and the stick at once, nothing held but the fixed one, kept and read back
+        p.release(), p.editing = true, p.buttons.push_back({"done", "DONE", 0.5f, 0.1f, 0.05f, true});  // at 400, 80
+        p.down(1, 1400, 600), p.move(1, 1000, 200), p.down(2, 280, 520), p.move(2, 360, 440), p.down(3, 400, 80), p.move(3, 500, 90);
+        assert(!p.held("fire") && p.held("done") && p.stick()[0] == 0 && p.look()[0] == 0 && p.moved.size() == 2 && p.moved.count("stick"));
+        p.release(), p.editing = false;
+        touch::Pad q;
+        q.size(1600, 800), q.buttons = p.buttons, q.layout(p.layout() + "broken\n1 x y\n");
+        assert(q.moved == p.moved);
+        q.down(1, 1000, 200);
+        assert(q.held("fire"));
+        q.release(), q.down(1, 1400, 600);
+        assert(!q.held("fire"));
+        q.release(), q.size(1000, 800), q.moved["fire"] = {-9, 9}, q.down(1, 0, 800);  // off this screen: at its edge
+        assert(q.held("fire"));
     }
 
     {  // terrain_patch: covers the patch once, its edges whole, whatever the step
