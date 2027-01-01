@@ -14,6 +14,7 @@ using socklen_t = int;
 using len_t = int;  // Winsock buffer lengths
 static int last_error() { return WSAGetLastError(); }
 static bool would_block(int e) { return e == WSAEWOULDBLOCK; }
+static bool connecting(int e) { return e == WSAEWOULDBLOCK; }
 static SOCKET native(uintptr_t s) { return static_cast<SOCKET>(s); }
 static void close_socket(uintptr_t s) { closesocket(native(s)); }
 #else
@@ -22,11 +23,13 @@ static void close_socket(uintptr_t s) { closesocket(native(s)); }
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 using len_t = size_t;
 static int last_error() { return errno; }
 static bool would_block(int e) { return e == EAGAIN || e == EWOULDBLOCK; }
+static bool connecting(int e) { return e == EINPROGRESS; }
 static int native(uintptr_t s) { return static_cast<int>(s); }
 static void close_socket(uintptr_t s) { close(native(s)); }
 #endif
@@ -174,6 +177,62 @@ bool Socket::receive(std::vector<uint8_t>& d, Address& from) {
 #endif
         fail("recvfrom");
     }
+}
+
+std::string tcp_ask(const Address& to, const std::string& question, uint32_t ms) {
+    startup();
+    const uint32_t start = clock_ms();
+    auto s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+#ifdef _WIN32
+    if (s == INVALID_SOCKET) fail("socket");
+    u_long on = 1;
+    bool ok = ioctlsocket(s, FIONBIO, &on) == 0;
+#else
+    if (s < 0) fail("socket");
+    bool ok = fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK) == 0 && s < FD_SETSIZE;
+#endif
+    const struct Closer {
+        uintptr_t s;
+        ~Closer() { close_socket(s); }
+    } closer{static_cast<uintptr_t>(s)};
+    const auto wait = [&](bool write) {
+        const uint32_t gone = clock_ms() - start, left = gone < ms ? ms - gone : 0;
+        fd_set set, bad;
+        FD_ZERO(&set);
+        FD_ZERO(&bad);
+        FD_SET(s, &set);
+        FD_SET(s, &bad);  // Winsock tells a refused connection there
+        timeval t{static_cast<decltype(t.tv_sec)>(left / 1000), static_cast<decltype(t.tv_usec)>(left % 1000 * 1000)};
+        if (left == 0 || select(static_cast<int>(s) + 1, write ? nullptr : &set, write ? &set : nullptr, &bad, &t) <= 0) throw std::runtime_error("tcp: no answer from " + to.str());
+    };
+    const auto read = [&](std::string& into) {  // false: it hung up
+        char part[4096];
+        for (;;) {
+            wait(false);
+            const auto got = recv(s, part, static_cast<len_t>(sizeof part), 0);
+            if (got == 0) return false;
+            if (got > 0) return into.append(part, static_cast<size_t>(got)), true;
+            if (!would_block(last_error())) fail("recv");
+        }
+    };
+    const sockaddr_in sa = to_sockaddr(to);
+    if (!ok || (connect(s, reinterpret_cast<const sockaddr*>(&sa), static_cast<socklen_t>(sizeof sa)) != 0 && !connecting(last_error()))) fail("connect");
+    wait(true);
+    int refused = 0;
+    socklen_t n = static_cast<socklen_t>(sizeof refused);
+    if (getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&refused), &n) != 0 || refused) throw std::runtime_error("tcp: " + to.str() + " refuses");
+    std::string greeting, answer;
+    if (!read(greeting)) throw std::runtime_error("tcp: " + to.str() + " hung up");
+    // shortcut: a question goes in one piece, as one of a few hundred bytes does on a new connection
+#ifdef MSG_NOSIGNAL
+    const int quiet = MSG_NOSIGNAL;
+#else
+    const int quiet = 0;
+#endif
+    if (send(s, question.data(), static_cast<len_t>(question.size()), quiet) != static_cast<decltype(send(s, "", 0, 0))>(question.size())) fail("send");
+    while (read(answer))
+        if (answer.size() > 1 << 20) throw std::runtime_error("tcp: too long an answer from " + to.str());
+    return answer;
 }
 
 uint32_t clock_ms() {

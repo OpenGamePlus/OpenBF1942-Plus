@@ -18,3 +18,7 @@
 - No new dependency; the bytes on the wire are exactly what `net::encode` writes.
 - Windows needs `ws2_32` and per-platform code (`SOCKET`, `closesocket`, `ioctlsocket`, `WSAGetLastError`); that branch is built only by the Windows release job.
 - No IPv6: the original game is IPv4 only. If our own engine-to-engine play later needs it, `Address` grows a family.
+
+## Amendment, 2026-12-31
+
+The internet server list comes over TCP. `udp.*` also has `tcp_ask`: connect, read a greeting, send one question, read until the other side hangs up, all within a time limit. It waits, so callers run it on a thread of its own. Still no networking library, and no other use of TCP.

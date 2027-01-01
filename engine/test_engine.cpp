@@ -1970,6 +1970,22 @@ int main() {
         assert(read["hostname"] == "a b" && read["password"].empty() && read["mapname"] == "el alamein" && read["queryid"] == "7.1");
         assert(query_values("junk").empty() && query_values("\\a").empty() && query_values("\\a\\").size() == 1);
         assert(two.size() == 2 && two[1].rfind("\\b\\y", 0) == 0 && two[1].substr(two[1].size() - 4) == "\\1.2");
+        assert(number_fits("", 5) && number_fits("5", 5) && number_fits("< 6", 5) && number_fits(">=5", 5) && !number_fits(">5", 5) && !number_fits("=6", 5) && number_fits("<", 5));
+        // a master's list, made up and encrypted apart: 14 servers, one twice, one of a home network
+        std::string list;
+        const std::string hex = "e43b15321c55136e670f7002927cf64498879bcab092722a5c0175f3c08bc121713ea58d6d60d7a2fbf9910453172c93af812dd60a598be116a24338ee02bbf500600055903bf6721602f773a7d42f70d29162b8cddb19df89019cb6e7bf4b5708989d32b29c729e73a8f71c44f808c9";
+        for (size_t i = 0; i < hex.size(); i += 2) list += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+        const auto servers = master_entries(list);
+        assert(servers.size() == 14 && servers[0].ip == 0xcb007105 && servers[0].port == 23000 && servers[1].ip == 0xc6336407 && servers[1].port == 23001 && servers[13].ip == 0xc633641f);
+        for (std::string bad : {std::string(), std::string("\xec"), std::string("\x13"), list.substr(0, 9), list.substr(0, list.size() - 1)}) {
+            bool thrown = false;
+            try {
+                master_entries(bad);
+            } catch (const std::runtime_error&) {
+                thrown = true;
+            }
+            assert(thrown);
+        }
     }
 
     // A client thrown out for a payload that makes no sense: the server is told as of any other that leaves

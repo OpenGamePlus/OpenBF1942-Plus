@@ -51,7 +51,7 @@
 - **Investigación de red**: dos sesiones entre cliente y servidor originales grabadas; transporte, consulta del servidor, servidor maestro, 51 eventos de juego y todas las actualizaciones de objetos grabadas decodificados ([network.md](docs/formats/network.md)); nuestro propio servidor, `obf_server`, ejecuta un nivel con sus bots y varias personas pueden unirse desde la ventana del juego (`--connect`) con el protocolo del original (un cliente original se une y juega en Berlin, El Alamein, Midway y Kursk; inicial, con carencias conocidas).
 
 > [!NOTE]
-> **Alfa.** Se puede jugar de principio a fin, contra bots y en red, pero lo ha probado una sola persona, en pocos mapas, y muchos valores siguen siendo suposiciones. El menú principal original funciona salvo la campaña y la lista de internet; la velocidad máxima y las marchas de los tanques y la carrera del soldado están calibradas con una grabación del original, los coches aún no. El juego original funciona en nuestro servidor (probado por una persona en Berlin, El Alamein, Midway y Kursk), pero no se ha probado con dos personas a la vez, y los bots aún se atascan en algunos sitios.
+> **Alfa.** Se puede jugar de principio a fin, contra bots y en red, pero lo ha probado una sola persona, en pocos mapas, y muchos valores siguen siendo suposiciones. El menú principal original funciona salvo la campaña; su lista de internet muestra los servidores de la comunidad, pero aún no se puede entrar a los que comprueban la clave del juego; la velocidad máxima y las marchas de los tanques y la carrera del soldado están calibradas con una grabación del original, los coches aún no. El juego original funciona en nuestro servidor (probado por una persona en Berlin, El Alamein, Midway y Kursk), pero no se ha probado con dos personas a la vez, y los bots aún se atascan en algunos sitios.
 
 > [!IMPORTANT]
 > **No se incluye contenido del juego: trae tus propios datos.** Este repositorio es solo código fuente: sin ejecutables, archivos, mapas, modelos, texturas ni sonidos. El motor los lee de una copia de Battlefield 1942 que **posees legalmente**, indicada aquí como `<BF1942_DIR>`.
@@ -98,7 +98,7 @@ El orden, con los motivos y los criterios de salida, está en [docs/roadmap/road
 3. **IA** (navegación e IA estratégica hechas; los bots aún se atascan en algunos sitios), **audio** (casi todos los sonidos), **HUD** (dispuesto como el original; quedan algunas piezas).
 4. **Soldados y armas completos** (casi hecho), **tripulaciones de vehículos** (tierra, mar y pilotos hechos), **efectos** (partículas y restos en llamas hechos).
 5. **Fidelidad**: medir el original y calibrar (velocidades de tanques y soldados hechas).
-6. **Modos de juego** (hecho: los cinco modos, límite de tiempo, rotación), **menús** (el menú principal funciona salvo la campaña y la lista de internet).
+6. **Modos de juego** (hecho: los cinco modos, límite de tiempo, rotación), **menús** (el menú principal funciona salvo la campaña).
 7. **Red**: servidor y cliente propios (el juego original entra en nuestro servidor y juega en cuatro mapas), y luego nuestro cliente en servidores originales (entra y juega a pie y en tanques en Berlin y El Alamein; por ahora solo en servidores en modo LAN y sin control de contenido).
 8. **Render**, **distribución** (paquetes para Windows y Linux en cada versión; pantalla panorámica, mods).
 

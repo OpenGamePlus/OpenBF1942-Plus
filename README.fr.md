@@ -51,7 +51,7 @@
 - **Recherche réseau** : deux sessions entre un client et un serveur originaux enregistrées ; transport, requête serveur, serveur maître, 51 événements de jeu et toutes les mises à jour d'objets enregistrées décodés ([network.md](docs/formats/network.md)) ; notre propre serveur, `obf_server`, exécute un niveau avec ses bots et plusieurs personnes peuvent le rejoindre depuis la fenêtre du jeu (`--connect`) avec le protocole de l'original (un client original le rejoint et joue sur Berlin, El Alamein, Midway et Kursk ; débuts, avec des lacunes connues).
 
 > [!NOTE]
-> **Alpha.** On peut y jouer du début à la fin, contre des bots et en réseau, mais une seule personne l'a essayé, sur quelques cartes, et beaucoup de valeurs restent des suppositions. Le menu principal d'origine fonctionne, sauf la campagne et la liste internet ; la vitesse maximale et les rapports des chars ainsi que la course du soldat sont calibrés sur un enregistrement de l'original, les voitures pas encore. Le jeu original fonctionne sur notre serveur (essayé par une personne sur Berlin, El Alamein, Midway et Kursk), mais deux personnes à la fois n'ont pas été essayées, et les bots se bloquent encore par endroits.
+> **Alpha.** On peut y jouer du début à la fin, contre des bots et en réseau, mais une seule personne l'a essayé, sur quelques cartes, et beaucoup de valeurs restent des suppositions. Le menu principal d'origine fonctionne, sauf la campagne ; sa liste internet montre les serveurs de la communauté, mais on ne peut pas encore rejoindre ceux qui vérifient la clé du jeu ; la vitesse maximale et les rapports des chars ainsi que la course du soldat sont calibrés sur un enregistrement de l'original, les voitures pas encore. Le jeu original fonctionne sur notre serveur (essayé par une personne sur Berlin, El Alamein, Midway et Kursk), mais deux personnes à la fois n'ont pas été essayées, et les bots se bloquent encore par endroits.
 
 > [!IMPORTANT]
 > **Aucun contenu du jeu n'est inclus — apportez vos propres données.** Ce dépôt ne contient que du code source : pas d'exécutables, d'archives, de cartes, de modèles, de textures ni de sons. Le moteur les lit depuis une copie de Battlefield 1942 que **vous possédez légalement**, désignée ici par `<BF1942_DIR>`.
@@ -98,7 +98,7 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 3. **IA** (navigation et IA stratégique en place ; les bots se bloquent encore par endroits), **audio** (presque tous les sons), **HUD** (disposé comme l'original ; quelques éléments restent).
 4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre, mer et pilotes faits), **effets** (particules et épaves en flammes faites).
 5. **Fidélité** : mesurer l'original et calibrer (vitesses des chars et des soldats faites).
-6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus** (le menu principal fonctionne, sauf la campagne et la liste internet).
+6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus** (le menu principal fonctionne, sauf la campagne).
 7. **Réseau** : notre propre serveur et client (le jeu original rejoint notre serveur et joue sur quatre cartes), puis notre client sur des serveurs originaux (il rejoint et joue à pied et en char sur Berlin et El Alamein ; pour l'instant seulement les serveurs en mode LAN sans contrôle du contenu).
 8. **Rendu**, **distribution** (des paquets Windows et Linux à chaque version ; écran large, mods).
 

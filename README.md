@@ -51,7 +51,7 @@
 - **Network research**: two sessions between an original client and server recorded; transport, server query, master server, 51 game events and every recorded object update decoded ([network.md](docs/formats/network.md)); our own server, `obf_server`, runs a level with its bots and several people can join it from the game's window (`--connect`) over the original's protocol (an original client joins it and plays on Berlin, El Alamein, Midway and Kursk; early, with known gaps).
 
 > [!NOTE]
-> **Alpha.** It can be played from start to finish, against bots and over a network, but one person has tried it, on a few levels, and many values are still guesses. The original main menu works but for the campaign and the internet list; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. The original game plays on our server (tried by one person on Berlin, El Alamein, Midway and Kursk), but two people at once have not been tried, and bots still get stuck in places.
+> **Alpha.** It can be played from start to finish, against bots and over a network, but one person has tried it, on a few levels, and many values are still guesses. The original main menu works but for the campaign; its internet list shows the players' own servers, but those that check the CD key cannot be joined yet; top speeds and gears of tanks and the soldier's run are calibrated on a recording of the original, cars are not yet. The original game plays on our server (tried by one person on Berlin, El Alamein, Midway and Kursk), but two people at once have not been tried, and bots still get stuck in places.
 
 > [!IMPORTANT]
 > **No game content is included — bring your own data.** This repository is source code only: no executables, archives, maps, models, textures or sounds. The engine reads them from a copy of Battlefield 1942 that **you legally own**, referred to here as `<BF1942_DIR>`.
@@ -98,7 +98,7 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 3. **AI** (navigation and strategic AI in place; bots still get stuck in places), **audio** (most sounds in), **HUD** (laid out as the original; a few pieces open).
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
-6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu works but for the campaign and the internet list).
+6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu works but for the campaign).
 7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on foot and in tanks on Berlin and El Alamein; servers in LAN mode without the content check only, so far).
 8. **Rendering**, **distribution** (Windows and Linux packages on every release; widescreen, mods).
 

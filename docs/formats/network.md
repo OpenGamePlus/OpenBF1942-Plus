@@ -43,17 +43,17 @@ How it was captured:
 - `gamemode` is `openplaying`, `closedplaying` (full), `pre`, `end` or `pause`; `status` how fast the server runs, 1 to 4 (over 50 frames a second); `mapname` the level with spaces for `_`; `numplayers` people without bots.
 - `obf_server` with a level answers all of it (`GameServer::answer`) but the options under `\rules\` and `keyhash_N`. `dedicated` is 1, or 2 on Linux (the list then shows a penguin, `BfMultiplayerLobby::outputServer`).
 
-**Master server (internet server list).** GameSpy 2002 SDK. **Unverified:** taken from keowu's reverse engineering of BF1942 v1.61 ([references.md](../references.md)), not yet seen in our captures. GameSpy's own master (`master.gamespy.com`) is gone. That is why the original client's internet list is empty, while servers joined by address still work.
+**Master server (internet server list).** GameSpy 2002 SDK. GameSpy's own master is gone; the players run `master.bf1942.org`, which patched clients and servers use. **Checked** against it on 2026-12-31 (`engine/query.*`, `master_list`): 70 entries, 65 of them answered `\status\`. The first facts came from keowu's research ([references.md](../references.md)).
 
-1. The client opens TCP port 28900 on the master. The master speaks first: `\basic\\secure\<challenge>`.
-2. The client sends its query: `gamename bfield1942`, `gamever`, `location 0`, `validate <response>`, `enctype 2`, `\final\`, `queryid 1.1`. Then it sends the list request for `bfield1942`. The validate response is computed from the challenge and a secret key per game held in the executable; algorithm and key are open (see Luigi Auriemma's GameSpy papers).
-3. The master answers with one buffer of at most 2,047 bytes, encrypted with **enctype 2** (GameSpy's "GOA": per-session XOR keys and shuffle rounds).
-   - The first byte XOR `0xEC` is non-zero. Zero means the master refused.
-   - Once decrypted, the buffer holds a header (13 bytes in keowu's parser, `0x13` in his paper's text), then 6-byte entries (IPv4 address and port, network byte order), then `\final\`.
-   - The ports in keowu's sample are 23000, so the entries name each server's **query port**, not its game port.
-4. The client sends `\status\` over UDP to every entry. It shows the server's answer and drops servers whose `gamever` differs from its own.
+1. The client opens TCP port 28900. The master speaks first: `\basic\\secure\<challenge>` (this one always sends `MASTER`).
+2. The client sends `\gamename\bfield1942\enctype\2\final\` and `\list\\gamename\bfield1942\final\`. The original adds `gamever`, `location 0`, `queryid 1.1` and a `validate` response computed from the challenge; this master answers without them.
+3. The master answers, encrypted with **enctype 2** whatever is asked for, and hangs up.
+   - The first byte XOR `0xEC` is the length n of the seed that follows (6 to 11 seen; 0 is a refusal). The first 6 bytes after it are XORed with the game's key, the one all such query programs carry.
+   - The seed sets a table of 256 words, the table makes the key stream: 16 words at a time, low byte first, the 64th byte of each round unused. It is XORed over the rest.
+   - Decrypted: 6-byte entries (IPv4 address and port, network byte order), then `\final\`. The port is the server's **query port** (23000 and up), not its game port.
+4. The client sends `\status\` over UDP to every entry. `gamever` is `v1.61` or `v1.612` on those seen. **Ours** asks the silent ones once more after 1.5 s, and leaves out private addresses.
 
-How a server registers with the master (heartbeat) is not covered by that research. GameSpy v1 servers usually send UDP heartbeats to port 27900, but that is unverified for BF1942. For E2 there are two routes: a master of our own, which needs enctype 2 and the validate algorithm, or a community master that already speaks the protocol.
+**Registering (not implemented).** A server sends UDP `\heartbeat\<query port>\gamename\bfield1942` to the master, with `\statechanged\<n>` after it when something changed, every 5 minutes, and every 30 s up to ten times at first (Linux server `send_heartbeat`, `qr_check_send_heartbeat`, by reading). Port 27900 is GameSpy's usual one, **unverified** here.
 
 **CD-key hash.** `keyhash` (in `\players\` answers and in the client's first data packets) is the MD5 of the CD key, in hex; the key itself is in the registry. The duplicate-key check compares these hashes, so the same key twice on one server blocks the second player. Our recording confirms the blocking; the MD5 claim comes from keowu's paper.
 
@@ -246,7 +246,7 @@ Our client on `BF1942_w32ded.exe` 1.61 (**verified** live on Berlin, 2026-12-26:
 |---|---|---|
 | ChallengeResponse, first u32 | the challenge's first four bytes (little-endian) XOR the CRC-32 of the released `BF1942.exe`, a constant in the server: 0xa14aac64, which is that of the unpatched executable in the maintainer's install. Wrong or missing: disconnected, reason 27 | sent |
 | ChallengeResponse, second u32 | the same with the CRC-32 of `Archives/Objects.rfa` (matches the install's); the server does not compare it | 0 |
-| ChallengeResponse, first string | proof of the CD key: its MD5, a random number and an MD5 over key, number and challenge, 72 characters. Not looked at when the server is in LAN mode (`game.serverInternet 0`) | empty: **LAN mode only** |
+| ChallengeResponse, first string | proof of the CD key: its MD5, a random number and an MD5 over key, number and challenge, 72 characters. Not looked at when the server is in LAN mode (`game.serverInternet 0`). In internet mode one under 72 characters is "Bad CD Key" (`gcd_authenticate_user`, by reading), so the servers of the internet list turn our client away | empty: **LAN mode only** |
 | Ack | the challenge's first four bytes XOR 0x61314213 XOR the content checksum, compared with `game.serverContentCheck` 1 or 2. With 0 any value does, but the event has to come before DatabaseCompleteAck, or: disconnected, reason 27 | 0: **`serverContentCheck 0` only** |
 | SpawnRequest | a real spawn group; our "anywhere", 127, is ignored | one of our side's active groups, from the spawn manager's state |
 

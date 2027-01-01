@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — The internet server list
+
+- MULTIPLAY → INTERNET asks `master.bf1942.org`, the players' master since GameSpy's closed: 70 servers on it, 62 to 65 answering, 70 people playing. `tcp_ask` (ADR 0007, amended), `master_list` and the "enctype 2" cipher (after Luigi Auriemma's decoder); the master wants no validate response. Headings sort, the filters and boxes work; favourites and the players and rules panel do not.
+- Joining those servers is the gap: one in internet mode turns away whoever brings no proof of a CD key (read in the Linux server, not tried). It would be made from the player's own key, which is the maintainer's to decide.
+- Our servers are not on the list: registering is a UDP `\\heartbeat\\` to the master (read, not sent). It publishes the host's address, so it needs its own yes.
+
 ## 2026-12-31 — Objects that look alike in one draw
 
 - Of the 1,476 draws of objects in El Alamein's base 431 were different; those without a lightmap of their own now go as instances, up to 32 a draw, their places in a uniform array (no buffers to keep). The whole frame: 864 draws there, 243 in Stalingrad; nine views without a pixel changed, OpenGL ES among them.

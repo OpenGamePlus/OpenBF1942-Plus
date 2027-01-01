@@ -34,6 +34,10 @@ private:
     uintptr_t s_;  // SOCKET on Windows, int elsewhere
 };
 
+// One exchange over TCP with a server that speaks first: its greeting, our question, and its answer up to where it hangs up.
+// Waits up to `ms` in all; throws when it cannot be reached or takes longer, and for an answer over 1 MiB
+std::string tcp_ask(const Address& to, const std::string& question, uint32_t ms);
+
 // Milliseconds at the hardware's pace, from any start. The two ends of a connection count time apart, and Linux's steady
 // clock can be sped up: WSL ran it 10 % fast to catch up with Windows (2026-12-26), and the server with it.
 uint32_t clock_ms();

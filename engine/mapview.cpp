@@ -20,12 +20,14 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -35,6 +37,7 @@
 #include <stdexcept>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -501,10 +504,68 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
     profile_call("Profile/InitProfile", profiles, meme, profile_list);
     std::printf("menu: %zu profiles in %s, current '%s'\n", profiles.list.size(), profiles.settings.string().c_str(), profiles.current.c_str());
     // The multiplayer screens: the local network's servers, and one given by its address
-    net::LanSearch lan;
-    std::vector<net::FoundServer> shown;  // the list's rows
-    MenuInput::List& servers = in.lists["Join/Lan/LanServerList"];
-    servers.columns = {69, 223, 283, 323, 419};  // LanMenu::registerMenuData
+    struct ServerPage {
+        MenuInput::List& list;
+        bool filters;
+        net::ServerSearch search;
+        std::vector<net::FoundServer> shown;  // the list's rows
+        int sort = -1;                        // by which heading (kSorts); -1: as they came
+        bool down = false;
+    };
+    ServerPage local{in.lists["Join/Lan/LanServerList"], false, {}, {}}, online{in.lists["Join/Internet/InternetServerList"], true, {}, {}, 1, true};
+    local.list.columns = online.list.columns = {69, 223, 283, 323, 419};  // LanMenu::, InternetMenu::registerMenuData
+    std::future<std::vector<net::Address>> master;  // the internet's list, on its way
+    const auto ask_master = [&] {
+        if (master.valid()) return;
+        online.search.clear();
+        std::packaged_task<std::vector<net::Address>()> task([] { return net::master_list(); });
+        master = task.get_future();
+        std::thread(std::move(task)).detach();  // leaving the menu does not wait for it
+    };
+    static const char* const kSorts[] = {"Server", "Players", "Ping", "Game", "Map"};
+    static const char* const kKeys[] = {"hostname", "numplayers", "", "gametype", "mapname"};
+    const auto show_servers = [&](ServerPage& page) {
+        MenuInput::List& list = page.list;
+        const auto cell = [](const net::FoundServer& s, int c) { return c == 2 ? std::to_string(s.ping) : s.get(kKeys[c]); };
+        const bool picked = list.selected >= 0 && list.selected < static_cast<int>(page.shown.size());
+        const std::string chosen = picked ? page.shown[static_cast<size_t>(list.selected)].join.str() : "";
+        int players = 0;
+        page.shown.clear(), list.rows.clear(), list.looks.clear();
+        for (const net::FoundServer& s : page.search.found) {
+            players += std::atoi(s.get("numplayers").c_str());
+            bool fits = true;
+            for (int c = 0; c < 5 && page.filters; ++c)
+                if (const MemeObject* v = meme.named(std::string("Filter/") + kSorts[c] + "Filter")) fits = fits && (c == 1 || c == 2 ? net::number_fits(v->str("value"), std::atoi(cell(s, c).c_str())) : lower(cell(s, c)).find(lower(v->str("value"))) != std::string::npos);
+            static const struct {  // BfMultiplayerLobby::applyFilter; unverified: which key PURE ONLY asks
+                const char *box, *key, *fits, *or_else;
+            } kBoxes[] = {{"NonPassword", "password", "0", ""}, {"DedicatedOnly", "dedicated", "1", "2"}, {"PureOnly", "content_check", "1", "2"}, {"PunkbusterOnly", "sv_punkbuster", "1", "1"}};
+            const auto ticked = [&](const std::string& box) {
+                const MemeObject* v = page.filters ? meme.named("Filter/" + box + "Filter") : nullptr;
+                return v && v->num("value") != 0;
+            };
+            for (const auto& b : kBoxes) fits = fits && (!ticked(b.box) || s.get(b.key) == b.fits || s.get(b.key) == b.or_else);
+            if (fits && (!ticked("NonEmptyOnly") || std::atoi(s.get("numplayers").c_str()) > 0)) page.shown.push_back(s);
+        }
+        if (page.sort >= 0)
+            std::stable_sort(page.shown.begin(), page.shown.end(), [&](const net::FoundServer& a, const net::FoundServer& b) {
+                const std::string x = lower(cell(page.down ? b : a, page.sort)), y = lower(cell(page.down ? a : b, page.sort));
+                return page.sort == 1 || page.sort == 2 ? std::atoi(x.c_str()) < std::atoi(y.c_str()) : x < y;
+            });
+        for (const auto& [name, n] : {std::pair{"Join/NumServers", static_cast<int>(page.shown.size())}, {"Join/TotServers", static_cast<int>(page.search.found.size())}, {"Join/NumPlayers", players}})
+            if (MemeObject* v = meme.named(name)) v->fields["value"].num = n, v->fields["value"].str = std::to_string(n);
+        list.selected = page.shown.empty() ? -1 : 0;
+        for (const net::FoundServer& s : page.shown) {
+            if (s.join.str() == chosen) list.selected = static_cast<int>(list.rows.size());
+            list.rows.push_back("\t" + s.get("hostname") + "\t" + s.get("numplayers") + "/" + s.get("maxplayers") + "\t" + std::to_string(s.ping) + "\t" + s.get("gametype") + "\t" + s.get("mapname"));
+            list.looks.emplace_back();
+            if (s.get("password") == "1") list.looks.back().icon = "Menu/serverinfo/menu_icon_password_16x16.tga";
+        }
+    };
+    const auto clear_filters = [&] {
+        for (const char* c : kSorts)
+            if (MemeObject* v = meme.named(std::string("Filter/") + c + "Filter")) v->fields["value"].str.clear();
+    };
+    clear_filters();  // the files hold an example
     HostGame hosting;
     hosting.find(vfs, words, argv[2]);
     Mods mods;
@@ -671,19 +732,20 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
             v->fields["value"].str = "../bf1942/levels/" + sk.levels[static_cast<size_t>(levels.selected)] + "/menu/thumbnail.tga";  // Level::getThumbnail
         if (!shot.empty() && typing.count(frame) && waits_for_key(meme)) take_key(typing[frame], profiles, meme, words);  // --type IDKey_P
         else if (!shot.empty() && typing.count(frame)) in.typed = typing[frame];
-        if (lan.poll(net::clock_ms())) {
-            const std::string chosen = servers.selected >= 0 && servers.selected < static_cast<int>(shown.size()) ? shown[static_cast<size_t>(servers.selected)].join.str() : "";
-            int players = 0;
-            for (const net::FoundServer& s : lan.found) players += std::atoi(s.get("numplayers").c_str());
-            for (const auto& [name, n] : {std::pair{"Join/NumServers", static_cast<int>(lan.found.size())}, {"Join/TotServers", static_cast<int>(lan.found.size())}, {"Join/NumPlayers", players}})
-                if (MemeObject* v = meme.named(name)) v->fields["value"].num = n, v->fields["value"].str = std::to_string(n);
-            shown = lan.found, servers.rows.clear(), servers.looks.clear(), servers.selected = shown.empty() ? -1 : 0;
-            for (const net::FoundServer& s : shown) {
-                if (s.join.str() == chosen) servers.selected = static_cast<int>(servers.rows.size());
-                servers.rows.push_back("\t" + s.get("hostname") + "\t" + s.get("numplayers") + "/" + s.get("maxplayers") + "\t" + std::to_string(s.ping) + "\t" + s.get("gametype") + "\t" + s.get("mapname"));
-                servers.looks.emplace_back();
-                if (s.get("password") == "1") servers.looks.back().icon = "Menu/serverinfo/menu_icon_password_16x16.tga";
+        if (master.valid() && master.wait_for(std::chrono::seconds(0)) == std::future_status::ready) try {
+                online.search.ask(master.get(), net::clock_ms());
+            } catch (const std::exception& e) {
+                std::printf("menu: %s\n", e.what());
+                show_error(meme, words, std::string("No server list: ") + net::kMaster + " does not answer");
             }
+        if (MemeObject* v = meme.named("Join/Internet/Updating")) v->fields["value"].num = master.valid();
+        if (local.search.poll(net::clock_ms())) show_servers(local);
+        if (online.search.poll(net::clock_ms())) show_servers(online);
+        {  // the line under the list (ServerInfo)
+            const int at = online.list.selected;
+            const net::FoundServer* s = at >= 0 && at < static_cast<int>(online.shown.size()) ? &online.shown[static_cast<size_t>(at)] : nullptr;
+            for (const auto& [name, text] : {std::pair<const char*, std::string>{"Name", s ? s->get("hostname") : ""}, {"IpPort", s ? s->join.str() : ""}, {"Ping", s ? std::to_string(s->ping) + " MS" : ""}})
+                if (MemeObject* v = meme.named(std::string(name[0] == 'N' ? "ServerInfo/ServerInfo" : "ServerInfo/Server") + name)) v->fields["value"].str = text;
         }
         if (behind && !behind()) return kResume;
         // Over a game the menu asks first: yes sets the question's variable to 2 and calls again
@@ -750,17 +812,36 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
                 if (const MemeObject* v = meme.named("Password/NewPassword")) sk.password = v->str("value");
                 sk.join = wants, sk.join_mod = wants_mod, running = 0;
             } else if (c == "Join/Lan/StartLanJoin" || c == "Join/Lan/UpdateLanServers") {
-                lan.ask(net::clock_ms());
+                local.search.ask(net::clock_ms());
             } else if (c == "Join/Lan/ClearLanServers") {
-                lan.clear(), shown.clear(), servers.rows.clear(), servers.selected = -1;
-            } else if (c == "Join/Lan/ScrollUpLanServerList") {
-                --servers.first;
-            } else if (c == "Join/Lan/ScrollDownLanServerList") {
-                ++servers.first;
-            } else if (c == "Join/Lan/SelectLanServer" || c == "Join/Lan/PostHideLanServers") {  // the list keeps the choice
-            } else if (c == "Join/Lan/JoinLanGame") {
-                if (servers.selected >= 0 && servers.selected < static_cast<int>(shown.size()) && sure("Join/Lan/ShowLanJoinDisconnectConfirm")) {
-                    const net::FoundServer& s = shown[static_cast<size_t>(servers.selected)];
+                local.search.clear(), show_servers(local);
+            } else if (c == "Join/Lan/ScrollUpLanServerList" || c == "Join/Internet/ScrollUpInternetServerList") {
+                --(c[5] == 'L' ? local : online).list.first;
+            } else if (c == "Join/Lan/ScrollDownLanServerList" || c == "Join/Internet/ScrollDownInternetServerList") {
+                ++(c[5] == 'L' ? local : online).list.first;
+            } else if (c == "Join/Lan/SelectLanServer" || c == "Join/Lan/PostHideLanServers" || c == "Join/Internet/SelectInternetServer" || c == "Join/Internet/LoadInternetServers") {  // the list keeps the choice
+            } else if (c == "Join/Internet/StartInternetJoin") {  // ours: the original shows the last list until UPDATE is pressed
+                if (online.search.found.empty()) ask_master();
+                show_servers(online);
+            } else if (c == "Join/Internet/UpdateInternetServers") {
+                ask_master(), show_servers(online);
+            } else if (c == "Join/Internet/PostHideInternetServers") {  // leaving the page, and its STOP button
+                master = {};
+            } else if (c == "Join/Internet/RefreshInternetServers") {
+                std::vector<net::Address> again;
+                for (const net::FoundServer& s : online.search.found) again.push_back(s.query);
+                if (!again.empty()) online.search.ask(std::move(again), net::clock_ms());
+            } else if (c == "Filter/ApplyFilter" || c == "Filter/Filter") {
+                show_servers(online);
+            } else if (c == "Filter/ClearFilter") {
+                clear_filters(), show_servers(online);
+            } else if (const auto by = std::find_if(std::begin(kSorts), std::end(kSorts), [&](const char* k) { return c.rfind(std::string("Headings/Sort") + k, 0) == 0; }); by != std::end(kSorts)) {
+                online.sort = static_cast<int>(by - std::begin(kSorts)), online.down = c.find("Desc") != std::string::npos;
+                show_servers(online);
+            } else if (c == "Join/Lan/JoinLanGame" || c == "Join/Internet/JoinInternetGame") {
+                const ServerPage& page = c[5] == 'L' ? local : online;
+                if (page.list.selected >= 0 && page.list.selected < static_cast<int>(page.shown.size()) && sure(c[5] == 'L' ? "Join/Lan/ShowLanJoinDisconnectConfirm" : "Join/Internet/ShowInternetJoinDisconnectConfirm")) {
+                    const net::FoundServer& s = page.shown[static_cast<size_t>(page.list.selected)];
                     sk.join = s.join.str(), sk.join_mod = lower(s.get("gameid")), running = 0;
                 }
             } else if (c == "Join/AddServer/JoinAddServer") {

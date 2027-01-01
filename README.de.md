@@ -51,7 +51,7 @@
 - **Netzwerkforschung**: zwei Sitzungen zwischen Originalclient und -server aufgezeichnet; Transport, Serverabfrage, Masterserver, 51 Spielereignisse und alle aufgezeichneten Objektaktualisierungen entschlüsselt ([network.md](docs/formats/network.md)); unser eigener Server, `obf_server`, führt ein Level mit seinen Bots aus und mehrere Personen können aus dem Spielfenster (`--connect`) über das Protokoll des Originals beitreten (ein Originalclient tritt bei und spielt auf Berlin, El Alamein, Midway und Kursk; früher Stand mit bekannten Lücken).
 
 > [!NOTE]
-> **Alpha.** Es lässt sich von Anfang bis Ende spielen, gegen Bots und im Netzwerk, aber nur eine Person hat es ausprobiert, auf wenigen Karten, und viele Werte sind noch Vermutungen. Das originale Hauptmenü funktioniert bis auf die Kampagne und die Internetliste; Höchstgeschwindigkeit und Gänge der Panzer sowie das Laufen des Soldaten sind an einer Aufnahme des Originals kalibriert, Autos noch nicht. Das Originalspiel läuft auf unserem Server (von einer Person auf Berlin, El Alamein, Midway und Kursk ausprobiert), aber zwei Personen gleichzeitig wurden noch nicht ausprobiert, und Bots bleiben stellenweise noch stecken.
+> **Alpha.** Es lässt sich von Anfang bis Ende spielen, gegen Bots und im Netzwerk, aber nur eine Person hat es ausprobiert, auf wenigen Karten, und viele Werte sind noch Vermutungen. Das originale Hauptmenü funktioniert bis auf die Kampagne; seine Internetliste zeigt die Server der Community, aber denen, die den CD-Key prüfen, kann man noch nicht beitreten; Höchstgeschwindigkeit und Gänge der Panzer sowie das Laufen des Soldaten sind an einer Aufnahme des Originals kalibriert, Autos noch nicht. Das Originalspiel läuft auf unserem Server (von einer Person auf Berlin, El Alamein, Midway und Kursk ausprobiert), aber zwei Personen gleichzeitig wurden noch nicht ausprobiert, und Bots bleiben stellenweise noch stecken.
 
 > [!IMPORTANT]
 > **Es sind keine Spielinhalte enthalten — bring deine eigenen Daten mit.** Dieses Repository enthält nur Quellcode: keine ausführbaren Dateien, Archive, Karten, Modelle, Texturen oder Sounds. Die Engine liest sie aus einer Kopie von Battlefield 1942, die **du rechtmäßig besitzt**, hier als `<BF1942_DIR>` bezeichnet.
@@ -98,7 +98,7 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 3. **KI** (Navigation und strategische KI vorhanden; Bots bleiben stellenweise noch stecken), **Audio** (fast alle Sounds), **HUD** (wie das Original angeordnet; einige Teile offen).
 4. **Vollständige Soldaten und Waffen** (größtenteils erledigt), **Fahrzeugbesatzungen** (Land, See und Piloten erledigt), **Effekte** (Partikel und brennende Wracks erledigt).
 5. **Originaltreue**: das Original messen und kalibrieren (Geschwindigkeiten von Panzern und Soldaten erledigt).
-6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü funktioniert bis auf die Kampagne und die Internetliste).
+6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü funktioniert bis auf die Kampagne).
 7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß und in Panzern auf Berlin und El Alamein; bisher nur Server im LAN-Modus ohne Inhaltsprüfung).
 8. **Rendering**, **Verteilung** (Pakete für Windows und Linux zu jedem Release; Breitbild, Mods).
 
