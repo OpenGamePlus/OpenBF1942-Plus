@@ -175,7 +175,7 @@ bool Socket::receive(std::vector<uint8_t>& d, Address& from) {
         d.clear();
         if (would_block(e)) return false;
 #ifdef _WIN32
-        if (e == WSAECONNRESET) continue;  // an ICMP "port unreachable" for an earlier send, not a datagram: skip it
+        if (e == WSAECONNRESET || e == WSAENETRESET) continue;  // an ICMP "port unreachable" or "time to live expired" for an earlier send, not a datagram: skip it
 #endif
         fail("recvfrom");
     }

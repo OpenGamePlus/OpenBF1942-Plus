@@ -20,7 +20,7 @@ build/obf_server --port 14567 --seconds 300 | tee ~/obf_server-<date>.log
 ```
 
 - The number printed first is the **WSL address**: write it down as `<WSL_IP>`.
-- It prints `obf_server listening on` port 14567 (all interfaces) and then one line per event. It stops after 300 s, or earlier with Ctrl+C (which disconnects the client first).
+- It prints `obf_server listening on` port 14567 (all interfaces) and then one line per event (of requests and broken datagrams at most some 10 a second, the rest counted). It stops after 300 s, or earlier with Ctrl+C (which disconnects the client first).
 - `--password p` makes it require a password; try it in step 3.
 
 ## 2. Join (2 min)

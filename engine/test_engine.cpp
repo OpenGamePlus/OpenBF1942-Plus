@@ -2064,6 +2064,13 @@ int main() {
         srv.update(5000 + kTimeout), t.update(5000 + kTimeout);
         assert(srv.links().empty() && t.state() == Client::Closed);
         assert(take(srv.events, Event::TimedOut).size() == 1 && take(t.events, Event::TimedOut).size() == 1);
+        // One that asks and never takes its place up loses it much sooner
+        Client half(S, "pw", 50000);
+        deliver(half.out, S, srv, A, 50000);
+        srv.update(50000 + kHalfOpen - 1);
+        assert(srv.links().size() == 1);
+        srv.update(50000 + kHalfOpen);
+        assert(srv.links().empty());
     }
 
     // The same over real sockets on loopback, through pump

@@ -31,6 +31,8 @@ static volatile std::sig_atomic_t stop = 0;
 static void log_event(uint32_t now, const Event& e) {
     if (e.kind == Event::Delivered || e.kind == Event::Lost) return;
     const Packet& p = e.packet;
+    std::string message = p.message;  // the peer's words: no line breaks or terminal codes of its own in the log
+    std::replace_if(message.begin(), message.end(), [](char c) { return static_cast<unsigned char>(c) < 32 || c == 127; }, '?');
     std::string who = e.peer.str() + (e.id >= 0 ? " id " + std::to_string(e.id) : "");
     std::printf("[%8.3f] %s ", now / 1000.0, who.c_str());
     switch (e.kind) {
@@ -55,7 +57,7 @@ static void log_event(uint32_t now, const Event& e) {
         case Event::Pong: std::printf("pong, rtt %u ms, flag %u\n", e.rtt, p.flag); break;
         case Event::Disconnected:
             std::printf("disconnected by %s, reason %u%s%s\n", e.local ? "us" : "the peer", p.reason,
-                        p.message.empty() ? "" : ", message: ", p.message.c_str());
+                        message.empty() ? "" : ", message: ", message.c_str());
             break;
         case Event::TimedOut: std::printf("timed out\n"); break;
         case Event::Delivered: case Event::Lost: break;
@@ -89,7 +91,11 @@ int main(int argc, char** argv) {
     int team = 0;
     double seconds = 0;  // 0: until Ctrl+C
     for (int i = 1; i < argc; ++i) {
-        if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = static_cast<uint16_t>(std::atoi(argv[++i]));
+        if (!std::strcmp(argv[i], "--port") && i + 1 < argc) {
+            const int n = std::atoi(argv[++i]);
+            if (n < 1 || n > 65535) std::fprintf(stderr, "obf_server: --port %s: 1 to 65535\n", argv[i]), what.assign(4, "");
+            port = static_cast<uint16_t>(n);
+        }
         else if (!std::strcmp(argv[i], "--password") && i + 1 < argc) password = argv[++i];
         else if (!std::strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--connect") && i + 1 < argc) connect = argv[++i];
@@ -120,9 +126,20 @@ int main(int argc, char** argv) {
     try {
         const uint32_t t0 = clock_ms();
         auto clock = [&] { return clock_ms() - t0; };
+        float logged = 0;  // lines lately that anybody can cause, without a place here: 100 at once and 10 a second, or they fill the disk
+        uint32_t logged_at = 0, unlogged = 0;
         auto flush = [&](std::vector<Event>& ev, bool data) {
-            for (const Event& e : ev)
-                if (data || (e.kind != Event::Data && e.kind != Event::Ping && e.kind != Event::Pong)) log_event(clock(), e);
+            const uint32_t at = clock();
+            logged = std::max(0.0f, logged - static_cast<float>(at - std::exchange(logged_at, at)) * 0.01f);
+            if (unlogged && logged < 50) std::printf("[%8.3f] %u more requests and malformed datagrams\n", at / 1000.0, std::exchange(unlogged, 0));
+            for (const Event& e : ev) {
+                if (!data && (e.kind == Event::Data || e.kind == Event::Ping || e.kind == Event::Pong)) continue;
+                if (e.kind == Event::Malformed || e.kind == Event::Request || e.kind == Event::Denied) {
+                    if (logged >= 100) { ++unlogged; continue; }
+                    ++logged;
+                }
+                log_event(at, e);
+            }
             ev.clear();
             std::fflush(stdout);
         };
@@ -236,7 +253,12 @@ int main(int argc, char** argv) {
         }
         std::printf("obf_server listening on %s (%s)\n", s.local().str().c_str(), what.empty() ? "transport only: no game data is sent" : (host->level + ", " + host->mode).c_str());
         std::fflush(stdout);
+        // The caller's SIGTERM too (the menu ends its server so); from here on only, so that a level still loading ends at once
+        std::signal(SIGTERM, [](int) { stop = 1; });
         const float step = 1 / (2 * kTickRate);  // the game's steps: two a tick
+        // shortcut: the game's times are floats, which stand still after some five days: a round that long with nobody
+        // here starts anew. One that people never leave is not; count its time in doubles when somebody plays for days
+        const float idle = 12 * 3600;
         float t = 0;
         uint32_t next = clock(), won = 0, leaving = 0, slow = 0;
         size_t failed = 0;
@@ -268,6 +290,11 @@ int main(int argc, char** argv) {
                     if (rounds != -1 && --left <= 0) at = (at + 1) % list.size(), left = rounds;
                     coming = std::async(std::launch::async, make, list[at]);
                 }
+                if (!won && t > idle && srv.links().empty()) {
+                    won = std::max(now, 1u);
+                    std::printf("[%8.3f] nobody here and a long round: it starts anew in 10 s\n", now / 1000.0);
+                    coming = std::async(std::launch::async, make, list[at]);
+                }
                 if (won && !leaving && now - won >= 10000 && coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                     try {
                         std::unique_ptr<Round> fresh = coming.get();
@@ -296,6 +323,7 @@ int main(int argc, char** argv) {
         while (!srv.links().empty()) srv.disconnect(srv.links().front().id);
         pump(s, srv, clock());
         flush(srv.events, true);
+        if (coming.valid()) std::_Exit(0);  // a level half loaded: not waited for
     } catch (const std::exception& e) {
         std::fprintf(stderr, "obf_server: %s\n", e.what());
         return 1;

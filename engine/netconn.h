@@ -21,6 +21,7 @@ constexpr uint32_t kPingInterval = 3000;  // ms, each way (recorded)
 constexpr uint32_t kReportWithin = 200;
 // shortcut: a silent peer is dropped after 30 s, a value of ours (the original's not measured); measure it before mixed games
 constexpr uint32_t kTimeout = 30000;
+constexpr uint32_t kHalfOpen = 5000;  // ours: a place asked for and never taken up is free again, or anybody could fill a server
 // shortcut: the client resends its request every second, a value of ours (one request was enough in the recordings)
 constexpr uint32_t kRequestInterval = 1000;
 constexpr uint32_t kQuitReason = 13;  // disconnect reason when the client quits, both ways (recorded)

@@ -82,7 +82,7 @@ bool handle(Link& l, const Packet& p, uint32_t now, std::vector<Datagram>& out, 
 
 // Keep-alive and timeout; false when the peer has been silent too long.
 bool tick(Link& l, uint32_t now, std::vector<Datagram>& out, std::vector<Event>& events) {
-    if (now - l.last_heard >= kTimeout) {
+    if (now - l.last_heard >= (l.open ? kTimeout : kHalfOpen)) {
         events.push_back(event(Event::TimedOut, l));
         return false;
     }
