@@ -132,6 +132,24 @@ std::map<std::string, DifFont> menu_fonts(const Vfs& vfs) {
     return fonts;
 }
 
+// A phone's screen takes the newest whole picture whatever the swap interval, so nothing tears; and waiting for its
+// refresh makes a frame that just misses one wait out the next (Berlin on a Mali-G72: 22 ms became 28). There the
+// frames keep the screen's pace themselves: shown at once, and no sooner than a refresh after the last.
+#ifdef __ANDROID__
+constexpr bool kOwnPace = true;
+#else
+constexpr bool kOwnPace = false;
+#endif
+void present(SDL_Window* win) {
+    SDL_GL_SwapWindow(win);
+    if (!kOwnPace) return;
+    static Uint64 next = 0;
+    SDL_DisplayMode mode;
+    const Uint64 second = SDL_GetPerformanceFrequency(), now = SDL_GetPerformanceCounter();
+    if (now < next) SDL_Delay(static_cast<Uint32>((next - now) * 1000 / second));
+    next = SDL_GetPerformanceCounter() + second / static_cast<Uint64>(SDL_GetCurrentDisplayMode(0, &mode) == 0 && mode.refresh_rate > 0 ? mode.refresh_rate : 60);
+}
+
 // The one window of the program, for the menus and every level: made at the first call, closed when the program ends.
 // `fresh` (--shot): a new one of w x h. Its context is --gles an OpenGL ES 3.0 one (the API phones have), else desktop
 // GL 3.3 core, new each time: the renderer leaves its textures and meshes to it.
@@ -160,7 +178,7 @@ struct Window {
 #endif
         ctx = SDL_GL_CreateContext(win);
         if (!ctx) throw std::runtime_error(SDL_GetError());
-        SDL_GL_SetSwapInterval(1);
+        SDL_GL_SetSwapInterval(kOwnPace ? 0 : 1);
         take();
     }
     // Draws here from now on: at the start, and in a game when the menu over it has gone.
@@ -311,7 +329,7 @@ Watched watch(const std::filesystem::path& file, float skip, float volume, Windo
         SDL_GL_GetDrawableSize(window.win, &w, &h);
         renderer.clear(w, h);
         renderer.hud({{0, 0, static_cast<float>(w), static_cast<float>(h), 0, 0, 1, 1, {1, 1, 1, 1}, "@movie"}}, w, h, "");
-        SDL_GL_SwapWindow(window.win);
+        present(window.win);
     }
 } catch (const std::exception& e) {  // a movie that cannot be read is left out
     std::printf("movie: %s: %s\n", file.filename().string().c_str(), e.what());
@@ -881,7 +899,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
         renderer.hud(f.quads, W, H, "");
         if (!shot.empty() && in.now >= 4 + static_cast<float>(clicks.empty() ? 0 : clicks.size() - 1) + advance - 0.01f)
             renderer.save_ppm(shot, W, H), running = 0;
-        SDL_GL_SwapWindow(win);
+        present(win);
     }
     return result;
 }
@@ -1463,6 +1481,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         ~Fingers() { take(false); }
         void take(bool ours) const { if (on) SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, ours ? "0" : "1"), SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, ours ? "1" : "0"); }
     } fingers(touch);
+    if (kOwnPace) SDL_GL_SetSwapInterval(0);  // said again: the loading screen had a context of its own
     bool running = true, look = false, grab = shot.empty() && !play.empty() && !touch;
     Uint64 last = SDL_GetPerformanceCounter();
     std::vector<float> projectiles;
@@ -1722,7 +1741,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
             renderer.save_ppm(shot, W, H);
             running = false;
         }
-        SDL_GL_SwapWindow(win);
+        present(win);
         const Uint64 ph_end = SDL_GetPerformanceCounter();
         const float ms = 1000.0f / static_cast<float>(SDL_GetPerformanceFrequency());
         if (float work = static_cast<float>(ph_end - now) * ms; work > worst_work)

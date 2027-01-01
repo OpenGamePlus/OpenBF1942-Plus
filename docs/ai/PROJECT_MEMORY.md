@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — A phone's frame: the processor, not the chip
+
+- Measured on a Mali-G72 at 720 lines: half the lines change nothing, so the graphics chip is idle and the time goes on the drawing thread, 15 to 20 us a draw whatever its state, 650 draws in Berlin; and a frame that missed the screen's refresh waited for the next one.
+- Done (branch `android-perf`): textures of one size as layers of shared arrays, so a house is 5 to 7 draws and not 20 to 40; the ten shadows in one pass; a soldier posed once and skinned on four threads; on Android no swap interval, the program keeps the screen's pace. Berlin 33 to 44 frames a second, El Alamein 34 to 44; the pictures differ in 33 pixels of 921600 at most.
+- Rejected as measured: a plain draw for a mesh placed once (same as the instanced one), fewer state changes (no gain), uniting a house's parts of equal texture alone (8 % fewer draws). Not done: the game step of El Alamein (6 ms on the phone), which would change the physics of parked vehicles.
+
 ## 2027-01-01 — A phone and a PC on one server
 
 - First time a phone entered our server: Berlin over Wi-Fi with a PC, both ours, a whole round and the next, no drops; an app that was killed is let go after 30 s and comes back. The maintainer saw each other move smoothly; neither was killed by the other, so damage between people is still to be seen.
