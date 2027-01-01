@@ -131,6 +131,8 @@ Socket::Socket(const Address& bind) {
 #endif
     const int broadcast = 1;  // may ask the whole local network (query.h)
     setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&broadcast), static_cast<socklen_t>(sizeof broadcast));
+    const int room = 1 << 20;  // the answers of the internet's servers come at once, 70 KB; Windows keeps 64 KB by default
+    setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&room), static_cast<socklen_t>(sizeof room));
     sockaddr_in sa = to_sockaddr(bind);
     if (!ok || ::bind(s, reinterpret_cast<const sockaddr*>(&sa), static_cast<socklen_t>(sizeof sa)) != 0) {
         int e = last_error();
@@ -158,8 +160,8 @@ void Socket::send(const Address& to, const std::vector<uint8_t>& d) {
 }
 
 bool Socket::receive(std::vector<uint8_t>& d, Address& from) {
-    d.resize(65536);  // any IPv4 datagram fits
     for (;;) {
+        d.resize(65536);  // any IPv4 datagram fits; on every turn, as the last one may have emptied it
         sockaddr_in sa{};
         socklen_t n = static_cast<socklen_t>(sizeof sa);
         auto got = recvfrom(native(s_), reinterpret_cast<char*>(d.data()), static_cast<len_t>(d.size()), 0,

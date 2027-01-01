@@ -6,6 +6,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - Released for the fault below, with the internet list. The maintainer asked for v0.6.0's release to be taken down; its tag stays.
 - The fault is older than the stage below says: v0.3.0, v0.4.0 and v0.5.1 have it too (read in their source).
+- Trying the Windows package found another, as old: after the report that someone is gone (`WSAECONNRESET`) `Socket::receive` went on with an empty buffer, and the next datagram closed the program (`WSAEMSGSIZE`). The internet list, with its dead entries, did it nearly every time; Linux gets no such report. Sockets also ask for 1 MB of room now: the list's answers are 70 KB at once, Windows keeps 64.
 
 ## 2026-12-31 — Joining the internet's servers, and a fault that could stop them
 

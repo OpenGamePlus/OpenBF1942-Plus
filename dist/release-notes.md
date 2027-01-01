@@ -4,6 +4,7 @@
 
 **New in v0.6.1:**
 - MULTIPLAY → INTERNET lists the players' own servers, with sorting and filters. Joining uses the CD key of your installed game, as the original does (on Linux, put it in the environment variable `BF1942_CDKEY`). Entry was tried on one server, without the window: tell us how it goes. Servers of the expansions, and those that check the game's files, will probably turn you away.
+- On Windows, the game or our server could close with a network error after someone it was talking to went away. Fixed.
 - The game draws much less to show the same picture, so it runs faster, and bots no longer stall the start of a round.
 
 **The news of v0.6: the original's menu works.** Create a game and play it with friends on your network, change keys, video and mods, all by mouse or keyboard. In battle, tanks can be aimed from inside and their shells are seen in flight.

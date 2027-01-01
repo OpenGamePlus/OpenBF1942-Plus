@@ -1806,6 +1806,17 @@ int main() {
         Packet r = parse(got);
         assert(r.seq == 7 && r.ack == 3 && r.type == Data && r.ack_bits == 5 && r.payload == d.payload);
         assert(!b.receive(got, from));
+        // Someone gone: Windows reports it on the next receive, and the datagram behind the report must still come whole
+        Address gone;
+        {
+            Socket g(lo);
+            gone = g.local();
+        }
+        b.send(gone, {1});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        a.send(pb, encode(d));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        assert(b.receive(got, from) && from == pa && got == encode(d));
         Address full = Address::parse("127.10.200.3:14567");
         assert(full.ip == 0x7f0ac803 && full.port == 14567 && full.str() == "127.10.200.3:14567" && Address::parse(full.str()) == full);
         assert(Address::resolve("127.0.0.1", 5) == (Address{0x7f000001, 5}));
