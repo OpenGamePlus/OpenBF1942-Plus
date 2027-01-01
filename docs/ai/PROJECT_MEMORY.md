@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Far soldiers move every frame again
+
+- Removed the half pace of far soldiers on phones (the stage "Standing vehicles sleep" below): it could be seen and gave no frames, the graphics chip being the limit. The sleeping vehicles stay: they relieve the desktop and the server too.
+
 ## 2027-01-01 — A phone's frame: the chip after all
 
 - Correction to the two stages below: the run "at half the lines" had drawn 720, its option never reached the app. Drawn at 360 lines both levels reach the screen's 55 Hz, so the graphics chip is the limit at 720; the sleeping vehicles and the far soldiers' half pace save processor time (El Alamein's worst game step 7.8 to 4.9 ms) and no frame time.

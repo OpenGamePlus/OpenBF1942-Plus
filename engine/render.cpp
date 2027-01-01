@@ -544,8 +544,6 @@ struct Animated {
     bool was_held = false;                   // dead
     bool half = false;                       // without legs
     float posed = -1;                        // when
-    unsigned turn = 2;                       // a soldier: the frames, even or odd, it is posed in when far
-    float skinned = -1;                      // when its mesh last followed
 };
 
 // Tree mesh: all three groups share one buffer; group 3 sprites carry corner offsets.
@@ -601,7 +599,6 @@ struct Renderer::Impl {
     std::map<std::string, std::shared_ptr<Skeleton>> skeletons;  // by path
     TerrainShadow shadow;
     Workers workers;
-    unsigned frame_no = 0;
     Heightmap ground;
     float shadow_ambient[3] = {10, 10, 10}, shadow_fade = 0.5f, sun_flat[2] = {};  // Terrain.ShadowAmbient, ShadowBorderFadeTime; towards the sun on the map
     struct Shade { float pos[3] = {}, light = 255, when = -1; };
@@ -1361,7 +1358,6 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 if (anim_of_item[i] < 0) continue;
                 Animated& a = animated[static_cast<size_t>(anim_of_item[i])];
                 if (a.anims0.empty()) continue;
-                a.turn = static_cast<unsigned>(&sv - soldiers.data()) % 2;
                 a.phase = static_cast<float>(sv.first % 17) / 17;  // one for all its parts: apart, the hands slid along the gun
                 a.anims = a.anims0, a.hold = sv.hold, a.upper_speed = 0, a.upper_hold = res.upper_hold, a.span = res.span;
                 a.lower_speed = 0, a.lower_hold = sv.lower_hold;
@@ -1391,7 +1387,6 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             const float n = static_cast<float>(an.frames);
             return once ? std::clamp(cycles, 0.0f, 1.0f) * std::max(n - 1.01f, 0.0f) : (cycles - std::floor(cycles)) * n;
         };
-        ++frame_no;
         std::vector<Animated*> posed;
         const Animated* lead = nullptr;  // the last one posed: a soldier's parts share skeleton, animations and time
         std::vector<const Animation*> lead_list;
@@ -1403,12 +1398,6 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
             if (dx * dx + dz * dz > 300.f * 300.f) continue;
             // out of sight, and its shadow too (cast_shadows: to 50 m, under 10 m high, the sun never low)
             if (!ball_in_view(vp, scene[a.item].world.m + 12, dx * dx + dz * dz > 60.f * 60.f ? 6 : 12)) continue;
-            // Far soldiers move their limbs every other frame, half of them in each; through a scope 40 m are farther
-            if (const float near_by = 40 * std::tan(0.5f) / std::tan(cam.fov / 2), since = seconds - a.skinned;
-                quality.far_models && a.turn == frame_no % 2 && dx * dx + dz * dz > near_by * near_by && since >= 0 && since < 0.06f) {
-                a.posed = seconds;
-                continue;
-            }
             std::vector<const Animation*> list;
             for (auto& an : a.anims) list.push_back(an.get());
             std::vector<float> frames(list.size(), 0.0f);
@@ -1431,7 +1420,7 @@ void Renderer::Impl::draw(const std::vector<DrawItem>& scene, const Camera& cam,
                 a.bones = std::move(world);
                 lead = &a, lead_list = std::move(list), lead_frames = std::move(frames);
             }
-            a.posed = a.skinned = seconds;
+            a.posed = seconds;
             posed.push_back(&a);
         }
         const std::function<void(size_t)> skin = [&](size_t n) {
