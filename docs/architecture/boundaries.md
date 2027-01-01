@@ -11,7 +11,7 @@
 | `engine/conscript.*` | CON interpreter (port of `tools/conscript.py`) | `vfs` |
 | `engine/sm.*` | static meshes, `.rs` shaders | `conscript` (`lower`) |
 | `engine/tm.*` | tree meshes | std only |
-| `engine/anim.*` | skeletons, skins, animations, pose, skinning | `mat` |
+| `engine/anim.*` | skeletons, skins, animations, pose, skinning; the animation states from the scripts and how one leads to the next | `mat` |
 | `engine/mat.h` | 4x4 matrices, game rotation convention | std only |
 | `engine/scene.*` | instances → mesh paths + world matrices | `conscript`, `vfs`, `mat` |
 | `engine/damage.*` | MaterialManager damage table | std only |
@@ -42,8 +42,8 @@
 | `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `conscript` |
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | std only |
 | `engine/profile.*` | player profiles in the install's `Settings` (read, created, used, deleted through temporary files) and the menu's `Profile/…`, sound and mouse option calls | `controls` (`con_arg`), `meme`, `menu` (types), `std::filesystem` |
-| `engine/hostgame.*` | the menu's CREATE GAME: its lists, `ServerSettings.con` and `maplist.con`, the options `obf_server` is started with (`obf_mapview` starts it) |
-| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `render`, `sound`, `controls`, `touch`, `menu`, `profile`, `update`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
+| `engine/hostgame.*` | the menu's CREATE GAME: its lists, `ServerSettings.con` and `maplist.con`, the options `obf_server` is started with (`obf_mapview` starts it) | `menu`, `profile`, `controls`, `vfs` |
+| `engine/mapview.cpp` | executable: arguments, window, input, audio device, loop; `--menu` the front end; `--connect` a game on a server | `game`, `netgame`, `netconn`, `query`, `render`, `sound`, `bink`, `controls`, `touch`, `menu`, `spawnscreen`, `hostgame`, `profile`, `update`, the loaders (`vfs`, `conscript`, `terrain`, `scene`), SDL2 |
 | `engine/sim.cpp` | executable `obf_sim`: the game without window or GL; `--net` a server and clients in one process | `game`, `netgame`, `conscript` |
 | `engine/server.cpp` | executable `obf_server`: dedicated server and test client, headless | `game`, `netgame`, `netconn`, `vfs`, `conscript` |
 | `tools/*.py` | Python reference implementations | `rfa` ← `conscript` ← `sm`, `tm`, `anim`, `pathfinding`, `meme`, `bfnet` |

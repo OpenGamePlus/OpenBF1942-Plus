@@ -16,13 +16,13 @@
 
 ## Commits
 
-- Work goes to the `dev` branch, pull requests too. `main` holds what is released: it moves only at a release, by a fast-forward to `dev`.
+- Work goes to the `dev` branch, pull requests too. `main` holds what is released: it moves at a release, by a fast-forward to `dev`; between releases only for documents and issue forms that people need before the next (GitHub shows those of `main`), with the maintainer's yes and nothing else on `dev`.
 - Imperative subject, body says why. One topic per commit; code and the docs it affects together.
 
 ## Releases
 
 - Version tags `vMAJOR.MINOR.PATCH`; `0.x` until it is stable; the README says how far it is (alpha since v0.6.0) and the number does not.
-- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once both are built they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `dev` that touches the packaging, it builds both as artifacts only.
+- Pushing a `v*` tag runs `.github/workflows/release.yml`. On Windows: build, engine tests, then a zip (`obf_mapview.exe`, its DLLs and the MSVC runtime, `play.bat`, `server.bat` and `README.txt` from `dist/windows/`, the AGPL text and the third-party licences). On Linux (Ubuntu 22.04, for its old glibc): the same, then a `tar.gz` with the two programs, `play.sh`, `server.sh` and `README.txt` from `dist/linux/`; SDL2 and libepoxy come from the player's distribution. Once all are built, Android's too, they are attached to a **draft** release with `dist/release-notes.md`. A maintainer reads the draft and publishes it. Run by hand, or by a push to `dev` that touches the packaging, it builds them as artifacts only.
 - On Android: `android/build.sh` with the tag as `OBF_VERSION`, signed with the maintainer's key from the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEY_PASS`. Without them a tag fails: an app signed with another key cannot update the one people have. Run by hand it is signed with a passing key, and does not install over a release.
 - To release: run the workflow by hand on `dev` and try its packages, then `git switch main && git merge --ff-only dev`, tag there, and push both.
 - Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does, and each package has been tried once on its system with a real install.

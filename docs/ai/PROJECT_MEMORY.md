@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Documents brought up to v0.7.0
+
+- v0.7.0 is out, with Android and the first outside contribution (pull request 2). It stays a while, for people to report; the bug form asks for the phone now.
+- Several documents lagged behind: our client has entered an internet server, the original has followed a change of level, nothing is drawn beyond the view distance, ways are found on threads. Checked against the code and the stages below.
+- `main` may move between releases for documents and issue forms alone: GitHub shows the forms of `main`.
+
 ## 2027-01-01 — Bolt-action rifles cycle their bolt after firing
 
 - Bolt-action rifles (`No4`, `K98`, sniper and prone states) did not cycle their bolt between shots: retail `AnimationStatesShoot.con` chains `Ub_Fire*` into `Ub_StandReload*` via `setActiveState` + `addTransitionWhenDone`, and `AnimationStatesReload.con` binds the weapon skeleton via `setOtherState c_AsmWeaponState WeaponReload*` before `addAnimation`.

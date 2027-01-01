@@ -62,7 +62,7 @@
 
 **Linux** (x86-64; a partir da v0.5.1): descompacte o `linux-x86_64.tar.gz`, instale SDL2 e libepoxy pela sua distribuição (`sudo apt install libsdl2-2.0-0 libepoxy0`) e execute `./play.sh`, ou `./server.sh` para o servidor; o resto é como no Windows. Ninguém o testou ainda em um desktop Linux: conte para nós.
 
-**Android** (experimental; ARM de 64 bits, Android 8 ou mais recente; a partir da v0.7.0): copie sua pasta do Battlefield 1942 para o telefone, instale o `.apk` em [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (o Android pede para permitir apps de fora da loja) e, na primeira vez, escolha essa pasta. O app faz sua própria cópia de `Mods`, então precisa do mesmo espaço de novo; depois você pode apagar a sua. Ele abre o mesmo menu e é jogado com botões na tela, que EDIT permite mover. Testado em um único telefone: conte como foi no seu.
+**Android** (experimental; ARM de 64 bits, Android 8 ou mais recente; a partir da v0.7.0): copie sua pasta do Battlefield 1942 para o telefone, instale o `.apk` em [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (o Android pede para permitir apps de fora da loja) e, na primeira vez, escolha essa pasta. O app faz sua própria cópia de `Mods`, então precisa do mesmo espaço de novo; depois você pode apagar a sua. Ele abre o mesmo menu e é jogado com botões na tela, que EDIT permite mover. Testado em um único telefone: [conte como foi no seu](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose).
 
 **O jogo original no nosso servidor** (procuram-se testadores): execute o `server.bat` do zip e depois, em um prompt de comando na sua pasta do Battlefield 1942, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (de outro PC, o endereço do PC servidor). Use-o em casa ou com pessoas de confiança, não como servidor público. Uma pessoa jogou em Berlin, El Alamein, Midway e Kursk, com aviões e navios; outros mapas e vários jogadores ao mesmo tempo ainda não foram testados: [conte como foi](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), com o `server.log` que ele grava.
 
@@ -101,8 +101,8 @@ A ordem, com os motivos e os critérios de saída, está em [docs/roadmap/roadma
 4. **Soldados e armas completos** (quase feito), **tripulações de veículos** (terra, mar e pilotos feitos), **efeitos** (partículas e destroços em chamas feitos).
 5. **Fidelidade**: medir o original e calibrar (velocidades de tanques e soldados feitas).
 6. **Modos de jogo** (feito: os cinco modos, limite de tempo, rotação), **menus** (o menu principal funciona, exceto a campanha).
-7. **Rede**: servidor e cliente próprios (o jogo original entra no nosso servidor e joga em quatro mapas), depois o nosso cliente em servidores originais (entra e joga a pé e em tanques em Berlin e El Alamein; por agora só em servidores em modo LAN e sem verificação de conteúdo).
-8. **Renderização**, **distribuição** (pacotes para Windows e Linux a cada versão; widescreen, mods).
+7. **Rede**: servidor e cliente próprios (o jogo original entra no nosso servidor e joga em quatro mapas), depois o nosso cliente em servidores originais (entra e joga a pé e em tanques em Berlin e El Alamein; pela internet entrou em um, com a chave do jogo instalado; por agora só em servidores sem verificação de conteúdo).
+8. **Renderização**, **distribuição** (pacotes para Windows, Linux e, de forma experimental, Android a cada versão; widescreen, mods).
 
 ## Para colaboradores
 
@@ -119,7 +119,7 @@ ctest --test-dir build
 # -> build/obf_mapview (janela), build/obf_sim (sem janela), build/obf_server (servidor)
 ```
 
-No Windows: MSVC (Visual Studio 2019 Build Tools ou posterior) com vcpkg; os comandos exatos estão no [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands).
+No Windows: MSVC (Visual Studio 2019 Build Tools ou posterior) com vcpkg; os comandos exatos estão no [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands). O app de Android é compilado com `android/build.sh`; o que ele precisa também está lá.
 
 <details>
 <summary><b>Ferramentas em Python</b></summary>
@@ -143,6 +143,7 @@ python3 tools/check_docs.py            # verificações da documentação
 | Caminho | Conteúdo |
 |---|---|
 | `engine` | O motor em C++: arquivos compactados, scripts, malhas, terreno, animação, física, regras de jogo, IA, áudio, HUD, renderizador e os executáveis |
+| `android` | O app de Android: suas telas em Java e o script que o compila |
 | `tools` | Leitores dos formatos em Python, o verificador de documentação e seus testes |
 | `docs/formats` | As especificações dos formatos de arquivo e de rede |
 | `docs/architecture` | Camadas, fronteiras e as decisões de arquitetura (ADRs) |

@@ -62,7 +62,7 @@
 
 **Linux** (x86-64; ab v0.5.1): Entpacke das `linux-x86_64.tar.gz`, installiere SDL2 und libepoxy aus deiner Distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) und starte `./play.sh` oder `./server.sh` für den Server; der Rest ist wie unter Windows. Auf einem Linux-Desktop hat es noch niemand ausprobiert: Erzähl uns davon.
 
-**Android** (experimentell; 64-Bit-ARM, Android 8 oder neuer; ab v0.7.0): Kopiere deinen Battlefield-1942-Ordner auf das Telefon, installiere die `.apk` von [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android fragt, ob Apps von außerhalb des Stores erlaubt sind) und wähle beim ersten Mal diesen Ordner. Die App legt eine eigene Kopie von `Mods` an und braucht dafür noch einmal so viel Platz; danach kannst du deine löschen. Sie öffnet dasselbe Menü und wird mit Tasten auf dem Bildschirm gespielt, die sich mit EDIT verschieben lassen. Auf einem einzigen Telefon ausprobiert: Erzähl uns von deinem.
+**Android** (experimentell; 64-Bit-ARM, Android 8 oder neuer; ab v0.7.0): Kopiere deinen Battlefield-1942-Ordner auf das Telefon, installiere die `.apk` von [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android fragt, ob Apps von außerhalb des Stores erlaubt sind) und wähle beim ersten Mal diesen Ordner. Die App legt eine eigene Kopie von `Mods` an und braucht dafür noch einmal so viel Platz; danach kannst du deine löschen. Sie öffnet dasselbe Menü und wird mit Tasten auf dem Bildschirm gespielt, die sich mit EDIT verschieben lassen. Auf einem einzigen Telefon ausprobiert: [Erzähl uns von deinem](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose).
 
 **Das Originalspiel auf unserem Server** (Tester gesucht): Starte `server.bat` aus dem Zip und dann in einer Eingabeaufforderung in deinem Battlefield-1942-Ordner `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (von einem anderen PC aus die Adresse des Server-PCs). Nur zu Hause oder mit Leuten verwenden, denen du vertraust, nicht als öffentlichen Server. Eine Person hat es auf Berlin, El Alamein, Midway und Kursk gespielt, mit Flugzeugen und Schiffen; andere Karten und mehrere Spieler gleichzeitig sind noch nicht ausprobiert: [Sag uns, wie es läuft](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), mit der `server.log`, die es schreibt.
 
@@ -101,8 +101,8 @@ Die Reihenfolge, mit den Begründungen und Abschlusskriterien, steht in [docs/ro
 4. **Vollständige Soldaten und Waffen** (größtenteils erledigt), **Fahrzeugbesatzungen** (Land, See und Piloten erledigt), **Effekte** (Partikel und brennende Wracks erledigt).
 5. **Originaltreue**: das Original messen und kalibrieren (Geschwindigkeiten von Panzern und Soldaten erledigt).
 6. **Spielmodi** (erledigt: die fünf Modi, Zeitlimit, Rotation), **Menüs** (das Hauptmenü funktioniert bis auf die Kampagne).
-7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß und in Panzern auf Berlin und El Alamein; bisher nur Server im LAN-Modus ohne Inhaltsprüfung).
-8. **Rendering**, **Verteilung** (Pakete für Windows und Linux zu jedem Release; Breitbild, Mods).
+7. **Netzwerk**: eigener Server und Client (das Originalspiel tritt unserem Server bei und spielt auf vier Karten), dann unser Client auf Originalservern (er tritt bei und spielt zu Fuß und in Panzern auf Berlin und El Alamein; über das Internet kam er auf einen Server, mit dem CD-Key des installierten Spiels; bisher nur Server ohne Inhaltsprüfung).
+8. **Rendering**, **Verteilung** (Pakete für Windows, Linux und experimentell Android zu jedem Release; Breitbild, Mods).
 
 ## Für Mitwirkende
 
@@ -119,7 +119,7 @@ ctest --test-dir build
 # -> build/obf_mapview (Fenster), build/obf_sim (ohne Fenster), build/obf_server (Server)
 ```
 
-Unter Windows: MSVC (Visual Studio 2019 Build Tools oder neuer) mit vcpkg; die genauen Befehle stehen in [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands).
+Unter Windows: MSVC (Visual Studio 2019 Build Tools oder neuer) mit vcpkg; die genauen Befehle stehen in [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands). Die Android-App baut `android/build.sh`; was es dafür braucht, steht ebenfalls dort.
 
 <details>
 <summary><b>Python-Werkzeuge</b></summary>
@@ -143,6 +143,7 @@ python3 tools/check_docs.py            # Dokumentationsprüfungen
 | Pfad | Inhalt |
 |---|---|
 | `engine` | Die C++-Engine: Archive, Skripte, Meshes, Gelände, Animation, Physik, Spielregeln, KI, Audio, HUD, Renderer und die ausführbaren Dateien |
+| `android` | Die Android-App: ihre Bildschirme in Java und das Skript, das sie baut |
 | `tools` | Python-Leser für die Formate, der Dokumentationsprüfer und ihre Tests |
 | `docs/formats` | Die Spezifikationen der Datei- und Netzwerkformate |
 | `docs/architecture` | Schichten, Grenzen und die Architekturentscheidungen (ADRs) |

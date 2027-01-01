@@ -62,7 +62,7 @@
 
 **Linux** (x86-64; from v0.5.1): unpack the `linux-x86_64.tar.gz`, install SDL2 and libepoxy from your distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) and run `./play.sh`, or `./server.sh` for the server; the rest is as on Windows. Not yet tried by a person on a Linux desktop: tell us.
 
-**Android** (experimental; 64-bit ARM, Android 8 or newer; from v0.7.0): copy your Battlefield 1942 folder to the phone, install the `.apk` from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android asks you to allow apps from outside its store) and, the first time, choose that folder. The app copies `Mods` for itself, so it needs as much room again; afterwards you can delete yours. It opens the same menu, and is played with buttons on the screen, which EDIT moves. Tried on one phone: tell us about yours.
+**Android** (experimental; 64-bit ARM, Android 8 or newer; from v0.7.0): copy your Battlefield 1942 folder to the phone, install the `.apk` from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android asks you to allow apps from outside its store) and, the first time, choose that folder. The app copies `Mods` for itself, so it needs as much room again; afterwards you can delete yours. It opens the same menu, and is played with buttons on the screen, which EDIT moves. Tried on one phone: [tell us about yours](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose).
 
 **The original game on our server** (testers wanted): run `server.bat` from the zip, then, in a command prompt in your Battlefield 1942 folder, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (from another PC, the server PC's address). Use it at home or with people you trust, not as a public server. One person has played it on Berlin, El Alamein, Midway and Kursk, with aircraft and ships; other levels and several players at once have not been tried: [tell us how it goes](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), with the `server.log` it writes.
 
@@ -101,8 +101,8 @@ The order, with the reasons and exit checks, is in [docs/roadmap/roadmap.md](doc
 4. **Complete soldiers and weapons** (mostly done), **vehicle crews** (land, sea and pilots done), **effects** (particles and burning wrecks done).
 5. **Fidelity**: measure the original and calibrate (tank and soldier speeds done).
 6. **Game modes** (done: the five modes, time limit, rotation), **menus** (the main menu works but for the campaign).
-7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on foot and in tanks on Berlin and El Alamein; servers in LAN mode without the content check only, so far).
-8. **Rendering**, **distribution** (Windows and Linux packages on every release; widescreen, mods).
+7. **Network**: our own server and client (the original game joins our server and plays on four levels), then our client on original servers (it joins and plays on foot and in tanks on Berlin and El Alamein; over the internet it has entered one, with the CD key of the installed game; only servers without the content check, so far).
+8. **Rendering**, **distribution** (Windows, Linux and experimental Android packages on every release; widescreen, mods).
 
 ## For contributors
 
@@ -119,7 +119,7 @@ ctest --test-dir build
 # -> build/obf_mapview (window), build/obf_sim (headless), build/obf_server (server)
 ```
 
-On Windows: MSVC (Visual Studio 2019 Build Tools or later) with vcpkg; the exact commands are in [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands).
+On Windows: MSVC (Visual Studio 2019 Build Tools or later) with vcpkg; the exact commands are in [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands). The Android app is built by `android/build.sh`; what it needs is there too.
 
 <details>
 <summary><b>Python tools</b></summary>
@@ -143,6 +143,7 @@ python3 tools/check_docs.py            # documentation checks
 | Path | Contents |
 |---|---|
 | `engine` | The C++ engine: archives, scripts, meshes, terrain, animation, physics, game rules, AI, audio, HUD, renderer, and the executables |
+| `android` | The Android app: its screens in Java, and the script that builds it |
 | `tools` | Python readers for the formats, the documentation checker and their tests |
 | `docs/formats` | The file and network format specifications |
 | `docs/architecture` | Layers, boundaries and the architecture decisions (ADRs) |

@@ -62,7 +62,7 @@
 
 **Linux** (x86-64 ; à partir de la v0.5.1) : décompressez le `linux-x86_64.tar.gz`, installez SDL2 et libepoxy depuis votre distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) et lancez `./play.sh`, ou `./server.sh` pour le serveur ; le reste est comme sous Windows. Personne ne l'a encore essayé sur un bureau Linux : dites-nous.
 
-**Android** (expérimental ; ARM 64 bits, Android 8 ou plus récent ; à partir de la v0.7.0) : copiez votre dossier Battlefield 1942 sur le téléphone, installez le `.apk` depuis [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android demande d'autoriser les applications hors de sa boutique) et, la première fois, choisissez ce dossier. L'application fait sa propre copie de `Mods` : il faut donc autant de place une seconde fois ; vous pouvez ensuite supprimer la vôtre. Elle ouvre le même menu et se joue avec des boutons à l'écran, que EDIT permet de déplacer. Essayé sur un seul téléphone : dites-nous ce qu'il en est sur le vôtre.
+**Android** (expérimental ; ARM 64 bits, Android 8 ou plus récent ; à partir de la v0.7.0) : copiez votre dossier Battlefield 1942 sur le téléphone, installez le `.apk` depuis [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases) (Android demande d'autoriser les applications hors de sa boutique) et, la première fois, choisissez ce dossier. L'application fait sa propre copie de `Mods` : il faut donc autant de place une seconde fois ; vous pouvez ensuite supprimer la vôtre. Elle ouvre le même menu et se joue avec des boutons à l'écran, que EDIT permet de déplacer. Essayé sur un seul téléphone : [dites-nous ce qu'il en est sur le vôtre](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose).
 
 **Le jeu original sur notre serveur** (testeurs bienvenus) : lancez `server.bat` depuis le zip puis, dans une invite de commandes ouverte dans votre dossier Battlefield 1942, `BF1942.exe +restart 1 +game bf1942 +joinServer 127.0.0.1:14567 +isInternet 0` (depuis un autre PC, l'adresse du PC serveur). À utiliser chez vous ou avec des gens de confiance, pas comme serveur public. Une personne y a joué sur Berlin, El Alamein, Midway et Kursk, avec avions et navires ; les autres cartes et plusieurs joueurs à la fois n'ont pas été essayés : [dites-nous ce que ça donne](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose), avec le `server.log` qu'il écrit.
 
@@ -101,8 +101,8 @@ L'ordre, avec les raisons et les critères de sortie, se trouve dans [docs/roadm
 4. **Soldats et armes complets** (en grande partie fait), **équipages de véhicules** (terre, mer et pilotes faits), **effets** (particules et épaves en flammes faites).
 5. **Fidélité** : mesurer l'original et calibrer (vitesses des chars et des soldats faites).
 6. **Modes de jeu** (fait : les cinq modes, limite de temps, rotation), **menus** (le menu principal fonctionne, sauf la campagne).
-7. **Réseau** : notre propre serveur et client (le jeu original rejoint notre serveur et joue sur quatre cartes), puis notre client sur des serveurs originaux (il rejoint et joue à pied et en char sur Berlin et El Alamein ; pour l'instant seulement les serveurs en mode LAN sans contrôle du contenu).
-8. **Rendu**, **distribution** (des paquets Windows et Linux à chaque version ; écran large, mods).
+7. **Réseau** : notre propre serveur et client (le jeu original rejoint notre serveur et joue sur quatre cartes), puis notre client sur des serveurs originaux (il rejoint et joue à pied et en char sur Berlin et El Alamein ; par internet il est entré sur un serveur, avec la clé du jeu installé ; pour l'instant seulement les serveurs sans contrôle du contenu).
+8. **Rendu**, **distribution** (des paquets Windows, Linux et, à titre expérimental, Android à chaque version ; écran large, mods).
 
 ## Pour les contributeurs
 
@@ -119,7 +119,7 @@ ctest --test-dir build
 # -> build/obf_mapview (fenêtre), build/obf_sim (sans affichage), build/obf_server (serveur)
 ```
 
-Sous Windows : MSVC (Visual Studio 2019 Build Tools ou plus récent) avec vcpkg ; les commandes exactes sont dans [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands).
+Sous Windows : MSVC (Visual Studio 2019 Build Tools ou plus récent) avec vcpkg ; les commandes exactes sont dans [SYSTEM_SUMMARY](docs/ai/SYSTEM_SUMMARY.md#commands). L'application Android se compile avec `android/build.sh` ; ce qu'il lui faut y est aussi.
 
 <details>
 <summary><b>Outils Python</b></summary>
@@ -143,6 +143,7 @@ python3 tools/check_docs.py            # vérifications de la documentation
 | Chemin | Contenu |
 |---|---|
 | `engine` | Le moteur C++ : archives, scripts, maillages, terrain, animation, physique, règles du jeu, IA, audio, HUD, moteur de rendu, et les exécutables |
+| `android` | L'application Android : ses écrans en Java et le script qui la compile |
 | `tools` | Lecteurs Python pour les formats, le vérificateur de documentation et leurs tests |
 | `docs/formats` | Les spécifications des formats de fichiers et de réseau |
 | `docs/architecture` | Couches, frontières et décisions d'architecture (ADR) |
