@@ -10,6 +10,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "conscript.h"
@@ -664,6 +665,7 @@ private:
     const VehicleDef* def_for(const std::string& name);
     float ground(float x, float z) const;
     // Infantry route from pos to (gx, gz); from a blocked cell it first leaves by the nearest free cell in sight.
+    int routes_left_ = 0;  // ways to look for in this step: at a round's start every bot wants one, and all at once the game stood still
     std::vector<float> route(int ch, const float pos[3], float gx, float gz) const;
     void add_vehicle(const std::string& name, Mat4 world, int team = 0);
     const ConObject* object_template(const std::string& n) const;
@@ -773,6 +775,8 @@ private:
     void fly(Bot& b, float t, const float* target);
     int want_plane(size_t vi) const;  // the bot walking to that aircraft, or -1
     bool runway_clear(size_t vi) const;  // nothing parked straight ahead of that aircraft
+    std::map<std::tuple<std::string, bool (*)(const std::string&), bool>, ObjectPlan> plans_;
+    const ObjectPlan& tree_at(const std::string& name, const Mat4& world, bool (*hide)(const std::string&) = nullptr, bool wreck = false, const JointFn& joint = nullptr);
     void refresh_muzzles(Veh& v);
     void place_guns(Veh& v, const std::vector<Node>& nodes, const std::vector<DrawItem>& parts);
     void volley(Veh& v, size_t s, bool alt, int tm, int number, float astray = 0);  // one shot of all guns on a trigger; astray: more deviation

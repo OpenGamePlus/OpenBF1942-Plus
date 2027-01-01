@@ -2420,10 +2420,16 @@ void Game::seat_crews() {
 }
 
 void Game::refresh_muzzles(Veh& v) {  // as pose() does, for runs that do not draw
-    std::vector<Node> nodes;
-    std::vector<DrawItem> parts = build_object(con, vfs, v.name, phys.transform(v.id), skipped,
-                                               [&](const std::string& n, int o) { return phys.joint(v.id, n, o); }, nullptr, false, &nodes);
-    place_guns(v, nodes, parts);
+    const ObjectPlan& plan = tree_at(v.name, phys.transform(v.id), nullptr, false, [&](const std::string& n, int o) { return phys.joint(v.id, n, o); });
+    place_guns(v, plan.nodes, plan.items);
+}
+
+// The object's tree at `world`; good until the next call for the same object.
+const ObjectPlan& Game::tree_at(const std::string& name, const Mat4& world, bool (*hide)(const std::string&), bool wreck, const JointFn& joint) {
+    const auto [it, anew] = plans_.try_emplace({name, hide, wreck});
+    if (anew) it->second = plan_object(con, vfs, name, skipped, hide, wreck);
+    it->second.place(world, joint);
+    return it->second;
 }
 
 // Seats may hold the same weapon (a destroyer's front and rear turrets): each takes its own visit of the template.
@@ -2749,7 +2755,8 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         return disembark(v, t);
     }
     if (stuck) b.reverse_until = t + 3, b.replan_at = 0;
-    if (grid.n > 0 && (gi != b.path_goal || (stuck && t >= b.replan_at))) {
+    if (grid.n > 0 && routes_left_ > 0 && (gi != b.path_goal || (stuck && t >= b.replan_at))) {
+        --routes_left_;
         b.path = nav_path(grid, b.pos[0], b.pos[2], gp[0], gp[2]);
         b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;
     }
@@ -2868,6 +2875,7 @@ void Game::fly(Bot& b, float t, const float* target) {
 
 void Game::think(float t, float step) {
     move_spawns();
+    routes_left_ = 2;
     if (sai_on && !game.winner) {
         std::vector<Sai::Unit> units;
         for (size_t i = 0; i < bots.size(); ++i)
@@ -3222,7 +3230,10 @@ void Game::think(float t, float step) {
             stuck = mx * mx + mz * mz < 4;
             b.check_at = t + 2, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];
         }
-        if (nav.n > 0 && (gi != b.path_goal || ((stuck || hunting) && t >= b.replan_at))) {
+        const bool lost = nav.n > 0 && (gi != b.path_goal || ((stuck || hunting) && t >= b.replan_at));
+        if (lost && routes_left_ <= 0) b.check_at = stuck ? t : b.check_at;  // in the next step; on along the old way until then
+        else if (lost) {
+            --routes_left_;
             b.path = route(b.ch, b.pos, gpos[0], gpos[2]);
             b.waypoint = 0, b.path_goal = gi, b.replan_at = t + 5;
             stuck = stuck && b.path.empty();
@@ -3733,16 +3744,15 @@ void Game::pose() {
         scene[fi.item].world = fi.flag < game.flags.size() && game.flags[fi.flag].team == scene[fi.item].team ? fi.world : hidden;
     for (size_t k = 0; k < game.ctf.size() && k < ctf_items_.size(); ++k) {
         const CtfFlag& f = game.ctf[k];
-        std::vector<DrawItem> parts = build_object(con, vfs, f.tmpl, translate(f.pos[0], f.pos[1], f.pos[2]), skipped);
+        const std::vector<DrawItem>& parts = tree_at(f.tmpl, translate(f.pos[0], f.pos[1], f.pos[2])).items;
         for (size_t i = 0; i < parts.size() && i < ctf_items_[k].second; ++i) scene[ctf_items_[k].first + i].world = parts[i].world;
     }
     for (Veh& v : vehicles) {
         Mat4 t = phys.transform(v.id);
         bool mine = static_cast<int>(&v - vehicles.data()) == cur && !v.wrecked;
-        std::vector<Node> nodes;
-        std::vector<DrawItem> parts = build_object(con, vfs, v.name, v.wrecked ? hidden : t, skipped,
-                                                   [&](const std::string& n, int o) { return phys.joint(v.id, n, o); },
-                                                   nullptr, false, &nodes);
+        const ObjectPlan& plan = tree_at(v.name, v.wrecked ? hidden : t, nullptr, false, [&](const std::string& n, int o) { return phys.joint(v.id, n, o); });
+        const std::vector<Node>& nodes = plan.nodes;
+        const std::vector<DrawItem>& parts = plan.items;
         place_guns(v, nodes, parts);
         std::set<std::string> own;  // the nodes of the player's seat
         if (mine) {  // the seat's eye: the first Camera below its PlayerControlObject, not inside another seat's
@@ -3794,7 +3804,7 @@ void Game::pose() {
         }
         if (!v.wrecked && !v.wreck_shown) continue;  // hidden already
         v.wreck_shown = v.wrecked;
-        std::vector<DrawItem> wreck = build_object(con, vfs, v.name, v.wrecked ? t : hidden, skipped, nullptr, nullptr, true);
+        const std::vector<DrawItem>& wreck = tree_at(v.name, v.wrecked ? t : hidden, nullptr, true).items;
         for (size_t i = 0; i < wreck.size() && i < v.wreck_parts; ++i) scene[v.wreck_first + i].world = wreck[i].world;
     }
     cam.roll = 0;
@@ -3842,7 +3852,7 @@ void Game::pose() {
         const Seat* in_seat = gunner_view ? nullptr : shown_seat(cur, seat);
         Mat4 w = in_seat ? seated(cur, *in_seat)
                  : cur >= 0 || fp || (player_dead && !player_life_) ? translate(0, -10000, 0) : translate(p[0], p[1], p[2]) * rotation_ypr(cam.yaw * 57.29578f, 0, 0);
-        std::vector<DrawItem> parts = build_object(con, vfs, soldier_tmpl, w, skipped, nullptr, hide_1p);
+        const std::vector<DrawItem>& parts = tree_at(soldier_tmpl, w, hide_1p).items;
         for (size_t i = 0; i < parts.size() && i < sol_parts; ++i) scene[sol_first + i].world = parts[i].world;
         if (phys.character_on_ground(player) || cur >= 0) {  // in the air: keep the last state
             const char* base = posture == 2 ? "lb_lie" : posture == 1 ? "lb_crouch" : "";
@@ -3870,7 +3880,7 @@ void Game::pose() {
         Mat4 eye = translate(p[0], p[1] + eye_height(), p[2]) * rotation_ypr(cam.yaw * 57.29578f, -cam.pitch * 57.29578f, 0);
         // through a scope the arms and weapon are not drawn (shortcut: soldierZoomPosition, the zoomed weapon's offset, is not applied)
         Mat4 rig = fp && !(zoom_view() && !hand.scope.empty()) ? eye * translate(hands[0] + hand.cam_pos[0], hands[1] + hand.cam_pos[1], hands[2] + hand.cam_pos[2]) : translate(0, -10000, 0);
-        std::vector<DrawItem> fparts = build_object(con, vfs, soldier_tmpl, rig, skipped, nullptr, hide_3p);
+        const std::vector<DrawItem>& fparts = tree_at(soldier_tmpl, rig, hide_3p).items;
         for (size_t i = 0; i < fparts.size() && i < fp_parts; ++i) scene[fp_first + i].world = fparts[i].world;
         if (fp) {
             SoldierView mine = me;
@@ -3886,7 +3896,7 @@ void Game::pose() {
             bool open = cur < 0 && phys.parachute_open(player);
             // The model's origin is its harness: at the shoulders (1.3 m, fitted by eye on a screenshot).
             Mat4 cw = open ? translate(p[0], p[1] + 1.3f, p[2]) * rotation_ypr(cam.yaw * 57.29578f, 0, 0) : translate(0, -10000, 0);
-            std::vector<DrawItem> cp = build_object(con, vfs, "Parachute", cw, skipped);
+            const std::vector<DrawItem>& cp = tree_at("Parachute", cw).items;
             for (size_t i = 0; i < cp.size() && i < chute_parts; ++i) scene[chute_first + i].world = cp[i].world;
         }
         if (fp) {
@@ -3901,8 +3911,7 @@ void Game::pose() {
         const Seat* bseat = b.dead ? nullptr : shown_seat(b.veh, b.vseat);
         Mat4 bw = bseat ? seated(b.veh, *bseat)
                   : b.veh >= 0 ? translate(0, -10000, 0) : translate(b.pos[0], b.pos[1], b.pos[2]) * rotation_ypr(b.yaw, 0, 0);
-        std::vector<DrawItem> parts = build_object(con, vfs, b.tmpl, bw,
-                                                   skipped, nullptr, hide_1p);
+        const std::vector<DrawItem>& parts = tree_at(b.tmpl, bw, hide_1p).items;
         for (size_t i = 0; i < parts.size() && i < b.parts; ++i) scene[b.first + i].world = parts[i].world;
         SoldierView v;
         bool side = on_sidearm(b, now);

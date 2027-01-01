@@ -41,6 +41,8 @@ struct Builder {
     std::map<std::string, int> seen;  // template visits by name: the occurrence index passed to joint
     std::string label;                // the level instance's setName, for the spawner it places directly
     std::vector<Node>* nodes = nullptr;
+    std::vector<size_t>* item_nodes = nullptr;  // with nodes
+    int parent = -1;                            // with nodes: the one being visited
 
     const ConObject* find(const std::string& sub, const std::string& name) const {
         auto s = con.templates.find(sub);
@@ -80,6 +82,7 @@ struct Builder {
                     if (sm.size() > 32 && sm[0] == 10 && sm[32]) lm = own;
                 }
                 out.push_back({p, world, type == "animatedmesh" ? skin : "", anim.skeleton, anim.states, lm, owner, anim.spawned, anim.spawn, anim.bone, team, {}, {}, anim.cockpit});
+                if (item_nodes) item_nodes->push_back(static_cast<size_t>(parent));
                 for (auto& [k, a] : g->props)
                     if (k == "texturefademaxdist" && !a.empty()) out.back().fade = std::max(static_cast<float>(std::atof(a[0].c_str())), 1.0f);
                     else if (k == "setloddistance" && a.size() > 1)
@@ -93,14 +96,23 @@ struct Builder {
         ++skipped["missing mesh file"];
     }
 
-    void object(const std::string& name, const Mat4& placed, int depth, int team = 0, Anim anim = {}) {
+    void child(const std::string& name, const Mat4& world, const Mat4& move, const Mat4& turn, int depth, const Anim& anim) {
+        object(name, world * move * turn, depth, 0, anim, move, turn);
+    }
+
+    void object(const std::string& name, const Mat4& placed, int depth, int team = 0, Anim anim = {}, const Mat4& move = Mat4::identity(), const Mat4& turn = Mat4::identity()) {
         if (depth > 16) return void(++skipped["template nesting too deep"]);
         if (++calls > 2000000) return void(++skipped["template budget exceeded"]);
         const ConObject* t = find("objecttemplate", name);
         if (!t) return void(++skipped["missing object template"]);
         int occurrence = seen[lower(name)]++;
         const Mat4 world = joint && *joint ? placed * (*joint)(lower(name), occurrence) : placed;
-        if (nodes) nodes->push_back({lower(name), lower(t->type), depth, world});
+        const struct Up {
+            int& parent;
+            int was;
+            ~Up() { parent = was; }
+        } up{parent, parent};
+        if (nodes) nodes->push_back({lower(name), lower(t->type), depth, world, parent, occurrence, move, turn}), parent = static_cast<int>(nodes->size()) - 1;
         if (lower(t->type) == "objectspawner") {
             // setObjectTemplate <team> <template>: show the instance's team, else the first one listed.
             // shortcut: in game the owner of the nearby control point decides; the viewer has no game state.
@@ -195,7 +207,7 @@ struct Builder {
                 Anim ca = anim;
                 ca.cockpit = static_cast<int>(i) + 1;
                 const Child& c = children[i];
-                object(c.name, world * translate(c.pos[0], c.pos[1], c.pos[2]) * rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, 0, ca);
+                child(c.name, world, translate(c.pos[0], c.pos[1], c.pos[2]), rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, ca);
             }
             return;
         }
@@ -210,7 +222,7 @@ struct Builder {
             if (hide && hide(lower(c.name))) continue;
             Anim ca = anim;
             if (!c.bone.empty()) ca.bone = c.bone;
-            object(c.name, world * translate(c.pos[0], c.pos[1], c.pos[2]) * rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, 0, ca);
+            child(c.name, world, translate(c.pos[0], c.pos[1], c.pos[2]), rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, ca);
         }
     }
 };
@@ -254,6 +266,29 @@ std::vector<DrawItem> build_object(const Con& con, const Vfs& vfs, const std::st
     b.object(name, world, 0);
     for (DrawItem& item : b.out) item.casts = b.casts(name);
     return std::move(b.out);
+}
+
+ObjectPlan plan_object(const Con& con, const Vfs& vfs, const std::string& name, std::map<std::string, int>& skipped,
+                       const std::function<bool(const std::string&)>& hide, bool wreck) {
+    ObjectPlan plan;
+    const JointFn none;
+    Builder b{con, vfs, skipped, hide, {}, 0, nullptr, nullptr, true, false, {}, {}};
+    b.nodes = &plan.nodes, b.item_nodes = &plan.item_nodes;
+    b.joint = &none;
+    b.wreck = wreck;
+    b.follow_spawners = false;
+    b.object(name, Mat4::identity(), 0);
+    for (DrawItem& item : b.out) item.casts = b.casts(name);
+    plan.items = std::move(b.out);
+    return plan;
+}
+
+void ObjectPlan::place(const Mat4& world, const JointFn& joint) {
+    for (Node& n : nodes) {
+        n.world = n.parent < 0 ? world : nodes[static_cast<size_t>(n.parent)].world * n.move * n.turn;
+        if (joint) n.world = n.world * joint(n.name, n.nth);
+    }
+    for (size_t i = 0; i < items.size(); ++i) items[i].world = nodes[item_nodes[i]].world;
 }
 
 }  // namespace obf

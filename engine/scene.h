@@ -37,6 +37,8 @@ struct Node {
     std::string name, type;  // lower case
     int depth = 0;
     Mat4 world;
+    int parent = -1, nth = 0;  // in the list; the visit of this name (JointFn's occurrence)
+    Mat4 move, turn;           // setPosition and setRotation under the parent
 };
 
 // What an ObjectSpawner places (the template its team would get) and where.
@@ -65,6 +67,16 @@ std::vector<DrawItem> build_object(const Con& con, const Vfs& vfs, const std::st
                                    std::map<std::string, int>& skipped, const JointFn& joint = nullptr,
                                    const std::function<bool(const std::string&)>& hide = nullptr, bool wreck = false,
                                    std::vector<Node>* nodes = nullptr);
+// The same tree kept, for what is drawn in every frame: place() moves it, as build_object would, without reading the
+// templates again.
+struct ObjectPlan {
+    std::vector<DrawItem> items;
+    std::vector<Node> nodes;
+    std::vector<size_t> item_nodes;  // whose each item is
+    void place(const Mat4& world, const JointFn& joint = nullptr);
+};
+ObjectPlan plan_object(const Con& con, const Vfs& vfs, const std::string& name, std::map<std::string, int>& skipped,
+                       const std::function<bool(const std::string&)>& hide = nullptr, bool wreck = false);
 // "x/y/z" -> 3 floats; atof semantics, missing parts are 0.
 void parse_vec3(const std::string& s, float out[3]);
 

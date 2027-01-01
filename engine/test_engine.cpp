@@ -1451,6 +1451,17 @@ int main() {
         std::vector<Node> nodes;
         std::vector<DrawItem> items = build_object(con, vfs, "Tank", Mat4::identity(), skipped, nullptr, nullptr, false, &nodes);
         assert(items.size() == 2 && items[0].cockpit == 1 && items[1].cockpit == 2);
+        {  // the kept tree moves as a new one would
+            const JointFn joint = [](const std::string& n, int o) { return n == "pit" ? rotation_ypr(30, 5, 0) * translate(0, static_cast<float>(o), 2) : Mat4::identity(); };
+            const Mat4 at = translate(5, 6, 7) * rotation_ypr(40, 10, 3);
+            std::vector<Node> now;
+            const std::vector<DrawItem> want = build_object(con, vfs, "Tank", at, skipped, joint, nullptr, false, &now);
+            ObjectPlan plan = plan_object(con, vfs, "Tank", skipped);
+            plan.place(translate(1, 1, 1)), plan.place(at, joint);
+            assert(plan.items.size() == want.size() && plan.nodes.size() == now.size());
+            for (size_t i = 0; i < want.size(); ++i) assert(std::equal(want[i].world.m, want[i].world.m + 16, plan.items[i].world.m));
+            for (size_t i = 0; i < now.size(); ++i) assert(std::equal(now[i].world.m, now[i].world.m + 16, plan.nodes[i].world.m));
+        }
         assert(items[0].lightmap == "texture/objectlightmaps/out_m1.tga" && items[1].lightmap.empty());  // only where the mesh says so
         assert(items[0].fade == 70 && items[1].fade == 200);
         assert(items[0].casts && items[1].casts);  // the vehicle says it for its parts

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2026-12-31 — A cheaper frame for the processor (branch `android`)
+
+- Every vehicle and soldier was built anew from its templates in every frame, ships' meshes read from the archive too. Now once (`plan_object`), then only moved: same bits in five levels' games and pictures. The game's part of a frame on a PC, El Alamein: 6.7 to 1.3 ms; Midway went from under 100 frames in 14 s to 2 ms a frame.
+- At a round's start every bot looked for its way in one step (194 ms on a PC). At most two a step now (`routes_left_`): 47 ms at worst; over the 78 runs bots die, board and get stuck about as before (deaths 1,493 / 1,532, boardings 1,356 / 1,437, sidesteps 1,997 / 2,127).
+- Measured and left: skinning (0.4 ms for 24 soldiers on a PC), the physics step (0.25 ms in Midway), a tighter layout for `nav_path` (no gain).
+
 ## 2026-12-31 — Less to draw, and touch controls (branch `android`)
 
 - El Alamein's base in full view, counted on a PC: 878,000 triangles and 18,000 uniforms a frame. The ground was always drawn whole; now by patches in view, uniforms and textures only when they change, neighbouring parts of one look in one draw: 12 views byte for byte the same.
