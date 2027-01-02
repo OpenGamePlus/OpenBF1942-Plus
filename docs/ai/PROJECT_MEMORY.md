@@ -6,6 +6,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - The maintainer died on every landing by parachute at Market Garden. Drifting ahead he touches down at 11.8 m/s, over the 8 that hurt, and the damage grows with the square of the whole descent; the original counts no speed under an open parachute ([vehicles.md](../formats/vehicles.md)).
 - The program opened by itself printed its usage and closed. With no arguments it now starts the launcher beside it, which also finds the game when unpacked straight into its folder.
+- Released as v0.8.1, the first version that v0.8.0 can install by itself. The icon stays green until v1 (the maintainer's decision; not a colour for every version).
 
 ## 2027-01-02 — v0.8.0
 

@@ -36,7 +36,7 @@ Mandatory, however small the change: the whole documentation is reviewed and bro
 - The packages' names and inner folder stay as they are: installed versions look for the next one by them (`update.ps1`, `update.sh`).
 - On Android: `android/build.sh` with the tag as `OBF_VERSION`, signed with the maintainer's key from the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEY_PASS`. Without them a tag fails: an app signed with another key cannot update the one people have. Run by hand it is signed with a passing key, and does not install over a release.
 - To release: run the workflow by hand on `dev` and try its packages, then `git switch main && git merge --ff-only dev`, tag there, and push both.
-- A new version's icon changes its colour and nothing else; the maintainer chooses it: `python3 tools/icon.py '#rrggbb'` (v0.8.0: `#4b5320`, military green).
+- The icon changes its colour and nothing else, with a new major version; the maintainer chooses it: `python3 tools/icon.py '#rrggbb'` (v0.x since v0.8.0: `#4b5320`, military green; the next is for v1).
 - Before tagging: the quality bar passes, `dist/release-notes.md` matches what the build does and tells only what is new since the last release (each keeps its own on its page), and each package has been tried once on its system with a real install.
 - The packages never hold game data; bug reports come through `.github/ISSUE_TEMPLATE/bug_report.yml`, which asks for `play.log` or `server.log` (they carry player names, the second also IP addresses; the template says so).
 
