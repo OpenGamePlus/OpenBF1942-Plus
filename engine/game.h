@@ -91,8 +91,8 @@ constexpr float aim_error(float skill, float since, float own = 5, float from = 
     return from * (1 - 0.75f * skill) + ((1 - skill) * 0.25f + (wait > 0 ? wait * 0.1f : 0.0f)) * own;
 }
 
-// Where bots aim at a soldier, over its feet, standing or lying: the original's first look is at the object's own place
-// (BotMain::sense), so much of what they fire at the prone passes over them, as measured on a retail server.
+// Where bots look for a soldier and turn to him, over his feet, standing or lying: the original's first look is at the
+// object's own place (BotMain::sense). Their shots go round another height (think(), at the shot).
 constexpr float kAimHeight = 1;
 
 // The fire a bot is under, as the original AI reckons it (BotMain::updateMemory): each shot of the other side from within

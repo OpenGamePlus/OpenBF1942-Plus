@@ -214,7 +214,7 @@ Number of bots (the server's `gameStatusFirstPlaying` and `PlayerManager::getTea
 
 **Gunners** (2027-01-02). Who sits at a mounted weapon tells of his trigger too (the player's fire flag). On the retail server they held it for 2 to 7 ticks at a time and then rested, half the time over 1 s, a quarter over 3 to 8 s: 1 to 16 pulls a minute standing at a gun, 10 to 15 sitting in a tank. A fixed MG42 killed 0.15 (Berlin) to 0.24 (Stalingrad) a minute it was manned. Ours fired on and on at half the weapon's rate and killed 3.4 to 3.8; now automatic weapons fire at their full rate for 2 to 8 ticks and rest 0.5 to 10 s (fitted, not read): 0.15 and 0.69. At aircraft, and from them, ours still fire without rest: no original was watched there.
 
-**Aim** (2027-01-02). `BotMain::sense` tests the line to an enemy's own place first, 1 m over his feet standing or lying, then to random bones. On a retail server 105 shots at lying soldiers passed 0.86–0.94 m over their feet at nearly every distance: much of what is fired at the prone goes over them. Ours aim at that place too. Read and left out, without effect on the deaths: the tests at other bones, and the correction after a miss.
+**Aim** (2027-01-02). `BotMain::sense` tests the line to an enemy's own place first, 1 m over his feet standing or lying, then to random bones. Where bots looked as they fired, on the retail server (4 recordings, 270 shots of rifles and pistols at soldiers 8 to 70 m away): half of those at someone lying pass 0.1 to 1.1 m over the ground, at someone standing 0.6 to 1.6 m; half go within 0.2 m of his middle with rifles and pistols, 0.5 m with automatic weapons. What strays them so is unread. He lost hit points within 0.4 s of 40 % of the shots if he stood and 30 % if he lay, where others' fire does so 14 to 17 % of the time. Ours draw each shot from such a spread: round 1.2 m over the feet of one who stands, 0.9 crouched, 0.6 lying, with a deviation of 1° up and down and 0.6° aside, 1.5° for automatic weapons. With a fixed point (the chest until this day, then 1 m for some hours) rifles hit 98 % of those who stood and 3 % of those who lay. Read and left out, without effect on the deaths: the tests at other bones, and the correction after a miss.
 
 36 levels, 5 minutes, before and after: captures 81 → 89, bot deaths 2,292 → 2,127, stuck sidesteps 634 → 643.
 
@@ -225,18 +225,18 @@ Watched on the retail server (26 minutes of Berlin and Stalingrad, 32 bots, posi
 - Each life has its own speed, evenly spread from 0.7 to 1 of a soldier's: running 4.3–6.1 m/s, crouched up to 2.0, crawling 0.71–1.02. So the fastest move as people do.
 - Who died lying mostly lies down again on coming back (105 of 185; of those who died standing 7 of 93), as if the pose last asked for outlived him. Ours does so at the same rate.
 
-**Against the original** (its dedicated server alone with 32 bots, [how](../guides/measure-original.md#bots-alone-on-the-original-server); co-op, skill 75). Its AI thinks less far from any person (level of detail, beyond about 200 m), so these are with that off. Ours before they lay down under fire: 4 runs of 5 minutes. Now: 12, other seeds than those the times were fitted with; the original's shares are of 166 and 101 kills.
+**Against the original** (its dedicated server alone with 32 bots, [how](../guides/measure-original.md#bots-alone-on-the-original-server); co-op, skill 75). Its AI thinks less far from any person (level of detail, beyond about 200 m), so these are with that off. Ours before they lay down under fire: 4 runs of 5 minutes. Now: 12, other seeds than those the times were fitted with; the original's shares are of 1,471 and 662 kills in 14 rounds.
 
 | | Berlin, original | before | now | Stalingrad, original | before | now |
 |---|---|---|---|---|---|---|
-| Deaths a bot and minute | 0.61 | 1.09 | 0.59 | 0.42 | 0.99 | 0.37 |
-| Captures in 5 minutes | 1 | 4.2 | 1.2 | 3.1 | 6.5 | 4.6 |
-| Time on foot lying | 39 % | 4 % | 53 % | 34 % | 6 % | 44 % |
-| Kills with automatic weapons | 8 % | 34 % | 13 % | 9 % | 38 % | 18 % |
-| Kills with rifles | 55 % | 28 % | 25 % | 45 % | 22 % | 36 % |
-| Median kill from | 24 m | 21 m | 23 m | 48 m | 28 m | 30 m |
+| Deaths a bot and minute | 0.61 | 1.09 | 0.70 | 0.42 | 0.99 | 0.37 |
+| Captures in 5 minutes | 1 | 4.2 | 1.9 | 3.1 | 6.5 | 5.0 |
+| Time on foot lying | 39 % | 4 % | 47 % | 34 % | 6 % | 43 % |
+| Kills with automatic weapons | 16 % | 34 % | 11 % | 13 % | 38 % | 17 % |
+| Kills with rifles | 42 % | 28 % | 40 % | 44 % | 22 % | 43 % |
+| Median kill from | 24 m | 21 m | 22 m | 48 m | 28 m | 26 m |
 
-36 levels, 5 minutes: bot deaths 1,952 → 1,224, captures 89 → 84, stuck sidesteps 565 → 509. What is left: ours lie more, rifles do half the killing they do there and rockets more, and in Berlin the T-34s 19 % of it (the original 2 %).
+36 levels, 5 minutes: bot deaths 1,952 → 1,132, captures 89 → 76, stuck sidesteps 565 → 415. What is left: in Berlin machines do 25 % of the killing (the original 13 %), most of it the T-34s; pistols do 2 % (5 to 7 %); in Stalingrad ours kill from half as far.
 
 Crews:
 - **Boarding:** a bot with nothing to shoot boards a land vehicle within 10 m, checked every 3 s. It takes the driver's seat of an empty vehicle, or a free armed seat of one its team already crews.

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots' shots stray as the original's
+
+- Ours hit 98 % of those who stood and 3 % of those who lay; the original's 40 % and 30 %, others' fire included. Aiming 1 m over the feet whatever the pose, three stages below, was a misreading: that is where it looks, its shots spread round 0.6 to 1.2 m. With the measured spread rifles do 40 and 43 % of the killing in Berlin and Stalingrad (42 and 44 % there; 25 and 36 % before) without having been fitted to it ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+- The original's kills by weapon now come from 14 rounds, not one. Deaths a bot and minute 0.70 and 0.37 (0.61 and 0.42); 36 levels: 1,224 → 1,132, captures 84 → 76.
+
 ## 2027-01-02 — A weapon put away empty stays empty
 
 - Changing weapon during a reload and back gave the player a loaded magazine at once: the weapon was put away with its reload still running. Alone it was a free reload; on a server the client opened the sniper's scope while the server still reloaded, which was the 18° of `obf_sim --net` two stages below, not the scope's own time as written there. 32 runs: 7 differences → 1 (6° getting off a vehicle with 10 % lost).
