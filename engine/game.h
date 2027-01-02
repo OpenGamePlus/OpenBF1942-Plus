@@ -507,6 +507,7 @@ private:
         WeaponDef alt;          // the first on the alternate trigger (bombs), its rounds and rate
         Ammo alt_ammo;
         float next_alt = 0;
+        float burst_until = -1;  // a bot's
         float next_fire = 0, exit[3] = {-2, 0, 0}, pos[3] = {};  // pos: the SeatObject, vehicle space
         Mat4 at;                     // the SeatObject's transform, vehicle space
         int show = 0;                // as SeatDef::show

@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Gunners fire in bursts
+
+- On the original server bots at mounted weapons pull the trigger for a few ticks and rest for seconds; ours never let go, and a fixed MG42 killed 16 to 23 times as much a minute manned. With bursts it does 23 % → 5 % of the killing in Stalingrad; 36 levels: captures 72 → 84, deaths 1,243 → 1,224 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+
 ## 2027-01-02 — Bots die as often as the original's
 
 - Bots aim at a soldier's own place, 1 m over its feet even when it lies, throw a grenade in one fight of eight and rest longer between bursts, all measured on the original server. Deaths a bot and minute: Berlin 1.00 → 0.60 (the original 0.61), Stalingrad 0.66 → 0.39 (0.42); 36 levels 1,697 → 1,243, captures 80 → 72 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).

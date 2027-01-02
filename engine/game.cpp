@@ -2805,7 +2805,13 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             phys.aim(v.id, yaw_err, -pitch_err, b.vseat);
             float tol = v.plane && b.vseat == 0 ? 6.0f : 3.0f;  // a pilot's fixed guns: a wider cone (guessed)
             if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t, st.weapon)) {
-                st.next_fire = t + st.weapon.interval * (st.weapon.interval > 1 ? 1.0f : 2.0f);
+                // Automatic weapons in bursts, at aircraft without rest: measured on a retail server, whose gunners hold the trigger
+                // for 2 to 7 ticks and rest for a second or several. shortcut: the rest is fitted to the pulls a minute there
+                const bool flying = v.plane || std::any_of(vehicles.begin(), vehicles.end(), [&](const Veh& o) { return o.id == target_veh && o.plane; });
+                auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
+                if (t > st.burst_until + 0.3f) st.burst_until = t + some(2, 8) / 30;
+                st.next_fire = t + st.weapon.interval;
+                if (st.weapon.interval <= 1 && !flying && st.next_fire > st.burst_until) st.next_fire = t + some(0.5f, 10);
                 // At soldiers the original's crews stray more, those of the other seats most (EntryTrigger::execute)
                 volley(v, static_cast<size_t>(b.vseat), false, b.team, -1, aim_error(opt.ai_skill, t - b.aimed_at, 5, target_veh >= 0 ? 0.0f : b.vseat == 0 ? 10.0f : 30.0f));
                 b.last_shot = t;

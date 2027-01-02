@@ -212,6 +212,8 @@ Number of bots (the server's `gameStatusFirstPlaying` and `PlayerManager::getTea
 
 **Bursts.** An original bot on foot fires 2–5 shots, up to 10 with automatic weapons, and never one burst straight after another: next comes a grenade, cover, closing in or a new plan, each by chance (`BBPFireInfantery::createPlan`). Those are pulls of the trigger: on a retail server, watched at every packet, an automatic weapon fires for 2–5 ticks at a time, so one or two rounds, and then mostly rests for a second or more. Ours fires one or two rounds whatever the weapon, goes on towards its goal for 2–20 s half the time and else waits 1.5–12 s; it does not look for cover yet. Those times are fitted, not read: the pauses between bursts have quarters at 3–4, 6–10 and 14–33 s there and at 4, 8 and 16 s in ours (3, 4 and 6 s with the 2–4 and 0.5–1.5 s of before), and a bot opens fire 3.3 to 4.5 times a minute there, 4.4 to 5.6 in ours (8 to 9 before).
 
+**Gunners** (2027-01-02). Who sits at a mounted weapon tells of his trigger too (the player's fire flag). On the retail server they held it for 2 to 7 ticks at a time and then rested, half the time over 1 s, a quarter over 3 to 8 s: 1 to 16 pulls a minute standing at a gun, 10 to 15 sitting in a tank. A fixed MG42 killed 0.15 (Berlin) to 0.24 (Stalingrad) a minute it was manned. Ours fired on and on at half the weapon's rate and killed 3.4 to 3.8; now automatic weapons fire at their full rate for 2 to 8 ticks and rest 0.5 to 10 s (fitted, not read): 0.15 and 0.69. At aircraft, and from them, ours still fire without rest: no original was watched there.
+
 **Aim** (2027-01-02). `BotMain::sense` tests the line to an enemy's own place first, 1 m over his feet standing or lying, then to random bones. On a retail server 105 shots at lying soldiers passed 0.86–0.94 m over their feet at nearly every distance: much of what is fired at the prone goes over them. Ours aim at that place too. Read and left out, without effect on the deaths: the tests at other bones, and the correction after a miss.
 
 36 levels, 5 minutes, before and after: captures 81 → 89, bot deaths 2,292 → 2,127, stuck sidesteps 634 → 643.
@@ -227,14 +229,14 @@ Watched on the retail server (26 minutes of Berlin and Stalingrad, 32 bots, posi
 
 | | Berlin, original | before | now | Stalingrad, original | before | now |
 |---|---|---|---|---|---|---|
-| Deaths a bot and minute | 0.61 | 1.09 | 0.60 | 0.42 | 0.99 | 0.39 |
-| Captures in 5 minutes | 1 | 4.2 | 1.4 | 3.1 | 6.5 | 4.4 |
-| Time on foot lying | 39 % | 4 % | 52 % | 34 % | 6 % | 46 % |
-| Kills with automatic weapons | 8 % | 34 % | 11 % | 9 % | 38 % | 13 % |
-| Kills with rifles | 55 % | 28 % | 24 % | 45 % | 22 % | 24 % |
-| Median kill from | 24 m | 21 m | 24 m | 48 m | 28 m | 31 m |
+| Deaths a bot and minute | 0.61 | 1.09 | 0.59 | 0.42 | 0.99 | 0.37 |
+| Captures in 5 minutes | 1 | 4.2 | 1.2 | 3.1 | 6.5 | 4.6 |
+| Time on foot lying | 39 % | 4 % | 53 % | 34 % | 6 % | 44 % |
+| Kills with automatic weapons | 8 % | 34 % | 13 % | 9 % | 38 % | 18 % |
+| Kills with rifles | 55 % | 28 % | 25 % | 45 % | 22 % | 36 % |
+| Median kill from | 24 m | 21 m | 23 m | 48 m | 28 m | 30 m |
 
-36 levels, 5 minutes: bot deaths 1,952 → 1,243, captures 89 → 72, stuck sidesteps 565 → 494. What is left: ours lie more, and machines kill what rifles do there: in Stalingrad the fixed MG42 23 % of the dead (the original 2 %), in Berlin the T-34 17 % (2 %).
+36 levels, 5 minutes: bot deaths 1,952 → 1,224, captures 89 → 84, stuck sidesteps 565 → 509. What is left: ours lie more, rifles do half the killing they do there and rockets more, and in Berlin the T-34s 19 % of it (the original 2 %).
 
 Crews:
 - **Boarding:** a bot with nothing to shoot boards a land vehicle within 10 m, checked every 3 s. It takes the driver's seat of an empty vehicle, or a free armed seat of one its team already crews.
