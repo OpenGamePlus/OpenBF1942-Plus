@@ -3043,6 +3043,11 @@ void Game::think(float t, float step) {
         std::vector<const SpawnPt*> c;
         for (const SpawnPt& sp : spawn_points)
             if (spawn_team(sp, who) == tm && (who == 1 || !served(sp))) c.push_back(&sp);
+        if (who == 2 && sai_on && !c.empty()) {
+            std::map<int, std::array<float, 3>> at;
+            for (const SpawnPt* sp : c) at[sp->group][0] += sp->pos[0], at[sp->group][1] += sp->pos[2], ++at[sp->group][2];
+            group = sai.spawn_group(tm, at, rng);
+        }
         if (group && std::any_of(c.begin(), c.end(), [&](const SpawnPt* sp) { return sp->group == group; }))  // else it was lost meanwhile
             c.erase(std::remove_if(c.begin(), c.end(), [&](const SpawnPt* sp) { return sp->group != group; }), c.end());
         return c.empty() ? nullptr : c[std::uniform_int_distribution<size_t>(0, c.size() - 1)(rng)];

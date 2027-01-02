@@ -1896,6 +1896,12 @@ int main() {
         for (int id = 0; id < 3; ++id) (sai.order(id) == 1 ? att : def) += 1, assert(sai.order(id) >= 0);
         assert(att == 2 && def == 1 && sai.order(3) == -1);  // attackers while their share <= 0.5: two of three
         cps[0].team = 1;  // taken: Mid is team 1's, Far is next to attack
+        {  // where a bot comes back: half the time the group of the highest number, else any, by what is near it
+            std::map<int, int> got;
+            for (int i = 0; i < 2000; ++i) ++got[sai.spawn_group(1, {{3, {0, 0, 1}}, {7, {0, 0, 1}}}, rng)];
+            assert(got.size() == 2 && got[7] > 1400 && got[7] < 1600);  // a half and a quarter of 2000
+            assert(sai.spawn_group(1, {}, rng) == 0);
+        }
         sai.update(1, units, cps, tickets, rng);  // under the 2 s period: nothing yet
         assert(sai.areas[1].status[1] == Sai::Neutral);
         sai.update(2, units, cps, tickets, rng);

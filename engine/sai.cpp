@@ -362,6 +362,30 @@ void Sai::order_position(int area, const std::string& map, float out[2]) const {
     out[0] = it != a.orders.end() ? it->second[0] : a.centre[0], out[1] = it != a.orders.end() ? it->second[1] : a.centre[1];
 }
 
+// BotSpawner::findSuitableSpawnGroup: half the time the group nearest the area it is meant for, but the original never
+// notes the least distance, so the last one wins, and they go by number; else by lot, each weighing what the area
+// nearest to it does (its temperature) and a tenth of the greatest. shortcut: without the empty vehicles there.
+int Sai::spawn_group(int team, const std::map<int, std::array<float, 3>>& groups, std::mt19937& rng) const {
+    if (groups.empty()) return 0;
+    std::uniform_real_distribution<float> lot(0, 1);
+    if (lot(rng) > 0.5f) return groups.rbegin()->first;
+    const Side& sd = side[team];
+    std::vector<std::pair<int, float>> worth;
+    float sum = 0, most = 0;
+    for (const auto& [group, at] : groups) {
+        const Area* near = nullptr;
+        float least = 0;
+        for (const Area& a : areas)
+            if (const float d = std::hypot(a.centre[0] - at[0] / at[2], a.centre[1] - at[1] / at[2]); !near || d < least) near = &a, least = d;
+        const float t = !near ? 0 : sd.current < 0 ? near->temperature : temperature(team, *near, strategies.at(sd.list[static_cast<size_t>(sd.current)]));
+        worth.push_back({group, std::max(t, 0.0f)}), sum += worth.back().second, most = std::max(most, t);
+    }
+    float left = lot(rng) * (sum + 0.1f * most * static_cast<float>(worth.size()));
+    for (const auto& [group, w] : worth)
+        if ((left -= w + 0.1f * most) <= 0) return group;
+    return worth.back().first;
+}
+
 const std::string& Sai::strategy(int team) const {
     static const std::string none;
     const Side& sd = side[team];

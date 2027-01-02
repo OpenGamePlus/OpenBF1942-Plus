@@ -68,6 +68,8 @@ public:
     // Its position for a path-finding map (Infantry ...), else the area's centre.
     void order_position(int area, const std::string& map, float out[2]) const;
     const std::string& strategy(int team) const;  // active strategy, "" none
+    // The spawn group a bot comes back at; of each, its points' x and z added up and their number.
+    int spawn_group(int team, const std::map<int, std::array<float, 3>>& groups, std::mt19937& rng) const;
 
     struct Side {
         std::vector<std::string> list;  // ai.addSAIStrategy, in order

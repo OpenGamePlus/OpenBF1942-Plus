@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots come back where the original's do
+
+- They took any point of their team; the original's take the highest-numbered spawn group half the time, by a slip in its search for the nearest, and else weigh the areas ([ai.md](../formats/ai.md#rules)). Ours pressed the Russians of Berlin into their base; now these take the first base and come back there nearly as often as on 9 retail rounds (38 % in the fifth minute, 45 % there, 7 % before).
+- 20 games each: captures in Berlin 1.6 (1 there), Stalingrad 3.4 (3.1), deaths 0.62 and 0.41 (0.61, 0.42). 36 levels: captures 73 → 81, deaths 1,169 → 1,159.
+
 ## 2027-01-02 — Bots' shots stray by metres
 
 - The spread of two stages below was an angle; by distance, the original's shots stray as far at 50 m as at 15, as they would aiming at a random bone. Ours now do so: deaths a bot and minute 0.61 and 0.40 in Berlin and Stalingrad (0.61 and 0.42 there), captures 0.9 and 4.4 (1 and 3.1). 36 levels: deaths 1,039 → 1,169, captures 82 → 73 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
