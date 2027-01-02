@@ -405,22 +405,25 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
 
     // dead: the respawn panel, top centre, as on a maintainer capture (1920 x 1080): two boxes 256 units wide from
     // x 305, black edge and opaque grey (69) fill; "TIME TO SPAWN:" with the seconds right-aligned in the first, the
-    // spawn choice in the second; pale text (213, 220, 196), letters ~8 units high, the count ~12.
+    // spawn choice in the second; pale text (213, 220, 196), letters ~8 units high, the count ~12. Ours are 14 and
+    // 20, by the maintainer's choice.
     if (in.spawn_in >= 0 && !in.winner) {
         const float edge[4] = {0, 0, 0, 1}, fill[4] = {0.27f, 0.27f, 0.27f, 1}, pale[4] = {213 / 255.0f, 220 / 255.0f, 196 / 255.0f, 1};
-        for (float y : {6.7f, 32.2f}) {
-            float h = y < 10 ? 21.1f : 31.1f;
-            vsolid(305, y, 256, h, edge), vsolid(305.5f, y + 0.6f, 255, h - 1.2f, fill);
-        }
-        vtext(in.spawn_timer, 310, 12.5f, 8, pale);
-        vtext(std::to_string(in.spawn_in), 554, 10.5f, 12, pale, true);
-        // a text too long for its box goes on in a second line
-        const float sc = std::max(1.0f, std::round(8 * sy / static_cast<float>(std::max(1, f.height))));
+        // a text too long for its box goes on in a second line, and the box with it
+        const float sc = whole(14), high = sc * static_cast<float>(f.height) / sy;
         size_t cut = in.spawn_text.size();
         while (cut != std::string::npos && cut > 0 && text_width(f, in.spawn_text.substr(0, cut), sc) > 246 * sx) cut = in.spawn_text.rfind(' ', cut - 1);
         if (cut == std::string::npos) cut = in.spawn_text.size();
-        vtext(in.spawn_text.substr(0, cut), 310, 37.5f, 8, pale);
-        if (cut < in.spawn_text.size()) vtext(in.spawn_text.substr(cut + 1), 310, 49, 8, pale);
+        const bool two = cut < in.spawn_text.size();
+        const float lower_h = std::max(31.1f, (two ? 2 * high + 2 : high) + 7);
+        for (float y : {6.7f, 32.2f}) {
+            float h = y < 10 ? 21.1f : lower_h;
+            vsolid(305, y, 256, h, edge), vsolid(305.5f, y + 0.6f, 255, h - 1.2f, fill);
+        }
+        vtext(in.spawn_timer, 310, 17.25f - high / 2, 14, pale);
+        vtext(std::to_string(in.spawn_in), 554, 17.25f - whole(20) * static_cast<float>(f.height) / sy / 2, 20, pale, true);
+        vtext(in.spawn_text.substr(0, cut), 310, 35.7f, 14, pale);
+        if (two) vtext(in.spawn_text.substr(cut + 1), 310, 35.7f + high + 2, 14, pale);
     }
 
     if (in.winner) {

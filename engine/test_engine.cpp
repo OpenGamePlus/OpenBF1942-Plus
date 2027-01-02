@@ -2956,6 +2956,9 @@ int main() {
             d.spawn_in = 6;
             std::vector<HudQuad> dq = hud_layout(f, d, 800, 600);
             assert(std::count_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.x == 305 && q.w == 256; }) == 2);
+            d.spawn_text = std::string(100, 'A') + " A";  // in two lines: the lower box reaches below the last letter, the last quad
+            dq = hud_layout(f, d, 1280, 720);
+            assert(std::any_of(dq.begin(), dq.end(), [&](const HudQuad& q) { return q.u0 < 0 && q.w == 256 * 1.6f && q.y + q.h > dq.back().y + dq.back().h; }));
         }
         {  // the spawn screen: the large map (512 units at 280, 30) with the side's points; a click takes the nearest within 0.15 of the map
             HudInfo d = info;
