@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots die as often as the original's
+
+- Bots aim at a soldier's own place, 1 m over its feet even when it lies, throw a grenade in one fight of eight and rest longer between bursts, all measured on the original server. Deaths a bot and minute: Berlin 1.00 → 0.60 (the original 0.61), Stalingrad 0.66 → 0.39 (0.42); 36 levels 1,697 → 1,243, captures 80 → 72 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+- Rejected: choosing the pose once per enemy instead of whenever one comes into view (more deaths and captures than there). Open: tanks and fixed machine guns kill far more than there, rifles half as much.
+
 ## 2027-01-02 — The view of someone who stands and turns
 
 - On the original server a soldier standing still turns half as far per unit of mouse, spine first, then body. Our client knew neither and its view there was off by up to 60°; now a client that turned 320° in all ended 4° short of it ([network.md](../formats/network.md)). A v0.8.1 client and a newer server disagree here: both sides need the update.

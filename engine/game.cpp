@@ -3070,7 +3070,7 @@ void Game::think(float t, float step) {
         ppos[0] = m.m[12], ppos[1] = m.m[13] + 1, ppos[2] = m.m[14], pveh = vehicles[static_cast<size_t>(cur)].id;
     } else if (palive) {
         phys.character_position(player, ppos);
-        ppos[1] += posture == 2 ? 0.3f : posture == 1 ? 0.8f : 1.2f;
+        ppos[1] += kAimHeight;
     }
     for (size_t bi = 0; bi < bots.size(); ++bi) {
         Bot& b = bots[bi];
@@ -3116,7 +3116,7 @@ void Game::think(float t, float step) {
                 Mat4 om = phys.transform(ov.id);
                 return out[0] = om.m[12], out[1] = om.m[13] + 1, out[2] = om.m[14], ch = -1, veh = ov.id, void();
             }
-            out[0] = o.pos[0], out[1] = o.pos[1] + body_height(o.posture) * 0.65f, out[2] = o.pos[2], ch = o.ch, veh = -1;
+            out[0] = o.pos[0], out[1] = o.pos[1] + kAimHeight, out[2] = o.pos[2], ch = o.ch, veh = -1;
         };
         if (t >= b.next_look) {  // nearest visible opponent; line of sight checked for the three nearest
             b.next_look = t + opt.look_every;
@@ -3181,7 +3181,7 @@ void Game::think(float t, float step) {
             int ch, veh;
             aim_point(b.target, q, ch, veh);
             float d[3] = {q[0] - eye[0], q[1] - eye[1], q[2] - eye[2]}, dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            if (b.seen_at < 0) b.seen_at = t, b.draws = veh < 0 && b.weapon.radius > 0 && rng() % 2;
+            if (b.seen_at < 0) b.seen_at = t, b.draws = veh < 0 && b.weapon.radius > 0 && rng() % 2, b.throws = rng() % 8 == 0;
             if (man_gun(b, t, q, veh)) continue;
             b.yaw = std::atan2(d[0], d[2]) * 57.29578f, b.moving = false;
             phys.walk(b.ch, 0, 0, false);
@@ -3191,10 +3191,11 @@ void Game::think(float t, float step) {
             Ammo& gun_ammo = side ? b.side_ammo : b.ammo;
             if (bool r = gun_ammo.reloading(t); r && !b.was_reloading) sounds.push_back({gun.name, {b.pos[0], b.pos[1] + 1.5f, b.pos[2]}, static_cast<int>(bi), true});
             b.was_reloading = gun_ammo.reloading(t);
-            // A grenade at soldiers 5-20 m away (weaponTemplate.minRange, maxRange), at most every 8 s: the low arc that lands on them.
+            // A grenade at soldiers 5-20 m away (weaponTemplate.minRange, maxRange), in one fight of 8 (fits a retail server's
+            // 0.05 per bot and minute in Berlin; how it chooses is unread), at most every 8 s: the low arc that lands on them.
             float hd = std::sqrt(d[0] * d[0] + d[2] * d[2]), v = b.grenade.velocity, gr = kGravity;
             float disc = v * v * v * v - gr * (gr * hd * hd + 2 * d[1] * v * v);
-            if (!b.grenade.name.empty() && veh < 0 && hd > 5 && hd < 20 && disc > 0 && t >= b.next_grenade && t - b.seen_at > 1.5f &&
+            if (b.throws && !b.grenade.name.empty() && veh < 0 && hd > 5 && hd < 20 && disc > 0 && t >= b.next_grenade && t - b.seen_at > 1.5f &&
                 b.grenades.take(t)) {
                 b.next_grenade = t + 8;
                 float tan_a = (v * v - std::sqrt(disc)) / (gr * hd), ca = 1 / std::sqrt(1 + tan_a * tan_a), sa = tan_a * ca;
@@ -3218,12 +3219,13 @@ void Game::think(float t, float step) {
                 b.last_shot = t;
                 sounds.push_back({gun.name, {pos[0], pos[1], pos[2]}, static_cast<int>(bi)});
                 // BBPFireInfantery: a burst is never followed by another at once: a grenade, cover, closing in or a new plan.
-                // shortcut: of those ours goes on towards its goal (half the time, 2-4 s) or waits (0.5-1.5 s); no cover yet
+                // shortcut: of those ours goes on towards its goal (half the time, 2-20 s) or waits (1.5-12 s); no cover yet. The times
+                // are fitted to the pauses between bursts of a retail server's bots, not read
                 if (--b.burst <= 0) {
                     auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
                     b.burst = static_cast<int>(some(1, 2.99f));  // measured on a retail server: the code's 2-5, or 10, are pulls of the trigger
-                    if (some(0, 1) < 0.5f) b.on_until = t + some(2, 4);
-                    else b.next_fire = t + some(0.5f, 1.5f);
+                    if (some(0, 1) < 0.5f) b.on_until = t + some(2, 20);
+                    else b.next_fire = t + some(1.5f, 12);
                 }
             }
             continue;

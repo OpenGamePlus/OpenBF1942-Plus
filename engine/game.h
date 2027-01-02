@@ -91,6 +91,10 @@ constexpr float aim_error(float skill, float since, float own = 5, float from = 
     return from * (1 - 0.75f * skill) + ((1 - skill) * 0.25f + (wait > 0 ? wait * 0.1f : 0.0f)) * own;
 }
 
+// Where bots aim at a soldier, over its feet, standing or lying: the original's first look is at the object's own place
+// (BotMain::sense), so much of what they fire at the prone passes over them, as measured on a retail server.
+constexpr float kAimHeight = 1;
+
 // The fire a bot is under, as the original AI reckons it (BotMain::updateMemory): each shot of the other side from within
 // 50 m, and each that strikes within 10 m, is worth the weapon's weaponTemplate.setStrength Infantry, ten times that if it
 // hits, less as 1 / (1 + its age), and is forgotten after 5 s, or 60 s / the shots remembered if that is sooner.
@@ -626,6 +630,7 @@ private:
         UnderFire under;
         WeaponDef grenade;         // the kit's hand grenade, if any
         Ammo grenades;
+        bool throws = false;         // a grenade in this fight, if near enough
         float next_grenade = 0;
         WeaponDef sidearm;  // the kit's pistol: fired once the primary has no round and no magazine left, or
         bool draws = false;  // rather than a rocket at a soldier. shortcut: half the time (both are worth 2 to the original AI)
