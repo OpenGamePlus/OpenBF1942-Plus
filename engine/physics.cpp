@@ -857,7 +857,16 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     };
     // One convex hull per part (flat or tiny parts that fail are dropped); a single hull if that leaves nothing.
     RefConst<Shape> shape;
-    if (def.hull_split.size() > 1) {
+    if (def.fixed && !def.armor.empty()) {  // what never moves keeps its true form: soldiers spawn between a radar tower's legs
+        TriangleList tris;
+        for (size_t i = 0; i + 8 < def.armor.size(); i += 9) {  // clockwise, as in add_static
+            const float* v = &def.armor[i];
+            tris.push_back(Triangle(Float3(v[0], v[1], v[2]), Float3(v[6], v[7], v[8]), Float3(v[3], v[4], v[5])));
+        }
+        auto res = MeshShapeSettings(tris).Create();
+        if (!res.HasError()) shape = res.Get();
+    }
+    if (!shape && def.hull_split.size() > 1) {
         StaticCompoundShapeSettings cs;
         size_t from = 0;
         for (size_t to : def.hull_split) {
@@ -881,7 +890,7 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     const bool afloat = def.ship && carrying == 0;  // not amphibians, balanced on their wheels
     Vec3 com_off = def.plane || afloat ? -shape->GetCenterOfMass()
                              : Vec3(0, carrying > 0 ? wy / static_cast<float>(carrying) - shape->GetCenterOfMass().GetY() : 0.0f, 0);
-    if (!com_off.IsNearZero()) {
+    if (!com_off.IsNearZero() && shape->GetSubType() != EShapeSubType::Mesh) {
         OffsetCenterOfMassShapeSettings off(com_off, shape);
         auto r2 = off.Create();
         if (!r2.HasError()) shape = r2.Get();
