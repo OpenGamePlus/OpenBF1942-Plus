@@ -1118,14 +1118,21 @@ int Game::vehicle_at(const float p[3]) const {
     return at;
 }
 
+// Where who leaves a seat stands. Off a stationary gun, back where he manned it: half a metre over its setSoldierExitLocation is in
+// the roof of many bunkers, and left him on top; and a bot may be on a tower or in a bunker the path map does not cover.
+void Game::exit_place(const Veh& v, const Seat& s, const float from[3], float out[3]) const {
+    if (v.fixed) return void(std::copy(from, from + 3, out));
+    const Mat4 t = phys.transform(v.id);
+    for (int i = 0; i < 3; ++i) out[i] = t.m[i] * s.exit[0] + t.m[4 + i] * s.exit[1] + t.m[8 + i] * s.exit[2] + t.m[12 + i];
+    out[1] += 0.5f;
+}
+
 void Game::get_in_out() {
     if (player < 0) return;
     if (cur >= 0) {
         Veh& v = vehicles[static_cast<size_t>(cur)];
-        Mat4 t = phys.transform(v.id);
-        const float* x = v.seats[static_cast<size_t>(seat)].exit;
         float e[3];
-        for (int i = 0; i < 3; ++i) e[i] = t.m[i] * x[0] + t.m[4 + i] * x[1] + t.m[8 + i] * x[2] + t.m[12 + i];
+        exit_place(v, v.seats[static_cast<size_t>(seat)], manned_from_, e);
         if (seat == 0) phys.drive(v.id, 0, 0);
         if (seat == 0 && !v.wrecked && troop_boat(v)) ashore(v, game_time());
         phys.look(v.id, 0, 0, seat);
@@ -1133,7 +1140,7 @@ void Game::get_in_out() {
         bool empty = true;
         for (const Seat& s : v.seats) empty = empty && s.who == -2;
         if (empty) v.team = 0;
-        phys.place_character(player, e[0], e[1] + 0.5f, e[2]);
+        phys.place_character(player, e[0], e[1], e[2]);
         phys.set_character_active(player, true);
         run_over_at_[player] = now + 1;  // 2 s before a vehicle can run him over: the one he left may still be rolling
         std::printf("out of %s at %.1f %.1f %.1f\n", v.name.c_str(), e[0], e[1], e[2]);
@@ -1150,7 +1157,7 @@ void Game::get_in_out() {
     for (size_t i = 0; i < v.seats.size() && seat < 0; ++i)
         if (v.seats[i].who == -2) seat = static_cast<int>(i);
     if (seat < 0 || (v.team && v.team != team)) return void(cur = -1);  // full, or crewed by the other team
-    v.seats[static_cast<size_t>(seat)].who = -1, v.team = team;
+    v.seats[static_cast<size_t>(seat)].who = -1, v.team = team, std::copy(p, p + 3, manned_from_);
     phys.set_character_active(player, false);
     std::printf("in %s, seat %d of %zu\n", v.name.c_str(), seat + 1, v.seats.size());
 }
@@ -2578,12 +2585,8 @@ void Game::leave(Bot& b) {
     st.who = -2;
     if (b.vseat == 0) phys.drive(v.id, 0, 0);
     phys.look(v.id, 0, 0, b.vseat);
-    Mat4 m = phys.transform(v.id);
     float e[3];
-    for (int i = 0; i < 3; ++i) e[i] = m.m[i] * st.exit[0] + m.m[4 + i] * st.exit[1] + m.m[8 + i] * st.exit[2] + m.m[12 + i];
-    e[1] += 0.5f;
-    // Off a stationary gun a bot is back where it came from: many stand on towers and bunkers the path map does not cover.
-    if (v.fixed) std::copy(b.manned_from, b.manned_from + 3, e);
+    exit_place(v, st, b.manned_from, e);
     phys.place_character(b.ch, e[0], e[1], e[2]);
     phys.set_character_active(b.ch, true);
     run_over_at_[b.ch] = now + 1;  // as the player's exit: not run over by the vehicle it just left

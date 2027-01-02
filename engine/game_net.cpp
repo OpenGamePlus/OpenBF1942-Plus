@@ -46,7 +46,7 @@ void Game::enter(Bot& b, size_t bi) {
     for (size_t s = 0; s < v.seats.size(); ++s) {
         if (v.seats[s].who != -2) continue;
         v.seats[s].who = static_cast<int>(bi), v.team = b.team;
-        b.veh = at, b.vseat = static_cast<int>(s);
+        b.veh = at, b.vseat = static_cast<int>(s), std::copy(b.pos, b.pos + 3, b.manned_from);
         phys.set_character_active(b.ch, false), phys.walk(b.ch, 0, 0, false);
         if (phys.set_posture(b.ch, 0)) b.posture = 0, b.lying = false;
         return;

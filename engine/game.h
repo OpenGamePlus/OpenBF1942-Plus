@@ -686,6 +686,8 @@ private:
     std::vector<FlagItem> flag_items_;  // conquest flags' team variants (DrawItem::team): shown while that team owns it
     static constexpr int kCtfPlayer = 1 << 20;          // the player's soldier id in CTF  // spawnPointManager.group / groupTeam: spawn groups no flag owns
     void get_in_out();
+    void exit_place(const Veh& v, const Seat& s, const float from[3], float out[3]) const;
+    float manned_from_[3] = {};  // where the player got in
     void walk(float forward, float right, bool jump, bool slow, float dt = 1 / 60.0f);
     void walk(int ch, float (&pace)[2], float yaw, int pose, float forward, float right, bool jump, bool slow, float dt);
     void fire(float t, float power = 1);  // power: of the hand weapon's velocity
