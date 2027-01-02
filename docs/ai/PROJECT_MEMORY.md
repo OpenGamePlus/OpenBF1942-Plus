@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots' shots stray by metres
+
+- The spread of two stages below was an angle; by distance, the original's shots stray as far at 50 m as at 15, as they would aiming at a random bone. Ours now do so: deaths a bot and minute 0.61 and 0.40 in Berlin and Stalingrad (0.61 and 0.42 there), captures 0.9 and 4.4 (1 and 3.1). 36 levels: deaths 1,039 → 1,169, captures 82 → 73 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+- Hearing tried, with little effect. Open: the original's fights start farther off.
+
 ## 2027-01-02 — Bots mend with the pack in their hands
 
 - Medics and engineers healed with the rifle shown; they now hold the pack or wrench, in the picture and to clients of a server (`Game::in_hand`). Seen in Berlin and Stalingrad; `obf_sim --net` on six levels without differences ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).

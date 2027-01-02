@@ -3223,14 +3223,14 @@ void Game::think(float t, float step) {
             }
             if (dist > 0.5f && t - b.seen_at > 0.7f && t >= b.next_fire && !gun.name.empty() && gun_ammo.take(t, gun)) {
                 b.next_fire = t + gun.interval;
-                // Where a retail server's bots looked as they fired at soldiers (what strays them so is unread): round 1.2 m over the
-                // feet of one who stands and 0.6 m of one who lies, a degree up or down, 0.6 aside, 1.5 with an automatic weapon
+                // The original aims at the bone it saw him by, one at random (pickSoldierRandomSensePosition): so its shots stray by
+                // metres, as far at 50 m as at 20, less closer by. shortcut: drawn from a spread measured on a retail server, not our bones
                 if (veh < 0) {
                     const int pose = b.target < 0 ? posture : bots[static_cast<size_t>(b.target)].posture;
-                    std::normal_distribution<float> stray(0, dist / 57.29578f);
-                    const float side = stray(rng) * (gun.interval < 0.3f ? 1.5f : 0.6f) / std::max(std::hypot(d[0], d[2]), 0.1f), dx = d[0];
+                    std::normal_distribution<float> stray(0, 1);
+                    const float side = stray(rng) * (gun.interval < 0.3f ? 0.85f : 0.3f) * std::min(dist / 18, 1.0f) / std::max(std::hypot(d[0], d[2]), 0.1f), dx = d[0];
                     d[0] += d[2] * side, d[2] -= dx * side;
-                    d[1] += (pose == 2 ? 0.6f : pose == 1 ? 0.9f : 1.2f) - kAimHeight + stray(rng);
+                    d[1] += (pose == 2 ? 0.6f : pose == 1 ? 0.9f : 1.2f) - kAimHeight + 0.5f * stray(rng);
                 }
                 float dir[3] = {d[0] / dist, d[1] / dist, d[2] / dist}, pos[3], vel[3];
                 for (int i = 0; i < 3; ++i) pos[i] = eye[i] + dir[i] * 0.6f, vel[i] = dir[i] * gun.velocity;

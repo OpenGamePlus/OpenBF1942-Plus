@@ -216,7 +216,7 @@ Number of bots (the server's `gameStatusFirstPlaying` and `PlayerManager::getTea
 
 **Tanks at soldiers.** In about 20 minutes of manned tanks on the retail server the drivers fired 3 shells, all from a T-34, and 62 rounds of the coaxial gun. The AI weapon templates say why: against infantry that gun's `setStrength` is 12 and the cannon's 10, or 12 in the heavier ones (T-34, Tiger, M10), against light armour 5 and 7 to 10, against heavy 0 and 2 to 6. Ours fire the coaxial gun at soldiers (at equal strength too: the original then seems to take either) and the cannon at vehicles, and the cannon where there is no coaxial gun.
 
-**Aim** (2027-01-02). `BotMain::sense` tests the line to an enemy's own place first, 1 m over his feet standing or lying, then to random bones. Where bots looked as they fired, on the retail server (4 recordings, 270 shots of rifles and pistols at soldiers 8 to 70 m away): half of those at someone lying pass 0.1 to 1.1 m over the ground, at someone standing 0.6 to 1.6 m; half go within 0.2 m of his middle with rifles and pistols, 0.5 m with automatic weapons. What strays them so is unread. He lost hit points within 0.4 s of 40 % of the shots if he stood and 30 % if he lay, where others' fire does so 14 to 17 % of the time. Ours draw each shot from such a spread: round 1.2 m over the feet of one who stands, 0.9 crouched, 0.6 lying, with a deviation of 1° up and down and 0.6° aside, 1.5° for automatic weapons. With a fixed point (the chest until this day, then 1 m for some hours) rifles hit 98 % of those who stood and 3 % of those who lay. Read and left out, without effect on the deaths: the tests at other bones, and the correction after a miss.
+**Aim** (2027-01-02). `BotMain::sense` tests the line to an enemy's own place first, 1 m over his feet standing or lying, then to bones of his skeleton drawn at random (`pickSoldierRandomSensePosition`); we read it that bots aim at the one they saw (**unverified**), which fits what was measured on the retail server (4 recordings): their shots stray by metres, not by an angle. Aside, half go within 0.2 m of his middle with rifles and pistols and 0.6 m with automatic weapons, at 50 m as at 15, and a third of that under 12 m. In height half of those at someone lying pass 0.1 to 1.1 m over the ground, at someone standing 0.6 to 1.6 m. He lost hit points within 0.4 s of 40 % of the shots if he stood and 30 % if he lay, where others' fire does so 14 to 17 % of the time, and as often at 50 m as at 20. Ours draw each shot from such a spread (standard deviations): round 1.2 m over the feet of one who stands, 0.9 crouched, 0.6 lying, 0.5 m up and down and 0.3 m aside, 0.85 with automatic weapons, less in proportion under 18 m. With a fixed point (the chest until this day, then 1 m for some hours) rifles hit 98 % of those who stood and 3 % of those who lay. Tried and left out: the correction after a miss, without effect on the deaths; hearing (an enemy who fired within 3 s and 100 m is seen wherever one looks), which moved the median kill by 2 m in Berlin and not at all in Stalingrad.
 
 36 levels, 5 minutes, before and after: captures 81 → 89, bot deaths 2,292 → 2,127, stuck sidesteps 634 → 643.
 
@@ -227,18 +227,18 @@ Watched on the retail server (26 minutes of Berlin and Stalingrad, 32 bots, posi
 - Each life has its own speed, evenly spread from 0.7 to 1 of a soldier's: running 4.3–6.1 m/s, crouched up to 2.0, crawling 0.71–1.02. So the fastest move as people do.
 - Who died lying mostly lies down again on coming back (105 of 185; of those who died standing 7 of 93), as if the pose last asked for outlived him. Ours does so at the same rate.
 
-**Against the original** (its dedicated server alone with 32 bots, [how](../guides/measure-original.md#bots-alone-on-the-original-server); co-op, skill 75). Its AI thinks less far from any person (level of detail, beyond about 200 m), so these are with that off. Ours before they lay down under fire: 4 runs of 5 minutes. Now: 12 (Berlin 32 for the first two rows), other seeds than those the times were fitted with; the original's shares are of 1,471 and 776 kills in 14 rounds.
+**Against the original** (its dedicated server alone with 32 bots, [how](../guides/measure-original.md#bots-alone-on-the-original-server); co-op, skill 75). Its AI thinks less far from any person (level of detail, beyond about 200 m), so these are with that off. Ours before they lay down under fire: 4 runs of 5 minutes. Now: 12 (Berlin 32 for the first two rows), other seeds than those the times were fitted with; the original's shares are of 1,689 and 898 kills in 14 rounds.
 
 | | Berlin, original | before | now | Stalingrad, original | before | now |
 |---|---|---|---|---|---|---|
-| Deaths a bot and minute | 0.61 | 1.09 | 0.66 | 0.42 | 0.99 | 0.37 |
-| Captures in 5 minutes | 1 | 4.2 | 0.9 | 3.1 | 6.5 | 5.0 |
-| Time on foot lying | 39 % | 4 % | 51 % | 34 % | 6 % | 44 % |
-| Kills with automatic weapons | 16 % | 34 % | 14 % | 14 % | 38 % | 16 % |
-| Kills with rifles | 42 % | 28 % | 44 % | 45 % | 22 % | 48 % |
-| Median kill from | 24 m | 21 m | 19 m | 48 m | 28 m | 26 m |
+| Deaths a bot and minute | 0.61 | 1.09 | 0.61 | 0.42 | 0.99 | 0.40 |
+| Captures in 5 minutes | 1 | 4.2 | 0.9 | 3.1 | 6.5 | 4.4 |
+| Time on foot lying | 39 % | 4 % | 54 % | 34 % | 6 % | 43 % |
+| Kills with automatic weapons | 15 % | 34 % | 10 % | 14 % | 38 % | 14 % |
+| Kills with rifles | 43 % | 28 % | 43 % | 45 % | 22 % | 49 % |
+| Median kill from | 31 m | 21 m | 21 m | 39 m | 28 m | 30 m |
 
-36 levels, 5 minutes: bot deaths 1,952 → 1,039, captures 89 → 82, stuck sidesteps 565 → 446. Machines do 13 % of the killing in Berlin, as there, and 10 % in Stalingrad (21 %). What is left: pistols do 2 % (5 to 7 %), ours lie more, and in Stalingrad they kill from half as far.
+36 levels, 5 minutes: bot deaths 1,952 → 1,169, captures 89 → 73, stuck sidesteps 565 → 534. Captures vary much from run to run: 12 games in Berlin gave 0.2 each, 20 others 1.3. What is left: fights start nearer (rifles in Berlin: half at 25 m, the original's at 39), so ours kill from nearer; pistols do 2 % (5 to 7 %), grenades in Berlin 17 % (9 %); ours lie more.
 
 Crews:
 - **Boarding:** a bot with nothing to shoot boards a land vehicle within 10 m, checked every 3 s. It takes the driver's seat of an empty vehicle, or a free armed seat of one its team already crews.
