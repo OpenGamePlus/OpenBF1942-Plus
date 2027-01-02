@@ -1333,6 +1333,25 @@ float shot_lift(const WeaponDef& w, bool aboard) {
 
 // FireArms::fireBarrel: the velocity gains the barrel's right and up axes x velocity / 100 x a uniform in
 // [-dev, dev] each, so dev is in cm per metre (its 100: the Mac client's constant).
+void death_camera(Camera& cam, const float body[3], float t, const float* killer) {
+    const float rise = std::min(t, 3.0f), turn = killer ? std::clamp((t - 3) / 2, 0.0f, 1.0f) : 0.0f;
+    cam.x = body[0], cam.y = body[1] + 1 + 29 * std::sin(rise / 3 * 1.57f), cam.z = body[2];
+    float up[3] = {std::cos(rise / 2) * (1 - turn), turn, std::sin(rise / 2) * (1 - turn)}, d[3] = {0, body[1] - cam.y, 0};
+    for (int i = 0; i < 3 && killer; ++i) d[i] += (killer[i] - body[i]) * turn;
+    const auto unit = [](float* v) {
+        const float l = std::max(1e-6f, std::hypot(v[0], v[1], v[2]));
+        for (int i = 0; i < 3; ++i) v[i] /= l;
+    };
+    unit(d);
+    for (int i = 0; i < 3; ++i) d[i] += 1e-3f * up[i];  // straight down has no heading: a hair towards the picture's top
+    unit(d);
+    float x[3] = {up[1] * d[2] - up[2] * d[1], up[2] * d[0] - up[0] * d[2], up[0] * d[1] - up[1] * d[0]};
+    unit(x);
+    Mat4 m = Mat4::identity();
+    for (int i = 0; i < 3; ++i) m.m[i] = x[i], m.m[4 + i] = d[(i + 1) % 3] * x[(i + 2) % 3] - d[(i + 2) % 3] * x[(i + 1) % 3], m.m[8 + i] = d[i];
+    cam.yaw = std::atan2(d[0], d[2]), cam.pitch = std::atan2(d[1], std::hypot(d[0], d[2])), cam.roll = lean_of(m);
+}
+
 void Recoil::shot(const WeaponDef& w, int number) {
     if (!w.recoils) return;
     constexpr uint64_t kM = 2147483647;
@@ -1997,6 +2016,7 @@ void Game::score_death(Tally& victim, int victim_team, const Killer* k) {
 
 void Game::player_dies(int tag, const Killer* k, const float* from, bool head) {
     player_dead = true, player_died_at = game_time(), respawn_at = next_wave(game_time());
+    killer_ = k ? k->who : -1;
     phys.character_position(player, player_died);  // the camera stays with the body
     falls(player, player_died, cam.yaw * 57.29578f, posture, from, head);
     score_death(own_tally_, team, k);
@@ -2933,7 +2953,7 @@ void Game::think(float t, float step) {
     if (player >= 0 && player_dead && t >= respawn_at && !game.winner && spawn_request() != 0)
         if (const SpawnPt* sp = owned_spawn(team, 1, std::max(0, spawn_request()))) {
             appear(player, *sp);
-            ++player_life_, player_dead = false, player_hp = hitpoints(soldier_tmpl), cam.yaw = sp->yaw * 3.14159265f / 180.0f;
+            ++player_life_, player_dead = false, player_hp = hitpoints(soldier_tmpl), cam.yaw = sp->yaw * 3.14159265f / 180.0f, cam.pitch = 0;
             equip_player(spawn.kit);
             if (phys.set_posture(player, 0)) posture = 0, lying = false;
             std::printf("respawned\n");
@@ -3541,7 +3561,6 @@ void Game::step(float t, float dt, const GameInput& keys) {
             select(next != slot || in.select < 0 ? next : slot_of(loadout, in.select));
         }
         if (in.prone) lying = !lying;
-        if (in.view && cur < 0 && fp_parts) first_person = !first_person;
         if (in.select == 8 && cur < 0 && !player_dead) open_chute(player);  // the original's key, 9
         if (float d = fall_damage(player, soldier_tmpl); d > 0 && !player_dead && !opt.client) {
             player_hp -= d;
@@ -3877,13 +3896,18 @@ void Game::pose() {
         float p[3];
         phys.character_position(player, p);
         if (player_dead) std::copy(player_died, player_died + 3, p);  // the character itself is parked far below the world
+        if (!player_dead || !player_life_) {
+            if (std::exchange(death_seen_, -1.0f) >= 0) killer_ = -1;
+        } else if (death_seen_ < 0) {
+            death_seen_ = now, body_yaw_ = cam.yaw, std::copy(p, p + 3, body_at_);
+        }
         // The soldier faces the camera direction; hidden far below while in a vehicle or seen in first person.
         bool fp = first_person && cur < 0 && !player_dead;
         // seated where the seat shows its soldier (Willys, gunners on top); not in the seat's first-person view, where the
         // body stood in front of the eye
         const Seat* in_seat = gunner_view ? nullptr : shown_seat(cur, seat);
         Mat4 w = in_seat ? seated(cur, *in_seat)
-                 : cur >= 0 || fp || (player_dead && !player_life_) ? translate(0, -10000, 0) : translate(p[0], p[1], p[2]) * rotation_ypr(cam.yaw * 57.29578f, 0, 0);
+                 : cur >= 0 || fp || (player_dead && !player_life_) ? translate(0, -10000, 0) : translate(p[0], p[1], p[2]) * rotation_ypr((death_seen_ >= 0 ? body_yaw_ : cam.yaw) * 57.29578f, 0, 0);
         const std::vector<DrawItem>& parts = tree_at(soldier_tmpl, w, hide_1p).items;
         for (size_t i = 0; i < parts.size() && i < sol_parts; ++i) scene[sol_first + i].world = parts[i].world;
         if (phys.character_on_ground(player) || cur >= 0) {  // in the air: keep the last state
@@ -3933,7 +3957,15 @@ void Game::pose() {
         }
         if (fp) {
             cam.x = eye.m[12], cam.y = eye.m[13], cam.z = eye.m[14];
-        } else if (cur < 0) {  // third-person camera over the shoulder
+        } else if (death_seen_ >= 0) {
+            // shortcut: stays there; after 10 s the original goes on to other players
+            const float t = now - death_seen_;
+            if (const size_t k = static_cast<size_t>(killer_); killer_ >= 0 && k < bots.size() && t < 5) {  // where they are until then
+                if (bots[k].veh < 0) std::copy(bots[k].pos, bots[k].pos + 3, killer_at_);
+                else std::copy_n(phys.transform(vehicles[static_cast<size_t>(bots[k].veh)].id).m + 12, 3, killer_at_);
+            }
+            death_camera(cam, body_at_, t, killer_ >= 0 ? killer_at_ : nullptr);
+        } else if (cur < 0) {  // over the shoulder: --shot, before the first spawn, soldiers without first-person parts
             float dx = std::sin(cam.yaw) * std::cos(cam.pitch), dy = std::sin(cam.pitch), dz = std::cos(cam.yaw) * std::cos(cam.pitch);
             cam.x = p[0] - dx * 4.5f, cam.y = p[1] + eye_height() + 0.2f - dy * 4.5f, cam.z = p[2] - dz * 4.5f;
         }

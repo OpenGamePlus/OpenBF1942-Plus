@@ -112,7 +112,7 @@ struct GameInput {
     int select = -1;  // number key: kit weapon slot (0-based), -1 none
     bool crouch = false;    // held
     bool prone = false;     // pressed this frame: lie down / get up
-    bool view = false;      // pressed this frame: first / third person
+    bool view = false;      // pressed this frame: a vehicle from inside / outside
     int radio = -1;         // F1..F8 pressed this frame (0-based): radio menu, then message
     int seat = -1;          // number key in a vehicle: move to that seat (0-based)
     int wheel = 0;          // turned this frame: +1 the next weapon, -1 the previous
@@ -264,6 +264,11 @@ void deviate(float vel[3], float dev, std::mt19937& rng, int number = -1, const 
 void shot_spread(int number, float& across, float& up);  // [-1, 1] each
 
 constexpr float kTurnAxis = 5.99f, kUpAxis = 85.0f / 38;  // degrees the view of a soldier turns for 1 on a look axis, in an action
+
+// Where a dead player looks from, `t` seconds on, as the original's FreeCamera::updateDeathCamera (serverDeathCameraType 1): up
+// 30 m in 3 s, looking down at the body and turning, then in 2 s round to the killer, if there is one. The mouse moves nothing.
+struct Camera;
+void death_camera(Camera& cam, const float body[3], float t, const float* killer);
 
 // A hand weapon's kick on the view, as the original's BFSoldier::calcRecoil and pitchRecoil: one step at each of the player's
 // actions (30 a second), from the one that fired. Its two draws go by that action's number, so a client and its server agree.
@@ -877,6 +882,8 @@ private:
     void set_off(int owner);  // the packs of a person (bot index) or of the player (-1)
     float hand_next = 0, raised_ = -10, player_hp = 30, respawn_at = -1, now = 0;
     bool player_dead = false;
+    float death_seen_ = -1, body_yaw_ = 0, body_at_[3] = {}, killer_at_[3] = {};  // the death camera's: since when, the body, who did it
+    int killer_ = -1;            // a bot's index
     float player_died_at = 0, player_died[3] = {};  // when and where, for the camera and the body
     std::vector<std::pair<float, HudInfo::FeedLine>> feed;  // (game time, line): kills, captures, destroyed vehicles
     std::map<int, Killer> killers_;  // shot id -> who fired it

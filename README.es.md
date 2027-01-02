@@ -40,7 +40,7 @@
 
 - **Los 78 mapas de Battlefield 1942, Road to Rome y Secret Weapons of WWII cargan y se dibujan**: terreno, edificios, árboles, agua, cielo, niebla e iluminación según la configuración de cada mapa.
 - **Cinco modos de juego contra bots**: conquista, captura la bandera, duelo por equipos, cooperativo y objetivos, cada uno en los mapas que lo incluyen, con tickets, límite de tiempo, rondas y rotación de mapas. Los equipos se llenan de forma pareja hasta 64 jugadores, y los muertos vuelven en oleadas.
-- **Infantería**: los cinco kits con cargadores y recargas, pistolas, granadas, minas, cargas explosivas y botiquines, depósitos de suministros, agacharse y tumbarse, escaleras, nado y paracaídas, en primera y tercera persona con las animaciones del juego.
+- **Infantería**: los cinco kits con cargadores y recargas, pistolas, granadas, minas, cargas explosivas y botiquines, depósitos de suministros, agacharse y tumbarse, escaleras, nado y paracaídas, en primera persona, con las animaciones del juego.
 - **Vehículos**: coches, tanques, aviones y barcos que puedes conducir, con asientos para artilleros y pasajeros, tren de aterrizaje, armas con munición limitada que se recargan en los depósitos de vehículos, reparación con la llave del ingeniero o en los talleres, y restos destruidos. Los destruidos vuelven a aparecer, y el jugador puede desembarcar una lancha llena de bots bajando la rampa.
 - **Bots con un plan**: cada equipo elige una estrategia de los scripts de IA del propio mapa y manda a sus bots a atacar o defender áreas, una versión simplificada de la IA estratégica del original (conquista y cooperativo). Siguen los mapas de navegación de cada nivel, tripulan tanques y lanchas de desembarco, manejan los cañones de los barcos, vuelan y bombardean, lanzan granadas, colocan minas, curan a los heridos, reparan vehículos dañados, abandonan los que arden y recurren a la pistola.
 - **Reglas leídas del servidor original**: ritmo de captura y de tickets, oleadas de reaparición, fuego amigo, dispersión de las armas a pie y en vehículos, tiempos de reaparición de vehículos y gravedad; lo que no se pudo leer está marcado como suposición en la documentación.
@@ -81,7 +81,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # sin ventana:
 |---|---|
 | Moverse, mirar | WASD, ratón (capturado; F10 lo libera), shift camina, espacio salta, 9 abre el paracaídas al caer |
 | Armas | clic izquierdo dispara, clic derecho hace zoom, R recarga, 1–9 armas del kit (o la rueda: disparar toma la resaltada en la barra), con las cargas explosivas el clic derecho saca el detonador y disparar las detona; las granadas salen a plena fuerza con el clic izquierdo y, con el derecho, más fuerte cuanto más se mantiene; en un vehículo el clic derecho (o el 0 del teclado numérico) suelta bombas o dispara la ametralladora coaxial |
-| Postura, vista | ctrl izquierdo agacharse, Z tumbarse, C o V primera / tercera persona |
+| Postura, vista | ctrl izquierdo agacharse, Z tumbarse, C o V en un vehículo: desde dentro o desde fuera |
 | Aparición, mapa | elige un punto de aparición en el mapa y una clase (ratón o 1–5) y luego DONE; Intro abre esa pantalla en cualquier momento, M muestra el mapa grande, Tab pulsado la tabla de puntuaciones |
 | Vehículos | E subir / bajar, 1–8 cambiar de asiento, WASD conducir, el ratón apunta las torretas |
 | Radio | F1–F7 abre un menú, luego F1–F7 envía un mensaje; F8 muestra u oculta los botones de radio |

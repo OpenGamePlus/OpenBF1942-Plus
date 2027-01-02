@@ -1987,6 +1987,19 @@ int main() {
         out = from_action(to_action(in, 0, 0, false), Action{}, false, turn, up);
         assert(std::fabs(out.pitch + 5) < 0.02f);
         assert(std::fabs(out.throttle + 1) < 0.01f && std::fabs(out.look_x - 0.5f) < 0.01f && out.seat == 1 && out.forward == 0);
+        {  // the death camera: up over the body looking down, then round to the killer, level
+            Camera c;
+            const float body[3] = {10, 5, 20}, killer[3] = {110, 5, 20};
+            death_camera(c, body, 0, killer);
+            assert(c.y == 6 && c.pitch < -1.56f);
+            death_camera(c, body, 3, nullptr);
+            const float yaw = c.yaw;
+            assert(std::fabs(c.y - 35) < 0.01f && c.pitch < -1.56f && std::fabs(c.roll) < 0.01f);
+            death_camera(c, body, 60, nullptr);
+            assert(c.yaw == yaw && c.pitch < -1.56f);
+            death_camera(c, body, 5, killer);
+            assert(c.x == 10 && std::fabs(c.yaw - 1.5708f) < 0.01f && std::fabs(c.pitch + std::atan(0.3f)) < 0.01f && std::fabs(c.roll) < 0.01f);
+        }
         // Recoil: the draws of four actions of the 2026-11-13 recording (original server, a weapon of 0.4 to 0.6), and what stays
         {
             WeaponDef w;

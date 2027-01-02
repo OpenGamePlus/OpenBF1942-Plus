@@ -64,7 +64,8 @@ Controls (your game profile's keys are used when it has them)
   at full strength, right the harder the longer it is held, shift walk,
   M large map, Tab (held) the scoreboard, Enter the screen to choose where to appear and the kit
   (mouse or 1-5, then DONE), E get in / out of a vehicle, 1-8 change seat, left ctrl crouch, Z prone,
-  space jump, 9 parachute (falling), C or V first / third person, F1-F7 radio,
+  space jump, 9 parachute (falling), C or V (in a vehicle) from inside or outside,
+  F1-F7 radio,
   F10 frees the mouse, Esc pauses and shows the menu
   (or quits, when started without it). Aircraft: W / S throttle, the mouse or
   the arrows pitch and roll, A / D rudder.

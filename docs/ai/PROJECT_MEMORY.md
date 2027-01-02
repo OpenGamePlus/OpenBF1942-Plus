@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — No third person on foot, the original's death camera
+
+- The maintainer played the package with recoil, turrets and aircraft by mouse: all well, much smoother. They decided that the view from outside is for vehicles alone.
+- When dead, the mouse turned the camera and the body with it. The original's camera moves by itself: 30 m up over the body, then round to the killer ([vehicles.md](../formats/vehicles.md#soldiers-on-foot-implemented-unverified)). Left out: going on to other players after 10 s.
+
 ## 2027-01-01 — A check of all weapons: recoil, flak, turrets
 
 - Rate, magazines, reload, speed, heat and materials of the 97 retail weapons equal an independent reading of the data. What was missing was behaviour: the view's recoil, flak's proximity fuse and drawn lifetime, turrets beyond `setMaxSpeed` at their own acceleration, the Garand's clip, and the weapon taken after the last grenade. All done from the original's code ([weapons.md](../formats/weapons.md#weapons), [vehicles.md](../formats/vehicles.md#moving-parts-drawing)); turrets and recoil also checked on a recording of an original server.

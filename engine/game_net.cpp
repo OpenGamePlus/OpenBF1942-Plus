@@ -496,6 +496,9 @@ void Game::hear_death(int kind, const std::string& killer, int side, const std::
     if (kind == 6) return note(killer + " " + word("TEAM_KILL"));  // the server tells of the victim apart
     Killer k;
     k.name = killer, k.weapon = display(weapon), k.team = side;
+    if (kind == 3 && victim == opt.player_name)  // for the death camera
+        for (size_t i = killer_ = -1; ++i < bots.size();)
+            if (bots[i].name == killer) killer_ = static_cast<int>(i);
     kill_line(kind == 3 ? &k : nullptr, victim, 0);
 }
 

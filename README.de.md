@@ -40,7 +40,7 @@
 
 - **Alle 78 Level von Battlefield 1942, Road to Rome und Secret Weapons of WWII laden und werden gerendert**: Gelände, Gebäude, Bäume, Wasser, Himmel, Nebel und Beleuchtung nach den Einstellungen des jeweiligen Levels.
 - **Fünf Spielmodi gegen Bots**: Conquest, Capture the Flag, Team Deathmatch, Koop und Objective, jeweils auf den Leveln, die ihn mitbringen, mit Tickets, Zeitlimit, Runden und Kartenrotation. Die Teams werden gleichmäßig auf bis zu 64 Spieler gefüllt, und Gefallene kehren in Wellen zurück.
-- **Infanterie**: die fünf Kits mit Magazinen und Nachladen, Pistolen, Granaten, Minen, Sprengladungen und Medipacks, Versorgungsdepots, Hocken und Liegen, Leitern, Schwimmen und Fallschirme, in der Ego- und Third-Person-Ansicht mit den Animationen des Spiels.
+- **Infanterie**: die fünf Kits mit Magazinen und Nachladen, Pistolen, Granaten, Minen, Sprengladungen und Medipacks, Versorgungsdepots, Hocken und Liegen, Leitern, Schwimmen und Fallschirme, in der Ego-Ansicht, mit den Animationen des Spiels.
 - **Fahrzeuge**: Autos, Panzer, Flugzeuge und Boote zum Steuern, mit Plätzen für Schützen und Passagiere, Fahrwerk, Waffen mit begrenzter Munition, die an Fahrzeugdepots aufgefüllt wird, Reparatur mit dem Schraubenschlüssel des Pioniers oder an Reparaturpunkten, und Wracks. Zerstörte kehren zurück, und der Spieler kann ein Boot voller Bots anlanden, indem er die Rampe senkt.
 - **Bots mit einem Plan**: Jedes Team wählt eine Strategie aus den KI-Skripten des Levels und schickt seine Bots los, um Gebiete anzugreifen oder zu verteidigen, eine vereinfachte Fassung der strategischen KI des Originals (Conquest und Koop). Sie folgen den Navigationskarten jedes Levels, besetzen Panzer und Landungsboote, bedienen Schiffsgeschütze, fliegen und bombardieren, werfen Granaten, legen Minen, heilen Verwundete, reparieren beschädigte Fahrzeuge, verlassen brennende und greifen zur Pistole.
 - **Aus dem Originalserver gelesene Regeln**: Eroberungs- und Ticketraten, Spawnwellen, Eigenbeschuss, Waffenstreuung zu Fuß und auf Fahrzeugen, Wiederkehr der Fahrzeuge und Schwerkraft; was nicht gelesen werden konnte, ist in der Dokumentation als Vermutung markiert.
@@ -81,7 +81,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # ohne Fenster
 |---|---|
 | Bewegen, umsehen | WASD, Maus (gefangen; F10 gibt sie frei), Shift geht, Leertaste springt, 9 öffnet im Fall den Fallschirm |
 | Waffen | linke Maustaste feuert, rechte Maustaste zoomt, R lädt nach, 1–9 Kit-Waffen (oder das Mausrad: Feuern nimmt die in der Leiste hervorgehobene), mit Sprengladungen nimmt die rechte Maustaste den Zünder, Feuern sprengt sie; Granaten fliegen mit der linken Taste mit voller Kraft, mit der rechten umso weiter, je länger sie gehalten wird; im Fahrzeug wirft die rechte Maustaste (oder Ziffernblock 0) Bomben ab oder feuert das Koaxial-MG |
-| Haltung, Ansicht | linke Strg-Taste duckt, Z legt hin, C oder V Ego- / Third-Person-Ansicht |
+| Haltung, Ansicht | linke Strg-Taste duckt, Z legt hin, C oder V im Fahrzeug: von innen oder außen |
 | Einstieg, Karte | Einstiegspunkt auf der Karte und Klasse wählen (Maus oder 1–5), dann DONE; Enter öffnet diesen Bildschirm jederzeit, M zeigt die große Karte, gedrücktes Tab die Punktetafel |
 | Fahrzeuge | E steigt ein / aus, 1–8 wechseln den Platz, WASD fährt, die Maus richtet Geschütztürme aus |
 | Funk | F1–F7 öffnet ein Menü, dann sendet F1–F7 eine Nachricht; F8 blendet die Funktasten ein oder aus |

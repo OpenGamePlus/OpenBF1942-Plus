@@ -40,7 +40,7 @@
 
 - **All 78 levels of Battlefield 1942, Road to Rome and Secret Weapons of WWII load and render**: terrain, buildings, trees, water, sky, fog and lighting from each level's own settings.
 - **Five game modes against bots**: conquest, capture the flag, team deathmatch, co-op and objective, each on the levels that ship it, with tickets, time limits, rounds and map rotation. Teams are filled evenly up to 64 players, and the dead come back in spawn waves.
-- **Infantry**: the five kits with magazines and reloads, pistols, grenades, mines, explosive packs and medic packs, supply depots, crouch and prone, ladders, swimming and parachutes, in first and third person with the game's animations.
+- **Infantry**: the five kits with magazines and reloads, pistols, grenades, mines, explosive packs and medic packs, supply depots, crouch and prone, ladders, swimming and parachutes, in first person, with the game's animations.
 - **Vehicles**: cars, tanks, aircraft and boats to drive, with seats for gunners and passengers, landing gear, guns with limited ammunition rearmed at vehicle depots, repairs with the engineer's wrench or at repair points, and wrecks. Destroyed ones come back, and the player can land a boatload of bots by lowering the ramp.
 - **Bots with a plan**: each team picks a strategy from the level's own AI scripts and sends its bots to attack or defend areas, a simplified version of the original's strategic AI (conquest and co-op). They follow each level's path-finding maps, crew tanks and landing craft, man ship guns, fly and bomb, throw grenades, lay mines, heal the wounded, mend damaged vehicles, leave burning ones and fall back to their pistols.
 - **Rules read from the original's server**: capture and ticket rates, respawn waves, friendly fire, weapon spread on foot and on vehicles, vehicle respawn times and gravity; what could not be read is marked as a guess in the documentation.
@@ -81,7 +81,7 @@ build/obf_sim "<BF1942_DIR>" bf1942 El_Alamein --play 2 --sim 600 # headless: 10
 |---|---|
 | Move, look | WASD, mouse (captured; F10 frees it), shift walks, space jumps, 9 opens the parachute in a fall |
 | Weapons | left mouse fires, right mouse zooms, R reloads, 1–9 kit weapons (or the wheel: fire takes the one lit in the bar), with explosive packs the right mouse button takes the detonator, fire sets them off; grenades fly at full strength with the left button, with the right one the harder the longer it is held; in a vehicle the right mouse button (or keypad 0) drops bombs or fires the coaxial gun |
-| Posture, view | left ctrl crouches, Z lies down, C or V first / third person |
+| Posture, view | left ctrl crouches, Z lies down, C or V in a vehicle: from inside or outside |
 | Spawning, map | choose a spawn point on the map and a kit (mouse or 1–5), then DONE; Enter opens that screen at any time, M shows the large map, Tab held the scoreboard |
 | Vehicles | E gets in / out, 1–8 change seat, WASD drives, mouse aims turrets |
 | Radio | F1–F7 opens a menu, then F1–F7 sends a message; F8 shows or hides the radio buttons |

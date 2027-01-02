@@ -235,6 +235,8 @@ Crews (seats):
 - **Seat animations:** the seat's own `seatAnimationLowerBody` / `UpperBody` (`Lb_PassengerInWilly`), else `Lb_SitInVehicle` or `Lb_StandInVehicle` with `Ub_SitInVehicle` (`animationStatesVehicle.con`, whose `c_AsmHideWeapon` hides the hand weapon).
 - **Placement:** the `SeatObject` marks the pelvis. The model goes 0.83 m below it sitting and 1.0 m standing (measured on the poses). Checked on a Willys: driver and passenger seated, facing forward. Half-body seats checked on a Spitfire and a Stuka, from above and below. A seat inside moving parts (a roof gunner's, in the turret and in its own gun ring) turns with them, for drawing and for shots at him (`Physics::seat_at`).
 
+**View.** On foot there is no view from outside; C changes it in vehicles only, as the maintainer knows the original. A dead player's camera moves by itself and the mouse does nothing to it (Mac client `FreeCamera::updateDeathCamera`; not compared with a recording). With `game.serverDeathCameraType 1`, the retail setting, it starts 1 m over where they died and rises to 30 m in 3 s, height 1 + 29 × sin(t / 3 × 90°), looking straight down and turning by half a radian a second; then, if somebody killed them, it turns in 2 s from the body to the killer. Type 0 leaves the killer out (not read). After 10 s the original goes on to other players; ours stays.
+
 ## Collision damage (implemented, partly verified)
 
 Read from the Mac client decompilation (`GameServer::handleCollisionLandOrWater`, `Armor` and `MaterialManager` constructors); facts derived, no code taken. A vehicle hitting the ground, a static object or the water loses
