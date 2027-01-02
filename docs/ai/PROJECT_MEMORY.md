@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Larger tickets and kill feed
+
+- The pixel font grows by whole steps, and rounding left both at 11 pixels in a 720-line window, below the original's size. Now 22 there, by the maintainer's choice larger than the original's ([hud.md](../formats/hud.md#use-in-the-engine)).
+- Freezes of up to 10 s seen in a test on Windows were the log, written by the game's own thread to a slow hard disk (a stack taken during one: `printf` → `WriteFile`), not the game: gone with the log elsewhere. `play.bat` writes it from another program. The timing line blames `sound` for it, as it is printed there.
+
 ## 2027-01-02 — Bots take cover
 
 - After a burst, by the original's curve of the distance, a bot runs behind the sandbags, crates or ruins the AI templates call cover, as low as it takes, 2 to 8 s ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)). Retail's `AIbehaviours.con` is the one in `Game.rfa`; the one in `ai.rfa` is older and has no cover.

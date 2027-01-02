@@ -2944,6 +2944,13 @@ int main() {
         assert(hud_layout(f, info, 640, 480).empty());  // no player, no HUD
         info.on = true, info.hp = 50, info.feed = {{"A", "", 0}};
         assert(hud_layout(f, info, 640, 480).size() == 12);  // crosshair 4 + dot, ticket boxes 3, health panel and bar, feed bar and "A" (no digit glyphs)
+        for (const int high : {720, 1080, 1440}) {  // the feed's letters: never at the font's own size, nor one line into the next
+            HudInfo d = info;
+            d.feed = {{"A", "", 0}, {"A", "", 0}};
+            const std::vector<HudQuad> dq = hud_layout(f, d, high * 16 / 9, high);
+            const HudQuad &a = dq[dq.size() - 2], &b = dq.back();
+            assert(a.h >= 2 * static_cast<float>(f.height) && b.y >= a.y + a.h);
+        }
         {  // dead: the respawn panel (two boxes at x 305) with the seconds right-aligned at 554
             HudInfo d = info;
             d.spawn_in = 6;
@@ -3014,13 +3021,13 @@ int main() {
             assert((icon - 1)->x == 275 && (icon - 1)->w == 61 && (icon - 1)->u0 < 0);  // lit from behind
             assert(kq.size() == hud_layout(f, info, 800, 600).size() + 4);
         }
-        {  // a kill line: the killer's flag at (10, 104) and the text in its team colour (allies blue)
+        {  // a kill line: the killer's flag at x 10, level with the text, and the text in its team colour (allies blue)
             HudInfo k = info;
             k.feed = {{"A", "menu/texture/flag_us", 2}};
             std::vector<HudQuad> kq = hud_layout(f, k, 800, 600);
             auto flag = std::find_if(kq.begin(), kq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/flag_us"; });
             auto glyph = std::find_if(kq.begin(), kq.end(), [](const HudQuad& q) { return q.tex.empty() && q.u0 >= 0 && q.x == 40; });
-            assert(flag != kq.end() && flag->x == 10 && flag->y == 104 && glyph != kq.end() && glyph->rgba[2] == 1 && glyph->rgba[0] < 0.5f);
+            assert(flag != kq.end() && glyph != kq.end() && flag->x == 10 && flag->w == 24 && std::abs(flag->y + flag->h / 2 - (glyph->y + glyph->h / 2)) < 1 && glyph->rgba[2] == 1 && glyph->rgba[0] < 0.5f);
         }
         {  // crosshair at 1920 x 1080 as the original's: yellow, left tick 24 px long ending 10 px left of the centre; opens with spread
             std::vector<HudQuad> c = hud_layout(f, info, 1920, 1080);

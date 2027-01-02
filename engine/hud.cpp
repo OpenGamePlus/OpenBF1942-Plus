@@ -179,19 +179,21 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         q.push_back({x * sx, y * sy, bw * sx, bh * sy, u0, v0, u1, v1, {c[0], c[1], c[2], c[3]}, t, 0});
     };
     auto vsolid = [&](float x, float y, float bw, float bh, const float c[4]) { solid(x * sx, y * sy, bw * sx, bh * sy, c); };
+    const auto whole = [&](float height) { return std::max(1.0f, std::round(height * sy / static_cast<float>(std::max(1, f.height)))); };  // a pixel font: whole scales
     auto vtext = [&](const std::string& t, float x, float y, float height, const float c[4], bool right = false) {
-        float sc = std::max(1.0f, std::round(height * sy / static_cast<float>(std::max(1, f.height))));  // a pixel font: whole scales
+        const float sc = whole(height);
         hud_text(f, t, x * sx - (right ? text_width(f, t, sc) : 0.0f), y * sy, sc, c, q);
     };
     const float frame[4] = {0.08f, 0.08f, 0.08f, 0.8f}, panel[4] = {0.18f, 0.18f, 0.18f, 0.7f};
 
-    // tickets, above the minimap: allies left (blue), an empty box, axis right (red), each with its flag
+    // tickets, above the minimap: allies left (blue), an empty box, axis right (red), each with its flag.
+    // Larger than the original's 13 units, by the maintainer's choice
     vsolid(621, 5.5f, 66, 20.5f, panel), vsolid(691, 5.5f, 34, 20.5f, panel), vsolid(727, 5.5f, 67, 20.5f, panel);
     for (int k = 0; k < 2; ++k) {  // k 0: team 2 (allies) on the left
         int team = k == 0 ? 2 : 1;
         float bx = k == 0 ? 621 : 727;
         if (!in.flag_tex[team - 1].empty()) V(bx + 4, 9, 18, 13, in.flag_tex[team - 1], 0, 0, 1, 1);
-        vtext(std::to_string(in.tickets[team - 1]), bx + 62, 8.5f, 13, team == 2 ? ally : axis, true);
+        vtext(std::to_string(in.tickets[team - 1]), bx + 62, 15.75f - whole(20) * static_cast<float>(f.height) / sy / 2, 20, team == 2 ? ally : axis, true);
     }
 
     const size_t soldier = q.size();
@@ -345,15 +347,16 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     // kill / capture feed, top left under the radio bar, newest at the bottom. Measured on the maintainer's captures
     // (1920 x 1080): a line every 13.3 units from y 105, text at x 40, ~9 units high, in the killer's team colour (axis
     // 255 89 89, allies 102 153 255); the killer's flag (16 x 10.5) at x 10; a white bar (1.25 wide) at x 5 along all
-    // the lines. Captures, wrecks and our own notes are white, without a flag.
+    // the lines. Ours is half as large again, by the maintainer's choice, and a line as high as its letters need. Captures, wrecks and our own notes are white, without a flag.
     if (!in.feed.empty() && !in.spawn_open) {
         const float red[4] = {1, 89 / 255.0f, 89 / 255.0f, 1}, blue[4] = {102 / 255.0f, 153 / 255.0f, 1, 1};
-        vsolid(5, 103.3f, 1.25f, 13.3f * static_cast<float>(in.feed.size()) - 1.7f, white);
+        const float line = whole(14) * static_cast<float>(f.height) / sy + 4;
+        vsolid(5, 103.3f, 1.25f, line * static_cast<float>(in.feed.size()) - 1.7f, white);
         float fy = 105;
         for (const HudInfo::FeedLine& m : in.feed) {
-            if (!m.flag.empty()) V(10, fy - 1, 16, 10.5f, m.flag, 0, 0, 1, 1);
-            vtext(m.text, 40, fy, 9, m.team == 1 ? red : m.team == 2 ? blue : white);
-            fy += 13.3f;
+            if (!m.flag.empty()) V(10, fy + (line - 4 - 15.75f) / 2, 24, 15.75f, m.flag, 0, 0, 1, 1);
+            vtext(m.text, 40, fy, 14, m.team == 1 ? red : m.team == 2 ? blue : white);
+            fy += line;
         }
     }
 
