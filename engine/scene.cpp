@@ -268,6 +268,15 @@ std::vector<DrawItem> build_object(const Con& con, const Vfs& vfs, const std::st
     return std::move(b.out);
 }
 
+float reach(const std::vector<Node>& nodes, std::vector<float> own) {
+    for (size_t i = nodes.size(); i-- > 0;)  // those below come after
+        if (const Node& n = nodes[i]; n.parent >= 0) {
+            float& above = own[static_cast<size_t>(n.parent)];
+            above = std::max(above, own[i] + std::hypot(n.move.m[12], n.move.m[13], n.move.m[14]));
+        }
+    return own.empty() ? 0 : own[0];
+}
+
 ObjectPlan plan_object(const Con& con, const Vfs& vfs, const std::string& name, std::map<std::string, int>& skipped,
                        const std::function<bool(const std::string&)>& hide, bool wreck) {
     ObjectPlan plan;

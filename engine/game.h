@@ -806,6 +806,7 @@ private:
     int want_plane(size_t vi) const;  // the bot walking to that aircraft, or -1
     bool runway_clear(size_t vi) const;  // nothing parked straight ahead of that aircraft
     std::map<std::tuple<std::string, bool (*)(const std::string&), bool>, ObjectPlan> plans_;
+    float size_of(const std::string& name);
     const ObjectPlan& tree_at(const std::string& name, const Mat4& world, bool (*hide)(const std::string&) = nullptr, bool wreck = false, const JointFn& joint = nullptr);
     void refresh_muzzles(Veh& v);
     void place_guns(Veh& v, const std::vector<Node>& nodes, const std::vector<DrawItem>& parts);
@@ -859,6 +860,8 @@ private:
     bool gunner_view = true;    // in a vehicle: first person (the seat's Camera, else the weapon); V: the chase view
     Mat4 eye_;                  // the player's seat Camera node, posed (world)
     bool has_eye_ = false;
+    float chase_[3] = {}, chased_at_ = 0;  // the view from outside: how far off the eye, and since when
+    std::map<std::string, float> sizes_;   // size_of
     bool cockpits_hidden_ = false;  // static cockpit insides hidden once
     float hands[3] = {-0.12f, -1.56f, 0.1f};  // center1pHands: the 1p rig's origin from the camera
     float hands_fov = 0.47f;                  // set1pFov: the arms' own vertical field of view, radians

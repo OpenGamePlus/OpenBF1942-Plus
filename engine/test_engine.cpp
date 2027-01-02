@@ -1987,6 +1987,11 @@ int main() {
         out = from_action(to_action(in, 0, 0, false), Action{}, false, turn, up);
         assert(std::fabs(out.pitch + 5) < 0.02f);
         assert(std::fabs(out.throttle + 1) < 0.01f && std::fabs(out.look_x - 0.5f) < 0.01f && out.seat == 1 && out.forward == 0);
+        {  // how far an object reaches: a gun's barrel, 2 m long, 3 m up on a turret 4 m off the middle of a base of 5 m
+            std::vector<Node> n(3);
+            n[1].parent = 0, n[1].move = translate(0, 0, 4), n[2].parent = 1, n[2].move = translate(0, 3, 0);
+            assert(reach(n, {5, 1, 2}) == 9 && reach(n, {10, 1, 2}) == 10 && reach({}, {}) == 0);
+        }
         {  // the death camera: up over the body looking down, then round to the killer, level
             Camera c;
             const float body[3] = {10, 5, 20}, killer[3] = {110, 5, 20};
@@ -2818,6 +2823,11 @@ int main() {
             auto ring = std::find_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/minimap/map_circle"; });
             auto map = std::find_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.tex == "@minimap"; });
             assert(map != dq.end() && map->x == 280 && map->w == 512 && map->u0 == 0 && map->u1 == 1 && map->v0 == 1 && map->v1 == 0 && map->rgba[3] == 0.4f);
+            d.spawn_open = false;
+            const size_t inside = hud_layout(f, d, 800, 600).size();
+            d.outside = true;
+            assert(hud_layout(f, d, 800, 600).size() == inside - 5);  // the crosshair's four ticks and its dot
+            d.outside = false, d.spawn_open = true;
             assert(ring != dq.end() && ring->x + ring->w / 2 == 280 + 128 && ring->y + ring->h / 2 == 30 + 128);  // north up
             assert(std::count_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/minimap/map_dot"; }) == 1);
             assert(spawn_at(d, 405, 160)->group == 3 && spawn_at(d, 450, 158)->group == 4);

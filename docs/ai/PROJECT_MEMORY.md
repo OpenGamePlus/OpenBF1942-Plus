@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — Vehicles from outside, as the original
+
+- The maintainer found Omaha's guns odd from outside. Our camera followed the barrel from its muzzle; the original's stays behind the hull or base, by its size, looks at the seat's eye and shows no crosshair ([vehicles.md](../formats/vehicles.md)). Applied to every vehicle.
+- The retail guns do have a view from outside; only the soldier's camera turns it off, which confirms the change on foot.
+
 ## 2027-01-01 — The large map is translucent
 
 - The maintainer played Omaha with the new death camera (better) and remembered the original's map as translucent. So it is: 0.8 × the profile's own transparency; ours was opaque ([hud.md](../formats/hud.md#minimap)).

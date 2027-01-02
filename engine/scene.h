@@ -75,6 +75,9 @@ struct ObjectPlan {
     std::vector<size_t> item_nodes;  // whose each item is
     void place(const Mat4& world, const JointFn& joint = nullptr);
 };
+// How far an object reaches from its middle, as the original's getBoundingRadius: own[i], how far node i's own mesh does, or
+// a part below it and how far off that stands.
+float reach(const std::vector<Node>& nodes, std::vector<float> own);
 ObjectPlan plan_object(const Con& con, const Vfs& vfs, const std::string& name, std::map<std::string, int>& skipped,
                        const std::function<bool(const std::string&)>& hide = nullptr, bool wreck = false);
 // "x/y/z" -> 3 floats; atof semantics, missing parts are 0.

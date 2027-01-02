@@ -155,7 +155,7 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     // crosshair, as measured on maintainer captures (1920 x 1080): opaque ticks in the profile's colour (yellow there), 2 px thick, 10
     // units long, 4 from the centre, in the 800 x 600 layout stretched per axis (24 x 18 px), and a 3 x 2 px centre dot.
     // It opens with the weapon's deviation, stretched the same way. shortcut: deviation-to-gap scale unverified.
-    if (!in.spawn_open) {
+    if (!in.spawn_open && !in.outside) {
         const float yellow[4] = {in.crosshair[0], in.crosshair[1], in.crosshair[2], 1}, ux = W / 800, uy = H / 600;
         float gap = std::max(4.0f, in.spread * 300), t = std::max(1.0f, std::round(H / 540)), cx = std::round(W / 2), cy = std::round(H / 2);
         float gx = std::round(gap * ux), gy = std::round(gap * uy), lx = std::round(10 * ux), ly = std::round(10 * uy);

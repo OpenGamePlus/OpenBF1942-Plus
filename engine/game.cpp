@@ -2480,6 +2480,24 @@ void Game::refresh_muzzles(Veh& v) {  // as pose() does, for runs that do not dr
 }
 
 // The object's tree at `world`; good until the next call for the same object.
+// How far a vehicle reaches; of a mesh, the farthest corner of its box counts (Mac client LocalBoundingBox::calcRadius).
+float Game::size_of(const std::string& name) {
+    const auto [it, fresh] = sizes_.try_emplace(name, 0.0f);
+    if (!fresh) return it->second;
+    const ObjectPlan& plan = tree_at(name, Mat4::identity());
+    std::vector<float> r(plan.nodes.size());
+    for (size_t i = 0; i < plan.items.size(); ++i) {
+        const std::string& mesh = plan.items[i].mesh;
+        if (mesh.size() < 3 || mesh.compare(mesh.size() - 3, 3, ".sm") != 0 || !vfs.has(mesh)) continue;
+        const SmMesh m = sm_parse(vfs.read(mesh));
+        float far = 0;
+        for (int k = 0; k < 3; ++k) far += std::max(m.bbox[k] * m.bbox[k], m.bbox[k + 3] * m.bbox[k + 3]);
+        float& own = r[plan.item_nodes[i]];
+        own = std::max(own, std::sqrt(far));
+    }
+    return it->second = reach(plan.nodes, std::move(r));
+}
+
 const ObjectPlan& Game::tree_at(const std::string& name, const Mat4& world, bool (*hide)(const std::string&), bool wreck, const JointFn& joint) {
     const auto [it, anew] = plans_.try_emplace({name, hide, wreck});
     if (anew) it->second = plan_object(con, vfs, name, skipped, hide, wreck);
@@ -3859,31 +3877,30 @@ void Game::pose() {
         for (size_t i = 0; i < wreck.size() && i < v.wreck_parts; ++i) scene[v.wreck_first + i].world = wreck[i].world;
     }
     cam.roll = 0;
-    if (cur >= 0) {  // chase camera behind the vehicle, distance from its length (Fletcher ~110 m)
+    if (cur >= 0) {
         const Veh& v = vehicles[static_cast<size_t>(cur)];
-        Mat4 t = phys.transform(v.id);
-        float hx = t.m[8], hz = t.m[10], hl = std::sqrt(hx * hx + hz * hz);
-        if (hl > 1e-3f) hx /= hl, hz /= hl;
-        float back = v.plane ? 16.0f : std::max(9.0f, v.len * 1.2f);
-        cam.x = t.m[12] - hx * back, cam.y = t.m[13] + (v.plane ? 4.5f : std::max(3.5f, back * 0.35f)), cam.z = t.m[14] - hz * back;
-        cam.yaw = std::atan2(hx, hz), cam.pitch = -0.25f;
-        // A seat with an aimed weapon (turret, gunner MG): the camera looks along it, so the crosshair is where it
-        // fires; V puts it on the weapon itself. Aircraft keep the hull view (their guns are fixed forward).
-        // shortcut: the original's per-vehicle camera positions (setCameraOffset etc.) are not read.
+        const Mat4 t = phys.transform(v.id);
         const Seat* st = seat >= 0 && static_cast<size_t>(seat) < v.seats.size() ? &v.seats[static_cast<size_t>(seat)] : nullptr;
-        if (st && st->has_muzzle && !v.plane) {
-            const Mat4& m = st->muzzle;
-            float d[3] = {m.m[8], m.m[9], m.m[10]}, dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            if (dl > 1e-3f) {
-                for (float& c : d) c /= dl;
-                float flat = std::sqrt(d[0] * d[0] + d[2] * d[2]);
-                cam.yaw = std::atan2(d[0], d[2]), cam.pitch = std::atan2(d[1], flat);
-                float b = gunner_view ? 0.3f : back, up = gunner_view ? 0.4f : std::max(2.5f, back * 0.25f);
-                float fx = flat > 1e-3f ? d[0] / flat : 0, fz = flat > 1e-3f ? d[2] / flat : 1;  // behind at a fixed height
-                cam.x = m.m[12] - fx * b, cam.y = m.m[13] + up, cam.z = m.m[14] - fz * b;
-                cam.pitch -= std::atan2(up, 60.0f);  // from above the barrel: its line crosses the screen centre 60 m out
-            }
+        if (gunner_view && !has_eye_) {  // no Camera of its own: from just behind its weapon, else over the hull
+            const Mat4& m = st && st->has_muzzle ? st->muzzle : t;
+            const float flat = std::max(1e-3f, std::hypot(m.m[8], m.m[10]));
+            cam.x = m.m[12] - 0.3f * m.m[8] / flat, cam.y = m.m[13] + (st && st->has_muzzle ? 0.4f : 2), cam.z = m.m[14] - 0.3f * m.m[10] / flat;
+            cam.yaw = std::atan2(m.m[8], m.m[10]), cam.pitch = std::atan2(m.m[9], flat);
         }
+        // From outside, as the original's Camera::getTransformation (view mode 12): behind the hull, wherever its guns point,
+        // by 1.2 times its size and the more the faster it goes, looking at the seat's eye. It glides out from there.
+        if (gunner_view) chase_[0] = chase_[1] = chase_[2] = 0;
+        else {
+            const float eye[3] = {has_eye_ ? eye_.m[12] : t.m[12], has_eye_ ? eye_.m[13] : t.m[13] + 2, has_eye_ ? eye_.m[14] : t.m[14]};
+            const float back = 1.2f * size_of(v.name), part = opt.shot ? 1 : 1 - std::exp(-2 * std::clamp(now - chased_at_, 0.0f, 0.1f));
+            float speed[3];
+            phys.velocity(v.id, speed);
+            for (int i = 0; i < 3; ++i) chase_[i] += (back * (0.3f * t.m[4 + i] - t.m[8 + i]) - 0.6f * speed[i] - chase_[i]) * part;
+            cam.x = eye[0] + chase_[0], cam.z = eye[2] + chase_[2], cam.y = std::max(eye[1] + chase_[1], ground(cam.x, cam.z) + 1);
+            const float d[3] = {eye[0] - cam.x, eye[1] - cam.y, eye[2] - cam.z};
+            cam.yaw = std::atan2(d[0], d[2]), cam.pitch = std::atan2(d[1], std::hypot(d[0], d[2]));
+        }
+        chased_at_ = now;
         if (gunner_view && has_eye_) {  // the seat's Camera node: position, facing (turret yaw, gun pitch) and lean
             const Mat4& e = eye_;
             float fl = std::sqrt(e.m[8] * e.m[8] + e.m[10] * e.m[10]);
@@ -4101,7 +4118,7 @@ HudInfo Game::hud_info() const {
     for (int t = 0; t < 2; ++t)  // shortcut: TDM and CTF show the team score there (the original's HUD in them unmeasured)
         h.tickets[t] = game.tickets_count() || game.mode == 5 ? static_cast<int>(game.tickets[t + 1]) : game.mode == 1 ? game.captures[t + 1] : game.score[t + 1],
         h.flags[t] = game.owned(t + 1);
-    h.weapon = hand.name;
+    h.weapon = hand.name, h.outside = cur >= 0 && !gunner_view;
     if (cur < 0) h.spread = hand_dev.total / 100 / std::tan(cam.fov / 2);  // cm per m over the view's half height
     if (zoom_view()) h.scope = hand.scope;
     if (!hand_ammo.unlimited) h.rounds = hand_ammo.rounds, h.spare = hand_ammo.spare, h.reloading = hand_ammo.reloading(now);
