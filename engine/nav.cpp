@@ -204,7 +204,7 @@ bool line_free(const NavGrid& g, int x0, int z0, int x1, int z1) {  // cells alo
 }
 
 bool nearest_free(const NavGrid& g, int& x, int& z, int area = -1) {  // area: of that one only
-    for (int r = 0; r <= 8; ++r)
+    for (int r = 0; r <= g.reach; ++r)
         for (int dz = -r; dz <= r; ++dz)
             for (int dx = -r; dx <= r; ++dx)
                 if ((std::abs(dx) == r || std::abs(dz) == r) && !g.at(x + dx, z + dz) &&

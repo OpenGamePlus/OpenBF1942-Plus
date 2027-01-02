@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots use their vehicles
+
+- On Omaha Beach every tank was given up in its first minute: our 4 m cells closed the narrow ways the level's own tank map has between the flags, there and in 8 levels more. Now at 2 m ([pathfinding.md](../formats/pathfinding.md)).
+- They walk to an empty vehicle within 50 m, as the original's look for one, not 10 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)). Time in vehicles 10 → 24 % on Omaha Beach, 26 → 41 Kursk; 36 levels: captures 78 → 80, stuck sidesteps 381 → 542.
+- Two people in one game, simulated on El Alamein: they hit, kill and score on each other, and share a tank as driver and gunner, each seeing the other within 15 cm. Not played by two people yet.
+
 ## 2027-01-02 — Names, radio labels and rounds easier to read
 
 - Larger, by the maintainer's choice; teammates' names no longer pile up: the nearest is drawn, one that would lie over it is not, large within 25 m, in the feed's colours ([hud.md](../formats/hud.md#use-in-the-engine)). Seen at 1280 x 720 on foot and in a tank.

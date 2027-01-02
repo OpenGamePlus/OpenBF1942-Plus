@@ -348,7 +348,11 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 if (f.rfind(kind, 0) != 0 || f.size() < 13 || f.compare(f.size() - 13, 13, "level0map.raw") != 0) continue;
                 try {
                     NavGrid g = nav_parse(vfs.read(p), info.world_size);
-                    (std::string(kind) == "tank" ? tank_nav : boat_nav) = nav_coarse(g, std::max(1, static_cast<int>(4.0f / g.cell + 0.5f)), false);
+                    // Tanks at 2 m: at 4 m the narrow ways between the flags of 10 levels closed (Omaha Beach's draw, Berlin, Wake)
+                    const bool tank = std::string(kind) == "tank";
+                    NavGrid& to = tank ? tank_nav : boat_nav;
+                    to = nav_coarse(g, std::max(1, static_cast<int>((tank ? 2.0f : 4.0f) / g.cell + 0.5f)), false);
+                    to.reach = static_cast<int>(32 / to.cell);
                 } catch (const std::exception& e) {
                     std::printf("navigation %s: %s\n", p.c_str(), e.what());
                 }
@@ -1164,7 +1168,7 @@ void Game::get_in_out() {
         v.seats[static_cast<size_t>(seat)].who = -2;
         bool empty = true;
         for (const Seat& s : v.seats) empty = empty && s.who == -2;
-        if (empty) v.team = 0;
+        if (empty) v.team = 0, v.left_at = now;
         phys.place_character(player, e[0], e[1], e[2]);
         phys.set_character_active(player, true);
         run_over_at_[player] = now + 1;  // 2 s before a vehicle can run him over: the one he left may still be rolling
@@ -1434,7 +1438,7 @@ void Game::respawn_vehicles() {
         const VehicleDef* d = def_for(v.name);
         phys.reset_vehicle(v.id, v.start);
         v.used = false, v.lost.left = v.lost.time_to_live;
-        v.wrecked = false, ++v.life, v.team = 0, v.no_pilot_until = 0, v.hit_until = -1, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
+        v.wrecked = false, ++v.life, v.team = 0, v.no_pilot_until = 0, v.left_at = -1e9f, v.hit_until = -1, v.hp = d ? d->hitpoints : v.hp, v.gear_down = true, v.gear_moving = 0;
         for (Seat& st : v.seats) st.who = -2, st.ammo = Ammo::full(st.weapon), st.alt_ammo = Ammo::full(st.alt);
         ++respawned_vehicles;
     }
@@ -2583,14 +2587,19 @@ void Game::board(Bot& b, float t) {
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
         return;
     }
-    // None at hand: an empty aircraft within 80 m that no other bot walks to, for at most 30 s (shortcut: guessed).
-    for (size_t vi = 0; vi < vehicles.size() && b.want_veh < 0; ++vi) {
+    // None at hand: the nearest empty one no other bot walks to, for at most 30 s (guessed). BBChange::calculateUrgency
+    // looks within 50 m (BFEnvironment::getHardware) and halves a vehicle's worth out there; one just left is worth
+    // little for 15 s. shortcut: the nearest in place
+    // of the strongest, and aircraft from 80 m, guessed.
+    if (b.want_veh >= 0) return;
+    float best = 1e30f;
+    for (size_t vi = 0; vi < vehicles.size(); ++vi) {
         const Veh& v = vehicles[vi];
-        Mat4 m = phys.transform(v.id);
-        float dx = m.m[12] - b.pos[0], dz = m.m[14] - b.pos[2];
-        if (v.plane && !v.wrecked && !v.team && v.seats[0].who == -2 && t >= v.no_pilot_until && want_plane(vi) < 0 && dx * dx + dz * dz < 80 * 80 &&
-            runway_clear(vi))
-            b.want_veh = static_cast<int>(vi), b.want_until = t + 30;
+        if (v.wrecked || v.team || v.fixed || v.ship || v.seats.empty() || v.seats[0].who != -2 || v.hp <= v.loss.critical || t < v.no_pilot_until || t - v.left_at < 15) continue;
+        const Mat4 m = phys.transform(v.id);
+        const float far = std::hypot(m.m[12] - b.pos[0], m.m[14] - b.pos[2]);
+        if (far > (v.plane ? 80 : 50) || far >= best || m.m[5] < kTipped || want_plane(vi) >= 0 || (v.plane && !runway_clear(vi))) continue;
+        best = far, b.want_veh = static_cast<int>(vi), b.want_until = t + 30;
     }
 }
 
@@ -2727,7 +2736,7 @@ void Game::leave(Bot& b) {
     run_over_at_[b.ch] = now + 1;  // as the player's exit: not run over by the vehicle it just left
     bool empty = true;
     for (const Seat& s : v.seats) empty = empty && s.who == -2;
-    if (empty) v.team = 0;
+    if (empty) v.team = 0, v.left_at = now;
     b.veh = b.vseat = -1;
 }
 
@@ -2848,7 +2857,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     float best = 1e30f;
     for (const ConquestFlag& fl : game.flags) {
         float g = (fl.pos[0] - b.pos[0]) * (fl.pos[0] - b.pos[0]) + (fl.pos[2] - b.pos[2]) * (fl.pos[2] - b.pos[2]);
-        if (fl.team != b.team && !fl.locked && g < best && (here < 0 || nav_area(grid, fl.pos[0], fl.pos[2]) == here)) best = g, goal = &fl;
+        if (fl.team != b.team && !fl.locked && g < best && (here < 0 || nav_leads(grid, b.pos[0], b.pos[2], fl.pos[0], fl.pos[2]))) best = g, goal = &fl;
     }
     if (!goal && here >= 0 && game.ctf.empty() && std::any_of(game.flags.begin(), game.flags.end(), [&](const ConquestFlag& fl) { return fl.team != b.team && !fl.locked; })) {
         v.no_pilot_until = t + 300;  // as a hopeless vehicle: nobody drives it toward flags it cannot reach
@@ -2862,7 +2871,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
         if (area >= 0) {
             sai.order_position(area, "tank", post);
             std::swap(post[1], post[2]);  // x, z
-            if (here < 0 || nav_area(grid, post[0], post[2]) == here) {
+            if (here < 0 || nav_leads(grid, b.pos[0], b.pos[2], post[0], post[2])) {
                 gp = post, gi = static_cast<int>(game.flags.size()) + 1000 + area;
                 best = (gp[0] - b.pos[0]) * (gp[0] - b.pos[0]) + (gp[2] - b.pos[2]) * (gp[2] - b.pos[2]);
             }

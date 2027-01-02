@@ -1622,6 +1622,10 @@ int main() {
         const std::vector<float> to_wall = nav_path(sc, 0.5f, 0.5f, 7.5f, 7.5f);  // as near as it gets: this side of it
         assert(!to_wall.empty() && to_wall[to_wall.size() - 2] < 4 && !nav_path(sc, 0.5f, 0.5f, 2.5f, 7.5f).empty());
         assert(nav_area(sc, 0.5f, 0.5f) == sc.area[0] && nav_area(sc, 4.5f, 0.5f) >= 0 && nav_area(sc, 7.5f, 7.5f) == sc.area[7]);
+        NavGrid far;  // the only free cells 10 off: found by a grid that looks that far
+        far.n = 16, far.blocked.assign(256, 1), far.blocked[10] = 0;
+        NavGrid fc = nav_coarse(far, 1);
+        assert(nav_area(fc, 0.5f, 0.5f) == -1 && (fc.reach = 16, nav_area(fc, 0.5f, 0.5f)) == 0);
         // A wall across x = 20 from z = 0 to z = 50 on an open 64 x 64 grid: the way round passes its end.
         NavGrid open;
         open.n = 64, open.cell = 1, open.blocked.assign(64 * 64, 0);

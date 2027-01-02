@@ -566,6 +566,7 @@ private:
         float respawn_min = -1, respawn_max = -1;  // its spawner's delays (s); -1: never comes back
         Abandoned lost;
         bool used = false;  // had a crew since it was placed
+        float left_at = -1e9f;     // the last of its crew got out
         float no_pilot_until = 0;  // a bot's take-off failed, or it got hopelessly stuck, here: no bot drives it until then
     };
     // LandingGear settings of an aircraft (its first LandingGear part), defaults as the Mac client's template;
@@ -662,7 +663,7 @@ private:
         float check_at = 0, check_pos[2] = {}, detour_until = 0, detour_side = 1;  // getting unstuck
         int veh = -1, vseat = -1;  // the vehicle and seat it sits in
         float board_at = 0;        // next look for a vehicle to board
-        int want_veh = -1;         // an empty aircraft it walks to, to fly it
+        int want_veh = -1;         // an empty vehicle it walks to, to drive it
         float want_until = 0;      // gives up walking to it then
         bool airborne = false;     // flying: past the take-off (first time 30 m up)
         float takeoff_heading = 0; // flying: the heading it got in with, held on the take-off run (radians)
@@ -836,7 +837,7 @@ private:
     std::vector<Bot> bots;
     NavGrid nav;  // infantry map of the level, 2 m cells; empty: bots run straight
     NavGrid nav_fine;  // the same map at its own 1 m cells: routes nav cannot find (its 2 m cells seal 1 m doors)
-    NavGrid tank_nav;  // tank map, 4 m cells; empty: bot drivers go straight
+    NavGrid tank_nav;  // tank map, 2 m cells; empty: bot drivers go straight
     NavGrid boat_nav;  // landing craft (else boat) map, 4 m cells; empty: boats go straight
     bool troop_boat(const Veh& v) const { return v.ship && !v.plane && v.len < 8; }  // LCVP, Higgins, Daihatsu
     void disembark(Veh& v, float t);
