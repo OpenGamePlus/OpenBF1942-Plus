@@ -2669,7 +2669,7 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
             float yaw_err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(f[0], f[2]), 6.2831853f) * 57.29578f;
             float pitch_err = (std::atan2(d[1], std::sqrt(d[0] * d[0] + d[2] * d[2])) - std::asin(std::clamp(f[1] / fl, -1.0f, 1.0f))) * 57.29578f;
             // Mouse right turns right, mouse down lowers the gun (the player's mapping).
-            phys.look(v.id, std::clamp(yaw_err / 10, -1.0f, 1.0f), std::clamp(-pitch_err / 10, -1.0f, 1.0f), b.vseat);  // the muzzle is up to 0.1 s old: a higher gain swings a 90 deg/s gun past its target
+            phys.aim(v.id, yaw_err, -pitch_err, b.vseat);
             float tol = v.plane && b.vseat == 0 ? 6.0f : 3.0f;  // a pilot's fixed guns: a wider cone (guessed)
             if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t, st.weapon)) {
                 st.next_fire = t + st.weapon.interval * (st.weapon.interval > 1 ? 1.0f : 2.0f);

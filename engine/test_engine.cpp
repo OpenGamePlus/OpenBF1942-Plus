@@ -851,6 +851,33 @@ int main() {
         assert(std::fabs(phys.joint(r, "mg", 0).m[8] + 0.5736f) < 0.02f && std::fabs(phys.joint(r, "turret", 0).m[8] - 0.5736f) < 0.02f);
         const Mat4 on = phys.seat_at(r, 1), gun = phys.joint(r, "mg", 0);
         assert(std::fabs(on.m[12] - (2 + gun.m[0])) < 1e-4f && std::fabs(on.m[14] - gun.m[2]) < 1e-4f && on.m[13] == 1 && std::fabs(on.m[8] - gun.m[8]) < 1e-4f);
+        // A quick mouse turns a turret faster than setMaxSpeed, as far as its acceleration lets it (a T34's on an original server:
+        // 20 deg/s, 1000 deg/s2, 263 deg/s at 13 times full input)
+        {
+            VehicleDef tank = car;
+            turret.speed[0] = 20, turret.accel[0] = 1000;
+            tank.joints[{"turret", 0}] = turret;
+            const int q = phys.add_vehicle(tank, translate(140, 2, 30));
+            const auto rate = [&] { return phys.part_rates(q).at({0, "turret"})[0] * 16; };
+            phys.look(q, 13, 0), phys.step(1.0f / 60), phys.step(1.0f / 60);
+            assert(std::fabs(rate() - 1000.0f / 30 / 20) < 0.01f);
+            for (int i = 0; i < 20; ++i) phys.step(1.0f / 60);
+            assert(std::fabs(rate() - 13) < 0.01f);
+            phys.look(q, 0, 0);
+            for (int i = 0; i < 20; ++i) phys.step(1.0f / 60);
+            assert(rate() == 0);
+            // A bot's heavy gun (Defgun: 90 deg/s, 50 deg/s2) stops at its target, 90 degrees on, without swinging past
+            turret.speed[0] = 90, turret.accel[0] = 50;
+            tank.joints[{"turret", 0}] = turret;
+            const int d = phys.add_vehicle(tank, translate(160, 2, 30));
+            float at = 0, far = 0;
+            for (int i = 0; i < 600; ++i) {
+                if (i % 6 == 0) at = phys.part_angles(d).count({0, "turret"}) ? phys.part_angles(d).at({0, "turret"})[0] : 0;
+                phys.aim(d, 90 - at, 0, 0), phys.step(1.0f / 60);
+                far = std::max(far, phys.part_angles(d).at({0, "turret"})[0]);
+            }
+            assert(std::fabs(at - 90) < 0.5f && far < 91);
+        }
         phys.drive(r, 0, 0);
         for (int i = 0; i < 30; ++i) phys.step(1.0f / 60);
         assert(std::fabs(phys.joint(r, "hub", 0).m[8]) < 0.01f);                  // automatic reset

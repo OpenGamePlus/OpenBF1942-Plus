@@ -271,7 +271,7 @@ GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& 
     GameInput in;
     (on_foot ? in.forward : in.throttle) = stick(kThrottle), (on_foot ? in.right : in.yaw) = stick(kYaw);
     in.pitch = stick(kPitch, 16), in.roll = stick(kRoll);
-    if (!on_foot) in.look_x = stick(kLookX), in.look_y = stick(kLookY);
+    if (!on_foot) in.look_x = stick(kLookX, 16), in.look_y = stick(kLookY, 16);
     turn = on_foot ? axis(kLookX) * kTurn : 0, up = on_foot ? -axis(kLookY) * kUp : 0;
     in.fire = a.button(kFire), in.jump = a.button(kJump), in.slow = a.button(kWalk), in.alt_fire = a.button(kAltFire), in.crouch = a.button(kCrouch);
     in.use = pressed(kUse), in.reload = pressed(kReload), in.prone = pressed(kLie);

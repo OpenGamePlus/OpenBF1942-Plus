@@ -179,7 +179,7 @@ struct Walker {
                 else if (k == "setacceleration") parse_vec3(a[0], acc);
                 else if (k == "setautomaticreset") j.reset = num(a) != 0;
             }
-            for (int i = 0; i < 3; ++i) j.sign[i] = acc[i] < 0 ? -1.0f : 1.0f;
+            for (int i = 0; i < 3; ++i) j.sign[i] = acc[i] < 0 ? -1.0f : 1.0f, j.accel[i] = std::fabs(acc[i]);
             if (type == "landinggear")  // up is the one limit that is not 0, whatever the signs of speed and acceleration (the Corsair's)
                 for (int i = 0; i < 3; ++i) j.input[i] = JointDef::Gear, j.sign[i] = j.mx[i] != 0 ? 1.0f : -1.0f, j.speed[i] = std::fabs(j.speed[i]);
             j.seat = seat;
@@ -1273,8 +1273,8 @@ void Physics::Impl::rest(Vehicle& v) {
 }
 
 // Moving parts (drawing only): generic joints, propellers. Absolute inputs drive towards setMin/MaxRotation at
-// setMaxSpeed deg/s (back to 0 with setAutomaticReset); mouse-look inputs turn at setMaxSpeed and stop at the limits
-// when there are any (turret yaw usually has none).
+// setMaxSpeed deg/s (back to 0 with setAutomaticReset); mouse-look inputs, up to 16, ask for input x setMaxSpeed, got to at
+// setAcceleration, and stop at the limits when there are any (turret yaw usually has none). Checked on a T34 of the original server.
 void Physics::Impl::animate(Vehicle& v) {
     v.prop_angle = std::fmod(v.prop_angle + (300.0f + 1500.0f * std::max(0.0f, v.throttle)) * kStep, 360.0f);  // shortcut: rpm guessed
     if (v.settled && v.let_be() && std::all_of(v.looks.begin(), v.looks.end(), [](const auto& l) { return l[0] == 0 && l[1] == 0; })) return;
@@ -1283,6 +1283,8 @@ void Physics::Impl::animate(Vehicle& v) {
         if (!j.input[0] && !j.input[1] && !j.input[2]) continue;
         auto& a = v.angle[key];
         const auto was = a;
+        auto& rate = v.rate[key];  // of 16 x setMaxSpeed
+        bool turning = false;
         for (int i = 0; i < 3; ++i) {
             float in = 0;
             switch (j.input[i]) {
@@ -1298,7 +1300,10 @@ void Physics::Impl::animate(Vehicle& v) {
             in *= j.sign[i];
             float lo = std::min(j.mn[i], j.mx[i]), hi = std::max(j.mn[i], j.mx[i]), step = j.speed[i] * kStep;
             if (j.input[i] == JointDef::LookX || j.input[i] == JointDef::LookY) {
-                a[i] += in * step;
+                if (j.speed[i] == 0) continue;
+                const float full = 16 * std::fabs(j.speed[i]), want = in * j.speed[i] / full, more = j.accel[i] * kStep / full;
+                rate[i] += std::clamp(want - rate[i], -more, more), turning |= rate[i] != 0;
+                a[i] += rate[i] * full * kStep;
                 if (lo < hi) a[i] = std::clamp(a[i], lo, hi);
                 else a[i] = std::remainder(a[i], 360.0f);
                 continue;
@@ -1307,8 +1312,9 @@ void Physics::Impl::animate(Vehicle& v) {
             float target = in > 0 ? in * hi : -in * lo;
             a[i] += std::clamp(target - a[i], -step, step);
         }
-        v.settled = v.settled && a == was;
-        for (size_t i = 0; i < 3; ++i) v.rate[key][i] = j.speed[i] != 0 ? std::remainder(a[i] - was[i], 360.0f) / (kStep * 16 * std::fabs(j.speed[i])) : 0.0f;
+        v.settled = v.settled && a == was && !turning;
+        for (size_t i = 0; i < 3; ++i)
+            if (j.input[i] != JointDef::LookX && j.input[i] != JointDef::LookY) rate[i] = j.speed[i] != 0 ? std::remainder(a[i] - was[i], 360.0f) / (kStep * 16 * std::fabs(j.speed[i])) : 0.0f;
     }
 }
 
@@ -1316,7 +1322,21 @@ void Physics::look(int vehicle, float x, float y, int seat) {
     auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
     if (seat < 0 || seat > 64) return;
     if (v.looks.size() <= static_cast<size_t>(seat)) v.looks.resize(static_cast<size_t>(seat) + 1, {0.0f, 0.0f});
-    v.looks[static_cast<size_t>(seat)] = {std::clamp(x, -1.0f, 1.0f), std::clamp(y, -1.0f, 1.0f)};
+    v.looks[static_cast<size_t>(seat)] = {std::clamp(x, -16.0f, 16.0f), std::clamp(y, -16.0f, 16.0f)};
+}
+
+void Physics::aim(int vehicle, float right, float down, int seat) {
+    // The muzzle a bot goes by is up to 0.1 s old: a higher gain than 1/10 swings a 90 deg/s gun past its target. A heavy gun
+    // (Defgun: 50 deg/s2) has to slow down well before it: half its acceleration leaves room.
+    float in[2] = {std::clamp(right / 10, -1.0f, 1.0f), std::clamp(down / 10, -1.0f, 1.0f)};
+    for (const auto& [key, j] : p_->vehicles.at(static_cast<size_t>(vehicle)).def.joints)
+        for (int i = 0; i < 3; ++i) {
+            const int axis = j.input[i] == JointDef::LookX ? 0 : j.input[i] == JointDef::LookY ? 1 : -1;
+            if (axis < 0 || j.seat != seat || j.speed[i] == 0) continue;
+            const float most = std::sqrt(j.accel[i] * std::fabs(axis ? down : right)) / std::fabs(j.speed[i]);
+            in[axis] = std::clamp(in[axis], -most, most);
+        }
+    look(vehicle, in[0], in[1], seat);
 }
 
 Mat4 Physics::joint(int vehicle, const std::string& name, int occurrence) const {

@@ -64,6 +64,7 @@ struct JointDef {
     enum Input { None, Pitch, Roll, Yaw, Throttle, LookX, LookY, Gear };  // Gear: a LandingGear part, moved by set_gear
     Input input[3] = {None, None, None};
     float mn[3] = {}, mx[3] = {}, speed[3] = {}, sign[3] = {1, 1, 1};
+    float accel[3] = {1e6f, 1e6f, 1e6f};  // |setAcceleration|, degrees/s2: how fast a part on a look input gets to input x speed
     bool reset = false;
     int wheel = -1, wing = -1;  // wheels spin and ride their springs; wings show their deflection
     bool propeller = false;     // spins with the throttle
@@ -232,6 +233,7 @@ public:
     std::array<float, 2> footing(int vehicle) const;
     void set_part_angle(int vehicle, int seat, const std::string& name, const std::array<float, 3>& angle);
     void look(int vehicle, float x, float y, int seat = 0);  // c_PIMouseLookX / Y in [-1, 1]: that seat's turrets and guns
+    void aim(int vehicle, float right, float down, int seat);  // look() for a bot: that many degrees to go, at most full input, slowing in time
     // Local transform of a moving part for build_object (identity for parts that do not move).
     Mat4 joint(int vehicle, const std::string& name, int occurrence) const;
     Mat4 seat_at(int vehicle, size_t seat) const;  // the SeatObject's transform now, vehicle space: it turns with its turret
