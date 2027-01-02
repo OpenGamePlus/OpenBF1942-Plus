@@ -1175,7 +1175,7 @@ int main() {
         assert(std::fabs(p[0] - phys.transform(id).m[12]) < 0.5f && p[0] > 115);
     }
 
-    // Parachute: falls freely, then settles near sqrt(g / k) = 7.83 m/s for k = 24 / 100; landing speed reported once.
+    // Parachute: falls freely, then settles near sqrt(g / k) = 7.83 m/s for k = 24 / 100; its landing is no fall.
     {
         Heightmap hm;
         hm.n = 32, hm.y_scale = 1, hm.h.assign(32 * 32, 0);
@@ -1192,8 +1192,7 @@ int main() {
         assert(std::fabs((p0[1] - p1[1]) * 60 - 7.7f) < 0.3f);  // 7.6 measured: the explicit drag step
         for (int i = 0; i < 60 * 40 && !phys.character_on_ground(ch); ++i) phys.step(1.0f / 60);
         phys.step(1.0f / 60);
-        float land = phys.take_landing(ch);
-        assert(phys.character_on_ground(ch) && !phys.parachute_open(ch) && land > 7 && land < 8.5f && phys.take_landing(ch) == 0);
+        assert(phys.character_on_ground(ch) && !phys.parachute_open(ch) && phys.take_landing(ch) == 0);
     }
 
     // A fall: how fast, how square and from how high he lands; pushed under a parachute he drifts that way and sinks slower.
@@ -1214,6 +1213,13 @@ int main() {
         }
         phys.character_position(ch, p1);
         assert(std::fabs((p1[0] - p0[0]) * 60 - 10.6f) < 0.5f && std::fabs((p0[1] - p1[1]) * 60 - 5.2f) < 0.4f);
+        // pushed on he comes down at 11.8 m/s from 300 m, unhurt; the next fall counts again
+        for (int i = 0; i < 60 * 80 && !phys.character_on_ground(ch); ++i) phys.steer(ch, 0, i / 60 % 2 ? 30.0f : -30.0f, false, 1.0f / 60), phys.step(1.0f / 60);
+        phys.step(1.0f / 60);
+        assert(phys.character_on_ground(ch) && phys.take_landing(ch) == 0);
+        phys.place_character(ch, 64, 8, 64);
+        for (int i = 0; i < 180; ++i) phys.step(1.0f / 60);
+        assert(phys.take_landing(ch) > 10 && phys.take_landing(ch) == 0);
         // GameServer::handleCollisionLandOrWater: nothing under 8 m/s, then with the square of what is over it and of the height
         assert(fall_share(7.9f, 1, 20) == 0 && std::fabs(fall_share(10, 1, 1.5f) - 4) < 1e-3f && std::fabs(fall_share(10, 0.5f, 1.5f) - 0.5f) < 1e-3f);
         assert(std::fabs(fall_share(18, 0.5f, 6) - 100 * 25) < 0.1f && std::fabs(fall_share(38, 0.5f, 0) - 900) < 0.1f);

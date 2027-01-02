@@ -326,7 +326,7 @@ public:
     // Parachute: quadratic drag on the fall, k = setParachuteDrag / mass (24 / 100: about 6.4 m/s); closes on landing.
     void open_parachute(int character, float k);
     bool parachute_open(int character) const;
-    // Speed at the last touch-down since the last call, 0 if none; its cosine with the ground's normal, and how far below
+    // Speed at the last touch-down since the last call, 0 if none or under a parachute; its cosine with the ground's normal, and how far below
     // the ground (or ladder, water, spawn point) he left it was.
     float take_landing(int character, float* cos = nullptr, float* drop = nullptr);
     void character_steps(int character, unsigned& jumps, unsigned& landings) const;  // running counts (landings above 3 m/s)

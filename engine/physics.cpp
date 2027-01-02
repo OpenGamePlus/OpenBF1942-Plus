@@ -1633,7 +1633,8 @@ void Physics::Impl::soldier(Soldier& s) {
     if (ch.GetGroundState() == CharacterBase::EGroundState::OnGround && vel.GetY() - ch.GetGroundVelocity().GetY() < 0.1f) {
         if (s.fall > 3) ++s.landings;
         if (s.fall > 0) {
-            s.landing = s.falling.Length(), s.landing_cos = std::fabs(s.falling.NormalizedOr(Vec3::sAxisY()).Dot(ch.GetGroundNormal()));
+            // under a parachute no speed counts (Mac client BFSoldier::handleCollision)
+            s.landing = s.chute > 0 ? 0 : s.falling.Length(), s.landing_cos = std::fabs(s.falling.NormalizedOr(Vec3::sAxisY()).Dot(ch.GetGroundNormal()));
             s.drop = s.left_y - static_cast<float>(ch.GetPosition().GetY()), s.fall = 0;
         }
         s.left_y = static_cast<float>(ch.GetPosition().GetY());
