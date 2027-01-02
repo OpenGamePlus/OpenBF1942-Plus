@@ -52,9 +52,19 @@ Told of hits: a **direct** hit that does damage marks the shooter's crosshair, o
 
 **Throwing** (`FireArms::handleMessage`, `handleUpdate`, `Fire`, `fireBarrel`, implemented for people): with `velocityDependentOnHeat 1` (grenades) the heat is the throw's strength, a factor on `velocity`. The trigger sets it to 1 and throws; the alternate trigger raises it by `heatAddWhenFire` (0.03) at each of the 30 updates a second while held, 1 at most, and the throw follows on letting go. `fireDelay` is the time from then until it leaves the hand (grenades 1 s for the Allies, 0.8 s for the Axis; landmine and explosive pack 0.4 s), and `hideDuringFireTime` how long the hand is empty afterwards (0.4 / 0.2 s). Bots throw at once, at full strength.
 
+**Recoil** (`BFSoldier::calcRecoil`, `pitchRecoil`, `yawRecoil`, implemented for people): 14 hand weapons set `setHasRecoilForce 1`. Each shot draws two forces, `setRecoilForceUp` and `setRecoilForceLeftRight` (`CRD_UNIFORM/<from>/<to>/0`; up 0.21–0.25 to 1.2, sideways within ±0.3). At each of the player's actions after it, 30 a second, the view gets force × the table's value × `setDevMod` for the pose, in units of a mouse axis (5.99° sideways, 2.24° up).
+
+- The tables are in the retail Windows executables, by the steps left. `setGoBackOnRecoil 1` (rifles, pistols, submachine guns): 20 steps, 8 up to 0.75 of the force and 12 down again. 0 (BAR, DP, Johnson, Type 99, StG 44): 8 steps up, and it stays there. A BAR standing climbs 0.5° a shot. A new shot starts over.
+- The draws come from the number of the action that fired, so client and server agree without telling each other (the steps left travel in the soldier's state bits, [network.md](network.md)). **Checked** on the 2026-11-13 recording (original server): the steps fall by one an action, and 12 of the 14 shots measured with the 0.4–0.6 weapon have the force our draw gives.
+- Bots have none (ours; the original's not read).
+
 **Taking a weapon in hand** does not keep it from firing: the raising animation gives way to a shot ([anim.md](anim.md)). Ours only waits for the last shot's interval.
 
-Vehicle guns carry `magSize` / `numOfMag` like hand weapons (Sherman cannon 30 × 1, coaxial MG 400 × 1, B-17 bombs 8 × 10, Elco torpedoes 2 × 5; `magSize -1`: unlimited, ship and AA guns). Each seat keeps its own rounds; with more magazines it reloads on empty, with one it stays empty until a depot that `workOnVehicles` and stocks its `ammoType` puts rounds back at the depot's rate (airfield depots: guns 100, bombs 4; vehicle depots and repair pads: type 0 at 10–20). `autoReload`, the overheat values (`heatAddWhenFire`, `timeDelayOnOverheat`) and the depots' `addVehicleType` repairs are not read.
+Vehicle guns carry `magSize` / `numOfMag` like hand weapons (Sherman cannon 30 × 1, coaxial MG 400 × 1, B-17 bombs 8 × 10, Elco torpedoes 2 × 5; `magSize -1`: unlimited, ship and AA guns). Each seat keeps its own rounds; with more magazines it reloads on empty, with one it stays empty until a depot that `workOnVehicles` and stocks its `ammoType` puts rounds back at the depot's rate (airfield depots: guns 100, bombs 4; vehicle depots and repair pads: type 0 at 10–20). The depots' `addVehicleType` repairs are not read.
+
+**Reloading and running out** (`FireArms::Reload`, `ReloadFinished`, `BFSoldier::selectBestLoadedWeapon`): the rounds left in the magazine are lost. `allowReloadOnEmptyClipOnly 1` (the M1 Garand alone) takes no reload before the last round. `changeWeaponWhenNoAmmo` and `cantSelectWhenNoAmmo 1` (grenades, landmine, explosive pack): with none left the kit's first weapon with rounds comes to hand, and the key no longer takes the empty one. That the order is the kit's is **inferred**. `autoReload` is 0 for the Garand, whose player has to press the key in the original; ours reloads every weapon by itself on empty.
+
+**Flak** (`Projectile::handleUpdate`): `explodeNearEnemyDistance` is not for mines alone. The anti-aircraft guns' shells (Flak 38, the Allies', the carriers', the Yamato's, the Prince of Wales's) have 10 m: they burst that near to the centre of a vehicle that moves at 2.5 m/s or more, of either side (the name says enemy, the code does not ask), after `ProximityFusePrimer` seconds (0.1 or none). Their `timeToLive CRD_UNIFORM/0.8/1.4/0` is drawn for each, so the bursts spread over some 180 m. Until 2027-01-01 ours needed a direct hit and all burst at 0.8 s. Not done: the original leaves out vehicles lighter than the projectile (the floating mine's 10 t).
 
 ## Damage
 
@@ -213,7 +223,7 @@ El Alamein, simulated with `--sim` (before the `areaValue` bleed rule): outposts
 
 ## Open questions
 
-- Projectile drag; `fireingForce`, `recoil*`; `autoReload`.
+- Read in the data, not done: projectile `drag`; `fireingForce` (a tank gun's push on its hull); `recoilSize` / `recoilSpeed` (the barrel sliding back); `hasOnTimeEffect` (whether a shot whose time is over bursts: ours always does if it has a radius); `timeToNotAllowChange`; `ejectClipTime`.
 - Real skeleton hit boxes; turning deviation (`setTurnDev`).
 - AI: the strategic AI's left-out terms ([ai.md](ai.md)), taxiing and sailing large ships, cities (spawns inside buildings, narrow doorways); spawn points of a destroyed object.
 - Conquest: the real capture and ticket rules; `coopskill` / `coopcpu`; the server's faster bleed for a team left without spawn groups (`canTeamGetAnySpawnGroup`, read but not implemented).

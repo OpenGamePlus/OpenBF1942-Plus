@@ -1511,6 +1511,21 @@ int main() {
             assert(std::fabs(sum / 2048) < 0.05f && most > 0.98f && most <= 1);
         }
         float high[3] = {20, 40, 20}, still[3] = {0, 0, 0};
+        {  // flak: bursts within 10 m of a vehicle that moves, not of a standing one nor of the one that fired it
+            VehicleDef plane;
+            plane.hull = {-1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1};
+            const int car_id = phys.add_vehicle(plane, translate(high[0] + 8, high[1], high[2]));
+            const auto bursts = [&](float speed, int by) {
+                phys.set_motion(car_id, translate(high[0] + 8, high[1], high[2]), std::array<float, 3>{0, 0, speed}.data(), std::array<float, 3>{}.data());
+                const int id = phys.fire(high, still, 228, 199, 5, by, -1, 1, 15);
+                phys.fuse(id, 10, 0), phys.step(1.0f / 60);
+                const bool gone = phys.take_hits().size() == 1;
+                phys.explode(id, false), phys.step(1.0f / 60), phys.take_hits();
+                return gone;
+            };
+            assert(bursts(20, -1) && !bursts(0, -1) && !bursts(20, car_id));
+            phys.set_motion(car_id, translate(-500, 50, -500), still, still);
+        }
         phys.fire(high, still, 70, 205, 0.5f, -1, -1, 2, 15);  // a grenade: its fuse runs out in the air
         phys.fire(high, still, 220, -1, 0.5f);                  // a bullet without radius: just gone
         for (int i = 0; i < 40; ++i) phys.step(1.0f / 60);
@@ -1972,6 +1987,22 @@ int main() {
         out = from_action(to_action(in, 0, 0, false), Action{}, false, turn, up);
         assert(std::fabs(out.pitch + 5) < 0.02f);
         assert(std::fabs(out.throttle + 1) < 0.01f && std::fabs(out.look_x - 0.5f) < 0.01f && out.seat == 1 && out.forward == 0);
+        // Recoil: the draws of four actions of the 2026-11-13 recording (original server, a weapon of 0.4 to 0.6), and what stays
+        {
+            WeaponDef w;
+            w.recoils = w.recoil_back = true, w.recoil_up[0] = 0.4f, w.recoil_up[1] = 0.6f, w.recoil_side[0] = -0.3f, w.recoil_side[1] = -0.1f;
+            Recoil r;
+            for (auto [number, force] : {std::pair<int, float>{2625, 0.494f}, {2634, 0.595f}, {2644, 0.439f}, {2654, 0.480f}})
+                r.shot(w, number), assert(std::fabs(r.up - force) < 0.005f && r.side >= -0.3f && r.side <= -0.1f);
+            const auto climb = [&] {
+                float sum = 0, side, lift;
+                for (r.shot(w, 2625); r.left;) r.kick(w, 0, side, lift), sum += lift;
+                return sum;
+            };
+            assert(std::fabs(climb()) < 1e-4f);  // down again
+            w.recoil_back = false;
+            assert(std::fabs(climb() - 0.75f * 0.494f * kUpAxis) < 0.02f);
+        }
         for (float yaw : {-170.0f, -90.0f, 0.0f, 45.0f, 180.0f}) {
             const Mat4 m = rotation_ypr(yaw, 20, -30), n = from_quat(to_quat(m));
             for (int i = 0; i < 12; ++i) assert(std::fabs(m.m[i] - n.m[i]) < 1e-4f);
@@ -2969,6 +3000,8 @@ int main() {
         assert(Game::charge_slot(kit, 5, none, false, -1) == 6 && Game::charge_slot(kit, 6, {}, true, -1) == 5 && Game::charge_slot(kit, 0, one, true, -1) == 0);
         kit[5].second = none;
         assert(Game::charge_slot(kit, 6, {}, true, -1) == 6);
+        kit[4].first.spent = true, kit[4].second = none, kit[0].second = none;  // the last mine laid, the rifle empty: the pistol
+        assert(Game::charge_slot(kit, 4, none, false, -1) == 1 && Game::charge_slot(kit, 4, one, false, -1) == 4 && Game::slot_of(kit, 4) == 7);
         Mat4 at = rotation_ypr(90, 0, 0);
         at.m[12] = 10;
         const auto side = [&](float ahead, float right) {
@@ -2999,6 +3032,10 @@ int main() {
         assert(a.spare == 1 && a.refill == 0);
         assert(!a.supply(5, w));
         assert(a.spare == 1);
+        a.rounds = 1, w.clip_only = true, a.reload(10, w);  // the M1 Garand's clip: only once it is empty
+        assert(!a.reloading(10));
+        a.rounds = 0, a.reload(10, w);
+        assert(a.reloading(10));
         WeaponDef wrench;  // a healing pack: its charge comes back by floor(reloadTime) 30 times a second, up to magSize
         wrench.heals = true, wrench.mag_size = 3000, wrench.mags = 1, wrench.reload = 1.1f;
         Ammo charge = Ammo::full(wrench);

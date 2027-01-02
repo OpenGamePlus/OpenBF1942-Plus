@@ -143,6 +143,7 @@ void Game::shoot(Bot& b, size_t bi, float power) {
     if (b.weapon.fire_delay > 0) b.windup.gone_at = now;
     deviate(vel, b.dev.total, rng, b.in.number > 0 ? b.in.number - 1 : b.in.number);
     b.dev.shot(b.weapon);
+    if (b.human && !opt.client) b.recoil.shot(b.weapon, b.in.number);
     if (opt.client && b.weapon.networked) return;  // the server's own object shows it
     const int id = fire(b.weapon, pos, vel, -1, b.ch, b.team);
     if (id >= 0 && b.weapon.bounce && b.weapon.ttl > 60) placed.push_back({id, b.weapon.near, static_cast<int>(bi), b.weapon.radius, now, b.weapon.projectile});
@@ -228,8 +229,17 @@ void Game::change_side(int who, int tm) {
     take_side(swap, from);
 }
 
+void Game::recoil(Bot& b) {
+    if (std::exchange(b.recoiled, b.in.number) == b.in.number) return;
+    if (b.dead || b.veh >= 0) return void(b.recoil.left = 0);
+    float turn, up;
+    b.recoil.kick(b.weapon, b.posture, turn, up);
+    b.yaw = std::remainder(b.yaw + turn, 360.0f), b.pitch = std::clamp(b.pitch + up, -85.0f, 85.0f);
+}
+
 void Game::human_input(int who, const GameInput& in, float turn, float up) {
     Bot& b = bots.at(static_cast<size_t>(who));
+    recoil(b);  // of an action that got no step of its own: two came at once
     const GameInput held = b.in;  // pressed since the last step and not yet used
     b.in = in;
     b.in.use = in.use || held.use, b.in.reload = in.reload || held.reload;
@@ -286,6 +296,7 @@ std::vector<SoldierState> Game::soldier_states() const {
             phys.character_position(b.ch, s.pos), phys.character_velocity(b.ch, s.vel);
             s.parachute = phys.parachute_open(b.ch), s.on_ground = phys.character_on_ground(b.ch);
             s.forward = b.human ? b.pace[0] / 127 : b.moving ? 1.0f : 0.0f, s.right = b.human ? b.pace[1] / 127 : 0;
+            s.recoil = b.recoil.left;
             s.zoomed = b.zoomed && now >= b.unzoomed_until, s.alt_held = b.alt_held;
         }
         // A bot has no trigger: it is held for a moment with each shot

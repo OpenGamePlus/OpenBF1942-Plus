@@ -21,7 +21,7 @@ constexpr uint32_t kAnyGroup = 127;       // a SpawnRequest of our client: where
 constexpr size_t kEventBits = 250 * 8;    // of them for events, as the original
 // Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
 // look field by 1 / 38 of its range; that range as +-85 degrees is ours (unverified).
-constexpr float kTurn = 5.99f, kUpRange = 85.0f, kUp = kUpRange / 38;
+constexpr float kTurn = kTurnAxis, kUpRange = 85.0f, kUp = kUpAxis;
 const char* const kGameVersion = "v1.61";  // the original's lists leave out servers of another
 const char* const kCamera = "multiplayerfreecamera";
 
@@ -112,10 +112,10 @@ GameEvent make(uint8_t id, std::vector<uint32_t> n = {}, std::vector<float> f = 
     return {id, std::move(n), std::move(f), std::move(s)};
 }
 
-// The state bits of BFSoldier, checked against the keys and the animations of the recording. Left out: 0x1f00 the
-// recoil's state, 0x4000 seen in jumps and falls.
+// The state bits of BFSoldier, checked against the keys and the animations of the recording. 0x1f00: the recoil's steps
+// left. Left out: 0x4000, seen in jumps and falls.
 int32_t soldier_bits(const SoldierState& b) {
-    int32_t m = 0;
+    int32_t m = std::clamp(b.recoil, 0, 31) << 8;
     const std::pair<bool, int32_t> bits[] = {{b.forward > 0, 0x1}, {b.forward < 0, 0x2}, {b.right < 0, 0x4}, {b.right > 0, 0x8},
                                              {b.parachute, 0x10}, {b.zoomed, 0x20}, {b.on_ground, 0x40}, {b.alt_held, 0x80}};
     for (auto [on, bit] : bits)
@@ -649,6 +649,8 @@ void GameServer::actions() {
 
 // The game's state into the objects, and the events for what came, went or changed hands
 void GameServer::update() {
+    for (const Peer& p : peers_)
+        if (p.who >= 0) game_->recoil(p.who);  // after the steps of the action, whichever of them fired
     const auto set = [](Thing& t, Component::Kind k, const auto& fill) {
         for (size_t i = 0; i < t.o.parts.size(); ++i)
             if (t.o.parts[i].kind == k) fill(t.o.parts[i], t.o.states[i]);
@@ -1386,6 +1388,8 @@ void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& 
     zoom_ = game.cam.fov;
     held_ = {};
     net.send(link, a);
+    game.recoil(net.sent(), turn, up);
+    yaw_ += turn, pitch_ += up;  // the server's own recoil moves its view as well: not to be sent
     if (!on_foot || game.dead()) return;
     sent_.push_back({net.sent(), game.player_position(), yaw_, pitch_});  // an action tells of the time just gone
     if (sent_.size() > 60) sent_.pop_front();

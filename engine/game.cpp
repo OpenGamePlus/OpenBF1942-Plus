@@ -634,7 +634,9 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
     if (ignore_vehicle >= 0 && w.root_speed) phys.velocity(ignore_vehicle, carried);
     for (int i = 0; i < 3; ++i) vel[i] += carried[i];
     vel[1] += shot_lift(w, ignore_vehicle >= 0);
-    int id = phys.fire(pos, vel, w.material, w.material2, w.ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce, w.gravity);
+    const float ttl = w.ttl_to > w.ttl ? std::uniform_real_distribution<float>(w.ttl, w.ttl_to)(rng) : w.ttl;
+    int id = phys.fire(pos, vel, w.material, w.material2, ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce, w.gravity);
+    if (w.near > 0 && !w.bounce) phys.fuse(id, w.near, w.primer);  // mines: placed_charges()
     if (w.networked && id >= 0) {
         Throw& th = thrown_[id];
         th.tmpl = w.projectile, th.team = tag, th.mesh = w.mesh, th.own = ignore_character >= 0 && ignore_character == player, th.flat = w.ttl > 60;
@@ -1006,20 +1008,21 @@ std::string Game::primary(int tm, int kt) const {  // the kit's first weapon wit
 }
 
 size_t Game::slot_of(const std::vector<std::pair<WeaponDef, Ammo>>& kit, int key) {
-    return static_cast<size_t>(std::find_if(kit.begin(), kit.end(), [&](const auto& w) { return w.first.item == key + 1; }) - kit.begin());
+    return static_cast<size_t>(std::find_if(kit.begin(), kit.end(), [&](const auto& w) { return w.first.item == key + 1 && (!w.first.spent || w.second.left()); }) - kit.begin());
 }
 
 size_t Game::charge_slot(const std::vector<std::pair<WeaponDef, Ammo>>& kit, size_t slot, const Ammo& ammo, bool alt, int key) {
     if (slot >= kit.size()) return slot;
     const auto pack = [](const WeaponDef& w) { return w.bounce && w.near <= 0 && w.ttl > 60; };
-    const auto left = [](const Ammo& a) { return a.unlimited || a.rounds > 0 || a.spare > 0; };
     const WeaponDef& held = kit[slot].first;
     size_t other = slot;
-    if (pack(held) && (alt || key + 1 == held.item || !left(ammo)))
+    if (pack(held) && (alt || key + 1 == held.item || !ammo.left()))
         while (other = (other + 1) % kit.size(), other != slot && !kit[other].first.detonates) {}
     else if (held.detonates && alt)
-        while (other = (other + 1) % kit.size(), other != slot && !(pack(kit[other].first) && left(kit[other].second))) {}
-    return other;
+        while (other = (other + 1) % kit.size(), other != slot && !(pack(kit[other].first) && kit[other].second.left())) {}
+    else if (held.spent && !ammo.left())  // the last grenade: back to the kit's first weapon with rounds (BFSoldier::selectBestLoadedWeapon)
+        for (other = 0; other < kit.size() && (other == slot || !kit[other].second.left()); ++other) {}
+    return other < kit.size() ? other : slot;
 }
 
 std::vector<std::string> Game::weapon_icons() const {
@@ -1266,7 +1269,7 @@ bool Windup::step(const WeaponDef& w, const Ammo& a, bool pull, bool hold, float
 }
 
 void Ammo::reload(float t, const WeaponDef& w) {
-    if (!unlimited && !reloading(t) && reload_until < 0 && spare > 0 && rounds < w.mag_size) reload_until = t + w.reload;
+    if (!unlimited && !reloading(t) && reload_until < 0 && spare > 0 && rounds < (w.clip_only ? 1 : w.mag_size)) reload_until = t + w.reload;
 }
 
 void Ammo::tick(float t, const WeaponDef& w, float step) {
@@ -1279,7 +1282,7 @@ void Ammo::tick(float t, const WeaponDef& w, float step) {
         return;
     }
     if (reload_until >= 0 && t >= reload_until) {
-        // shortcut: rounds left in the old magazine are lost, as with a clip; per-weapon rules (allowReloadOnEmptyClipOnly) unread
+        // rounds left in the old magazine are lost, as in the original (FireArms::ReloadFinished, hasMag 1)
         rounds = w.mag_size, --spare, reload_until = -1;
     }
     if (rounds <= 0) reload(t, w);  // autoReload is 0 on many weapons; reloading on empty spares a key press
@@ -1330,6 +1333,36 @@ float shot_lift(const WeaponDef& w, bool aboard) {
 
 // FireArms::fireBarrel: the velocity gains the barrel's right and up axes x velocity / 100 x a uniform in
 // [-dev, dev] each, so dev is in cm per metre (its 100: the Mac client's constant).
+void Recoil::shot(const WeaponDef& w, int number) {
+    if (!w.recoils) return;
+    constexpr uint64_t kM = 2147483647;
+    uint64_t x = static_cast<uint32_t>(number) & kM;
+    const auto next = [&] { return x = x * 24112 % kM * 26143 % kM; };
+    const auto draw = [&](const float r[2]) { return r[0] + (r[1] - r[0]) * static_cast<float>((next() >> 7 | 1) + 1) / 16777216.0f; };
+    next();
+    up = draw(w.recoil_up), side = draw(w.recoil_side);
+    left = w.recoil_back ? 20 : 8;
+}
+
+void Recoil::kick(const WeaponDef& w, int posture, float& turn, float& lift) {
+    // The retail client's two tables, by the steps left: with setGoBackOnRecoil it goes up 0.75 and comes down as much
+    constexpr float kBack[21] = {0, 0.02f, 0.03f, 0.05f, 0.07f, 0.09f, 0.12f, 0.12f, 0.09f, 0.07f, 0.05f, 0.03f, 0.01f, -0.01f, -0.03f, -0.05f, -0.07f, -0.1f, -0.13f, -0.16f, -0.2f};
+    constexpr float kStays[9] = {0, -0.01f, -0.03f, -0.05f, -0.07f, -0.1f, -0.13f, -0.16f, -0.2f};
+    turn = lift = 0;
+    if (!w.recoils) left = 0;
+    if (left <= 0) return;
+    const float part = (w.recoil_back ? kBack[std::min(left, 20)] : kStays[std::min(left, 8)]) * w.dev_mod[std::clamp(posture, 0, 2)];
+    turn = side * part * kTurnAxis, lift = -up * part * kUpAxis;
+    --left;
+}
+
+void Game::recoil(int number, float& turn, float& up) {
+    if (cur >= 0 || player_dead) recoil_.left = 0, kicked_ = false;
+    if (std::exchange(kicked_, false)) recoil_.shot(hand, number);
+    recoil_.kick(hand, posture, turn, up);
+    cam.yaw += turn / 57.29578f, cam.pitch = std::clamp(cam.pitch + up / 57.29578f, -1.5f, 1.5f);
+}
+
 void deviate(float vel[3], float dev, std::mt19937& rng, int number, const Mat4* axes) {
     if (!(dev > 0)) return;
     float s = std::sqrt(vel[0] * vel[0] + vel[2] * vel[2]), v = std::sqrt(s * s + vel[1] * vel[1]);
@@ -1635,6 +1668,7 @@ void Game::fire(float t, float power) {
         deviate(vel, hand_dev.total, rng);
         hand_dev.shot(hand);
         if (hand.unzoom > 0) unzoomed_until_ = t + hand.unzoom;
+        kicked_ = true;
         int id = fire(hand, pos, vel, -1, player, team);
         if (hand.fire_delay <= 0) last_shot = t;  // else since the arm began to swing
         if (!first_person) effect(hand.muzzle, pos, d, false);  // shortcut: none in first person (the 1p gun is drawn apart)
@@ -3541,6 +3575,10 @@ void Game::step(float t, float dt, const GameInput& keys) {
         if (leaves && hand.fire_delay > 0) windup_.power = 0;
     }
     if (in.alt_fire && own_shots) fire_alt(t);
+    for (action_dt_ += opt.client ? 0 : dt; action_dt_ >= 1.0f / 30; action_dt_ -= 1.0f / 30) {  // a client's: with each action sent
+        float turn, up;
+        recoil(++actions_, turn, up);
+    }
     // On foot the alternate trigger (right mouse) toggles the weapon's zoom (zoomFov); a vehicle, death, a reload
     // or another weapon drops it. shortcut: toggled, not held (the original's behaviour unread).
     if (cur < 0 && in.alt_fire && !alt_held_ && hand.zoom_fov > 0) zoomed = !zoomed;

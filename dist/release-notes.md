@@ -4,6 +4,10 @@
 
 **New in v0.8:**
 - Aircraft fly more smoothly with the mouse: a quick pull is no longer cut short, it holds the elevator as in the original.
+- Weapons kick: each shot of a rifle, pistol or machine gun moves your aim as in the original. Automatic rifles and light machine guns climb while you hold the trigger.
+- Anti-aircraft shells burst when they pass near a moving aircraft. They needed a direct hit before.
+- Tank turrets and mounted guns follow a quick mouse, and heavy guns gather speed slowly, as in the original.
+- After your last grenade or mine the next weapon comes to hand by itself. The M1 Garand reloads only once it is empty.
 - Leaving a machine gun in a bunker no longer puts you on its roof.
 - Android runs more smoothly: on the phone we try it on, about 45 to 55 frames a second where it was 25 to 40, with the same picture. It keeps that pace after you go to another app and back.
 - Android: if you leave the app while it copies the game's files and come back, it no longer waits for ever.

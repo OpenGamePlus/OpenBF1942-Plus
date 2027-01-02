@@ -393,6 +393,8 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "numofmag") wd.mags = std::max(0, std::atoi(a[0].c_str()));
         else if (k == "reloadtime") wd.reload = std::clamp(num(a), 0.0f, 30.0f);
         else if (k == "fireonce") wd.fire_once = std::atoi(a[0].c_str()) != 0;
+        else if (k == "allowreloadonemptycliponly") wd.clip_only = num(a) != 0;
+        else if (k == "changeweaponwhennoammo") wd.spent = num(a) != 0;
         else if (k == "settracertemplate" && a.size() >= 2 && a[1].find('/') != std::string::npos)
             wd.tracer_every = std::clamp(std::atoi(a[1].c_str() + a[1].find('/') + 1), 0, 100);
         else if (k == "ammotype") wd.ammo_type = std::atoi(a[0].c_str());
@@ -400,6 +402,12 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "setinputfire") wd.alt = lower(a[0]) == "c_pialtfire";
         else if (k == "setfiredev") for (size_t i = 0; i < 3; ++i) wd.fire_dev[i] = num(a, i);
         else if (k == "setmindev") wd.min_dev = num(a);
+        else if (k == "sethasrecoilforce") wd.recoils = num(a) != 0;
+        else if (k == "setgobackonrecoil") wd.recoil_back = num(a) != 0;
+        else if (k == "setrecoilforceup" || k == "setrecoilforceleftright") {
+            float* to = k == "setrecoilforceup" ? wd.recoil_up : wd.recoil_side;
+            if (std::sscanf(a[0].c_str(), "%*[^/]/%f/%f", to, to + 1) != 2 || !std::isfinite(to[0]) || !std::isfinite(to[1])) to[0] = to[1] = 0;
+        }
         else if (k == "setdevmod") for (size_t i = 0; i < 3; ++i) wd.dev_mod[i] = num(a, i) > 0 ? num(a, i) : 1.0f;
         else if (k == "setspeeddev") for (size_t i = 0; i < 4; ++i) wd.speed_dev[i] = num(a, i);
         else if (k == "setturndev") for (size_t i = 0; i < 4; ++i) wd.turn_dev[i] = num(a, i);
@@ -442,9 +450,11 @@ WeaponDef weapon_def(const Con& con, const std::string& name) {
         else if (k == "hascollisioneffect") collision_effect = std::atoi(a[0].c_str()) != 0;
         else if (k == "explodenearenemydistance") wd.near = std::clamp(num(a), 0.0f, 100.0f);
         else if (k == "endeffecttemplate") wd.end_effect = lower(a[0]);
-        else if (k == "timetolive") {  // CRD_NONE/<seconds>/...
-            auto s = a[0].find('/');
-            if (s != std::string::npos) wd.ttl = std::clamp(static_cast<float>(std::atof(a[0].c_str() + s + 1)), 0.1f, 360.0f);
+        else if (k == "proximityfuseprimer") wd.primer = num(a);
+        else if (k == "timetolive") {  // CRD_NONE/<seconds>/... or CRD_UNIFORM/<from>/<to>/...
+            float t[2] = {};
+            if (const int n = std::sscanf(a[0].c_str(), "%*[^/]/%f/%f", t, t + 1); n >= 1 && std::isfinite(t[0])) wd.ttl = std::clamp(t[0], 0.1f, 360.0f);
+            if (lower(a[0]).rfind("crd_uniform", 0) == 0 && std::isfinite(t[1])) wd.ttl_to = std::clamp(t[1], 0.0f, 360.0f);
         }
     }
     if (!sized && wd.material2 >= 0) wd.radius = 10;  // ProjectileTemplate's default: tank shells
@@ -646,6 +656,7 @@ struct Physics::Impl {
         bool resting = false;
         bool led = false;    // Physics::lead
         float lead = 0;      // seconds it still moves by itself
+        float near = 0, primer = 0;  // Physics::fuse
     };
     int next_shot = 1;
     std::vector<Shot> shots;
@@ -1441,7 +1452,12 @@ void Physics::Impl::projectiles() {
             ++i;
             continue;
         }
-        s.ttl -= kStep;
+        s.ttl -= kStep, s.primer -= kStep;
+        // Projectile::handleUpdate: a vehicle that moves at 2.5 m/s or more, of either side. shortcut: also one lighter than the
+        // projectile, which the original leaves out (matters to the floating mine alone)
+        for (size_t k = 0; k < vehicles.size() && s.near > 0 && s.primer <= 0; ++k)
+            if (static_cast<int>(k) != s.ignore && Vec3(sys.GetBodyInterface().GetPosition(vehicles[k].id) - RVec3(s.p)).LengthSq() <= s.near * s.near &&
+                sys.GetBodyInterface().GetLinearVelocity(vehicles[k].id).LengthSq() >= 2.5f * 2.5f) s.ttl = 0;
         Vec3 v1 = s.v + g * (s.gravity * kStep), step = (s.v + v1) * (0.5f * kStep);
         bool done = s.ttl <= 0;
         if (!done && s.resting) {
@@ -1558,6 +1574,11 @@ void Physics::lead(int id, const float pos[3], float time) {
         s.v = (to - s.p) / time, s.lead = time, s.led = true, s.resting = false;
         if ((to - s.p).Length() > 5) s.p = to, s.v = Vec3::sZero();
     }
+}
+
+void Physics::fuse(int id, float near, float after) {
+    for (auto& s : p_->shots)
+        if (s.id == id) s.near = near, s.primer = after;
 }
 
 void Physics::explode(int id, bool blast) {

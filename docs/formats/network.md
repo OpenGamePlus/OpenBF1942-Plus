@@ -151,7 +151,7 @@ What a kind-1 ghost entry carries, from the Mac client (`NetworkManager::setNetU
   | 0x1000 | 16 bits: two signed bytes, the way it steps sideways (low, right positive) and forward (high), ±127 (**checked** against the recorded animations) |
   | 0x80 | hit points, range 0 – the template's `maxHitPoints` (30: 5 bits). **Checked:** 30 and 0 in the 6 updates seen |
   | 0x100 | u32 |
-  | 0x800 | u15 state bits: 0x1 forward, 0x2 back, 0x4 left, 0x8 right, 0x10 parachute, 0x20 zoomed, 0x40 on the ground, 0x80 alternate fire inhibited while its key stays down, 0x1f00 state of the recoil (movement and ground **checked** against the recorded animations and speeds; the others from the client's `setStateBits`; 0x4000, seen in jumps and falls, open) |
+  | 0x800 | u15 state bits: 0x1 forward, 0x2 back, 0x4 left, 0x8 right, 0x10 parachute, 0x20 zoomed, 0x40 on the ground, 0x80 alternate fire inhibited while its key stays down, 0x1f00 steps of the recoil left ([weapons.md](weapons.md#weapons); movement, ground and recoil **checked** against the recorded animations and speeds; the others from the client's `setStateBits`; 0x4000, seen in jumps and falls, open) |
   | 0x2000 | flag (kit part state) |
 
 - Widths found from the update lengths (the constants are not visible in the decompilation): compressed-vector mode 1 = 20 bits per component (5,047 of 5,053 vehicle updates fit, no other width does), mode 2 = 16, mode 3 = 12; quaternion components 16 bits. Each guess is checked against every update's u11 bit length.

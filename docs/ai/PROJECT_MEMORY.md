@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — A check of all weapons: recoil, flak, turrets
+
+- Rate, magazines, reload, speed, heat and materials of the 97 retail weapons equal an independent reading of the data. What was missing was behaviour: the view's recoil, flak's proximity fuse and drawn lifetime, turrets beyond `setMaxSpeed` at their own acceleration, the Garand's clip, and the weapon taken after the last grenade. All done from the original's code ([weapons.md](../formats/weapons.md#weapons), [vehicles.md](../formats/vehicles.md#moving-parts-drawing)); turrets and recoil also checked on a recording of an original server.
+- Recoil is drawn from the number of the action that fired, so client and server need not tell each other. The server has to apply it at the end of an action, not after a step: a shot in the action's second step came one late, and the view drifted up to 0.7 degrees. Now 0.005.
+- Not tried by hand yet. Lesson: a recording of our own server had capped the turrets at our own limit; look at who made a recording before comparing with it.
+
 ## 2027-01-01 — The mouse in aircraft, and leaving a gun in a bunker
 
 - The maintainer found the original's aircraft much smoother to fly. Their elevators keep the mouse's motion beyond full input and act on it over the next ticks (`rememberExcessInput`); ours threw it away. Done as the original, on our server too. With the keys nothing changes. Not flown by hand yet.

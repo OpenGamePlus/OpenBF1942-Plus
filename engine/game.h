@@ -141,6 +141,7 @@ struct SoldierState {
     std::string weapon;        // in hand
     int rounds = -1, mags = -1;  // of that weapon, the loaded magazine among them; -1: no limit
     bool parachute = false;
+    int recoil = 0;              // steps of its weapon's kick left
     Tally tally;
     int ping = 0;                // ms; from the server only
     float spawn_in = 0;          // dead: seconds to the next spawn wave
@@ -198,6 +199,7 @@ struct Ammo {
     int rounds = 0, spare = 0;
     float reload_until = -1;  // reloading while game time < this
     bool unlimited = true;
+    bool left() const { return unlimited || rounds > 0 || spare > 0; }
     static Ammo full(const WeaponDef& w);
     bool take(float t);    // one round; an empty magazine starts the reload
     bool take(float t, const WeaponDef& w);  // and its heat: full, the weapon rests for its timeDelayOnOverheat first
@@ -260,6 +262,17 @@ int same_seat(const std::vector<std::string>& from, int i, const std::vector<std
 // action (number >= 0)
 void deviate(float vel[3], float dev, std::mt19937& rng, int number = -1, const Mat4* axes = nullptr);  // axes: the barrel's; none: level
 void shot_spread(int number, float& across, float& up);  // [-1, 1] each
+
+constexpr float kTurnAxis = 5.99f, kUpAxis = 85.0f / 38;  // degrees the view of a soldier turns for 1 on a look axis, in an action
+
+// A hand weapon's kick on the view, as the original's BFSoldier::calcRecoil and pitchRecoil: one step at each of the player's
+// actions (30 a second), from the one that fired. Its two draws go by that action's number, so a client and its server agree.
+struct Recoil {
+    int left = 0;  // steps to go; travels in the soldier's state bits
+    float up = 0, side = 0;
+    void shot(const WeaponDef& w, int number);
+    void kick(const WeaponDef& w, int posture, float& turn, float& lift);  // the next step, degrees: right and up
+};
 float shot_lift(const WeaponDef& w, bool aboard);        // m/s upwards a shot gets on top of its velocity
 
 struct Camera {
@@ -297,6 +310,8 @@ public:
     void remove_human(int who);                          // a bot takes the place over
     void change_side(int who, int team);                 // a person's (0: the side with fewer people): it kills them, and a bot takes their place there
     void take_side(int who, int team);                   // that place's side from now on
+    void recoil(int number, float& turn, float& up);  // of the player's weapon at that action: moves the view, and tells by how much (degrees)
+    void recoil(int who) { recoil(bots.at(static_cast<size_t>(who))); }  // a person's action is over: their weapon's, once
     void human_input(int who, const GameInput& in, float turn, float up);  // for the next step; turn, up: degrees, on foot
     void human_spawn(int who, int group, int kit);       // the spawn screen's answer: comes with the next wave, there if its side has it, else anywhere; 0 takes it back
     std::vector<SoldierState> soldier_states() const;
@@ -585,6 +600,8 @@ private:
         float next_patient = 0, next_mend = 0;
         float aimed_at = 0, manned_at = 0;  // when it took its target, a stationary gun
         float manned_from[3] = {};          // where it stood then
+        Recoil recoil;                      // a person's
+        int recoiled = 0;                   // the action it was last moved on at
         Windup windup;
         float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
         bool was_reloading = false;
@@ -659,6 +676,7 @@ private:
     void place_scout_camera(const Bot& b, size_t bi);
     void arm(Bot& b, size_t slot);                          // a person's weapon in hand
     void drive_human(Bot& b, size_t bi, float t, float step);
+    void recoil(Bot& b);
     void enter(Bot& b, size_t bi);
     bool fire_seat(Veh& v, size_t s, int tm, float t, int number = -1);      // the seat's weapon, if ready
     void soldier_view(const Bot& b, SoldierView& v) const;  // its animation states and the weapon they hold
@@ -688,6 +706,10 @@ private:
     void get_in_out();
     void exit_place(const Veh& v, const Seat& s, const float from[3], float out[3]) const;
     float manned_from_[3] = {};  // where the player got in
+    Recoil recoil_;
+    bool kicked_ = false;        // fired since the last recoil()
+    int actions_ = 0;            // alone: what the recoil counts instead of a server's actions
+    float action_dt_ = 0;
     void walk(float forward, float right, bool jump, bool slow, float dt = 1 / 60.0f);
     void walk(int ch, float (&pace)[2], float yaw, int pose, float forward, float right, bool jump, bool slow, float dt);
     void fire(float t, float power = 1);  // power: of the hand weapon's velocity

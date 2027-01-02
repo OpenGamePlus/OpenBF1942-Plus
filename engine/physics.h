@@ -75,7 +75,7 @@ struct JointDef {
 struct WeaponDef {
     std::string name;                   // lower-case FireArms template: its drawn part is the muzzle
     float velocity = 0, interval = 0.1f;  // velocity (m/s); 1 / roundOfFire (rounds per second: Sherman 0.35, MG42 15)
-    float ttl = 10;                     // projectile timeToLive
+    float ttl = 10, ttl_to = 0;         // projectile timeToLive; CRD_UNIFORM: anything up to ttl_to (flak)
     float heat = 0, cool = 0, heat_delay = 0;  // heatAddWhenFire a shot (full at 1), coolDownPerSec, timeDelayOnOverheat; 0: never hot
     float gravity = 1;                  // projectile gravityModifier: x the world gravity (bullets 0, a bazooka's rocket 0.2)
     float from[3] = {};                 // projectilePosition: where the shot leaves, on the weapon
@@ -89,6 +89,8 @@ struct WeaponDef {
     int mag_size = 0, mags = 0;         // magSize, numOfMag (0: unlimited)
     float reload = 0;                   // reloadTime (s)
     bool fire_once = false;             // fireOnce: one round per trigger pull
+    bool clip_only = false;             // allowReloadOnEmptyClipOnly (M1 Garand)
+    bool spent = false;                 // changeWeaponWhenNoAmmo, cantSelectWhenNoAmmo: out of the hand once there are none left
     bool detonates = false;             // the Detonator: its trigger sets off the soldier's explosive packs
     bool looks = false;                 // magType 2, binoculars: their trigger places the scout's camera (projectile), no shot
     int ammo_type = 0;                  // ammoType: which supply depots refill it
@@ -102,7 +104,7 @@ struct WeaponDef {
     std::string mesh;                   // that template's drawn mesh (standardmesh/<file>.sm)
     std::string trail;                  // its EffectBundle child (e_PanzShootTrail, e_rocketFume): follows it in flight
     bool networked = false;             // it names a networkable info: the server alone moves it (grenades, mines, packs)
-    float near = 0;                     // explodeNearEnemyDistance (mines), 0: none
+    float near = 0, primer = 0;         // explodeNearEnemyDistance (mines, flak), 0: none; ProximityFusePrimer: not in its first seconds
     bool heals = false;                 // magType 1: a medic pack ("healing type"), fires no projectile
     bool alt = false;                   // setInputFire c_PIAltFire: on the alternate trigger (bombs)
     std::string muzzle;                 // its EffectBundle child (e_MuzzGun): shown at the muzzle on each shot
@@ -116,6 +118,8 @@ struct WeaponDef {
     float charge = 0;                   // velocityDependentOnHeat: strength gained in 1/30 s of the alternate trigger (heatAddWhenFire)
     float hide = 0;                     // hideDuringFireTime: seconds the hand is empty once it is thrown
     float unzoom = 0;                   // unZoomBetweenFireTime: zoom dropped this long after a shot (bolt action)
+    bool recoils = false, recoil_back = false;  // setHasRecoilForce; setGoBackOnRecoil: the view comes down again after the last shot
+    float recoil_up[2] = {}, recoil_side[2] = {};  // setRecoilForceUp / LeftRight, CRD_UNIFORM: from, to
     // Deviation (hand weapons; spec weapons.md): setFireDev max / per shot / decay, setMinDev, setDevMod by pose
     // (stand, crouch, lie), setSpeedDev and setTurnDev max / two inputs / decay, setMiscDev max / in the air / decay
     float fire_dev[3] = {}, min_dev = 0, dev_mod[3] = {1, 1, 1}, speed_dev[4] = {}, turn_dev[4] = {}, misc_dev[3] = {};
@@ -266,6 +270,7 @@ public:
     // Another's shot, moved by what the server tells: on its way to `pos` over `time`, meeting nothing, until explode()
     void lead(int id, const float pos[3], float time);
     bool shot_position(int id, float out[3]) const;  // false once it is gone
+    void fuse(int id, float near, float after);      // it bursts that near to a moving vehicle's centre, not in its first `after` seconds
     void explode(int id, bool blast = true);         // ends it at the next step (a hit there if it has a radius); no blast: gone
     // Crews in seats that show them can be shot, where their vehicle's armour does not cover them: who sits where, told
     // before each step. `at`: the soldier's feet, vehicle space.
