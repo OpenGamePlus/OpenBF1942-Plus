@@ -15,6 +15,7 @@
 
 #include "conscript.h"
 #include "conquest.h"
+#include "cover.h"
 #include "effects.h"
 #include "damage.h"
 #include "hud.h"
@@ -651,6 +652,8 @@ private:
         Windup windup;
         int burst = 0;                      // shots left of it
         float on_until = 0;                 // moving on under fire
+        float cover_until = -1, cover_at[2] = {}, danger[3] = {}, cover_look = 0;  // behind something, from what stood there, and when it looks whether it is
+        int covers = 0, danger_ch = -1;     // how often it has, and whose body not to look at
         int hit_by = -2;                    // who hit it last (as target), known to it until then
         float hit_until = 0, glance_at = 0;  // standing idle: when it turns to look elsewhere
         float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10, mended_at = -10;
@@ -812,6 +815,7 @@ private:
     Sai sai;          // the level's strategic AI (ai/ scripts), when it has areas
     bool sai_on = false;
     float sight_ = 120;  // bot_sight
+    std::vector<Cover> covers_;  // what bots take cover behind
     // Objective mode: the objects DestroyTargetObjectives name (a spawner instance's setName), with hit points and a
     // world box; destroyed, their wreck level of detail shows.
     struct Target {

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots take cover
+
+- After a burst, by the original's curve of the distance, a bot runs behind the sandbags, crates or ruins the AI templates call cover, as low as it takes, 2 to 8 s ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)). Retail's `AIbehaviours.con` is the one in `Game.rfa`; the one in `ai.rfa` is older and has no cover.
+- Found on the way: going on under fire, they drew their pose every tick until they lay down, so few would have got there. Mended, they stand still and bunch up about as little as the original's, and grenades kill as often: 22 and 11 % of the time still with an enemy near in Berlin and Stalingrad (46 and 41 % before; 20 and 6 % there).
+- Open: lying 11 and 6 % of the time (39 and 34 % there), captures 3.3 and 5.5 (1 and 3.1), deaths 0.53 and 0.29 (0.61 and 0.42), healing. 36 levels: deaths 1,159 → 1,002, captures 81 → 78, stuck sidesteps 461 → 381.
+
 ## 2027-01-02 — Bots come back where the original's do
 
 - They took any point of their team; the original's take the highest-numbered spawn group half the time, by a slip in its search for the nearest, and else weigh the areas ([ai.md](../formats/ai.md#rules)). Ours pressed the Russians of Berlin into their base; now these take the first base and come back there nearly as often as on 9 retail rounds (38 % in the fifth minute, 45 % there, 7 % before).

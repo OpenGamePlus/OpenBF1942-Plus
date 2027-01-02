@@ -104,6 +104,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
             for (const DrawItem& d : *items)
                 if (Physics::collides(d)) solid.push_back({d.mesh, d.world});
         std::printf("physics: %zu static bodies, %zu ladders\n", bodies, phys.ladders());
+        if (!opt.client) covers_ = cover_objects(con, vfs, scene);
     }
     int drive_at = -1;  // the --drive vehicle
     bool drive_parked = false;  // --play with --drive: start in the nearest parked one
@@ -3078,7 +3079,7 @@ void Game::think(float t, float step) {
         std::uniform_real_distribution<float> share(0, 1);
         if (share(rng) > 0.57f) b.pose = 0;
         b.pose_at = t + 10, b.hold = true, b.speed = 0.7f + 0.3f * share(rng), b.under.shots.clear();
-        b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.felt.clear(), b.path_goal = -1, b.walked_at = -1;
+        b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.felt.clear(), b.path_goal = -1, b.walked_at = b.cover_until = -1;
         phys.character_position(b.ch, b.pos);
     }
     float ppos[3] = {};
@@ -3187,7 +3188,7 @@ void Game::think(float t, float step) {
         lay_charges(b, bi, t);
         // BAPAComponentSoldierPose: every 10 s, and when it turns to a new enemy, it lies down if the fire it is under is more
         // than a threshold drawn anew, but not in water; else it stands. shortcut: not crouched where the enemy controls the area
-        if (const bool fresh = b.target != -2 && b.seen_at < 0 && b.pose == 0; fresh || t >= b.pose_at) {
+        if (const bool fresh = b.target != -2 && b.seen_at < 0 && b.pose == 0 && t >= b.on_until; fresh || t >= b.pose_at) {
             auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
             const float deep = info.water_level - b.pos[1];
             b.pose_at = t + 10, b.hold = some(0, 1) < 0.66f;
@@ -3252,7 +3253,13 @@ void Game::think(float t, float step) {
                 if (--b.burst <= 0) {
                     auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
                     b.burst = static_cast<int>(some(1, 2.99f));  // measured on a retail server: the code's 2-5, or 10, are pulls of the trigger
-                    if (some(0, 1) < 0.5f) b.on_until = t + some(2, 20);
+                    std::vector<std::array<float, 2>> taken;
+                    for (const Bot& o : bots)
+                        if (!o.dead && t < o.cover_until && &o != &b) taken.push_back({o.cover_at[0], o.cover_at[1]});
+                    if (some(0, 1) < cover_urge(dist) && take_cover(covers_, nav_fine, b.pos[0], b.pos[2], q[0], q[2], taken, b.cover_at)) {
+                        b.cover_until = b.on_until = b.pose_at = t + 20, b.pose = 0, b.hold = false, ++b.covers, b.cover_look = 0;  // gives up on the way then
+                        b.danger[0] = q[0], b.danger[1] = q[1], b.danger[2] = q[2], b.danger_ch = ch;
+                    } else if (some(0, 1) < 0.5f) b.on_until = t + some(2, 20);
                     else b.next_fire = t + some(1.5f, 12);
                 }
             }
@@ -3406,6 +3413,21 @@ void Game::think(float t, float step) {
                 heal(t, b.pos, b.team, b.tmpl, b.hp, b.wrench, b.wrench_charge, b.next_mend, b.mended_at, static_cast<int>(bi));
             }
         }
+        if (t < b.cover_until) {
+            gpos[0] = b.cover_at[0], gpos[1] = ground(gpos[0], b.cover_at[1]), gpos[2] = b.cover_at[1], arrive = 1;
+            gi = static_cast<int>(game.flags.size() + depots.size() + vehicles.size() + bots.size()) + 2000 + b.covers;
+            best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
+            if (best <= 1 && t >= b.cover_look) {  // there: it faces the danger, as low as it takes to be out of its sight, or gives up
+                if (b.cover_look == 0) b.cover_until = b.on_until = b.pose_at = t + std::uniform_real_distribution<float>(2, 8)(rng);
+                b.cover_look = t + 0.5f, b.yaw = std::atan2(b.danger[0] - b.pos[0], b.danger[2] - b.pos[2]) * 57.29578f;
+                const auto seen = [&](float high) {
+                    const float top[3] = {b.pos[0], b.pos[1] + high, b.pos[2]};
+                    return phys.line_of_sight(b.danger, top, b.danger_ch, b.ch, -1);
+                };
+                b.pose = !seen(1.6f) ? 0 : !seen(1) ? 1 : 2;
+                if (b.pose == 2 && seen(0.4f)) b.cover_until = b.on_until = b.pose_at = t;
+            }
+        }
         // There on the map, but the flag is on another floor or up a hill: out of its reach, so it feels for the way up
         const ConquestFlag* up = gi >= 0 && static_cast<size_t>(gi) < game.flags.size() ? &game.flags[static_cast<size_t>(gi)] : nullptr;
         if (up && (up->team == b.team || best > arrive * arrive || std::hypot(up->pos[0] - b.pos[0], up->pos[1] - b.pos[1], up->pos[2] - b.pos[2]) < up->radius)) up = nullptr;
@@ -3413,7 +3435,7 @@ void Game::think(float t, float step) {
         b.moving = gi >= 0 && (best > arrive * arrive || !b.felt.empty() || feels_ == static_cast<int>(bi));
         if (b.posture == 2 && b.hold) b.moving = false;  // shortcut: measured (they lie still two thirds of the time), not read
         if (!b.moving) {
-            if (b.posture != 2 && b.patient < 0 && t >= b.glance_at) b.yaw += b.glance_at > 0 ? 90.0f : 0.0f, b.glance_at = t + 2;  // the original looks where it has not for longest
+            if (b.posture != 2 && b.patient < 0 && t >= b.cover_until && t >= b.glance_at) b.yaw += b.glance_at > 0 ? 90.0f : 0.0f, b.glance_at = t + 2;  // the original looks where it has not for longest
             phys.walk(b.ch, 0, 0, false);
             continue;
         }

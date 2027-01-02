@@ -26,6 +26,7 @@
 #include "hud.h"
 #include "conscript.h"
 #include "cdkey.h"
+#include "cover.h"
 #include "conquest.h"
 #include "damage.h"
 #include "effects.h"
@@ -2526,6 +2527,19 @@ int main() {
         c.settings["aisettings"] = {{"setworldmapsize", {"1024", "1024"}}, {"viewdistance", {"55"}}};
         assert(bot_sight(c) == 55);
         assert(respawn_wave(0, 20) == 25 && respawn_wave(19.9f, 20) == 25 && respawn_wave(20.1f, 20) == 50 && respawn_wave(7, 0) == 10);
+        {  // cover: behind the one worth most for its distance, off the danger's way, where the map is free
+            NavGrid open;
+            open.n = 100, open.cell = 1, open.blocked.assign(10000, 0), open.area.assign(10000, 0);
+            for (int i = 0; i < 9; ++i) open.blocked[static_cast<size_t>((49 + i / 3) * 100 + 39 + i % 3)] = 1;  // what stands at 40.5, 50.5
+            const Cover low{{60, 50}, 2, 5}, wall{{40.5f, 50.5f}, 2, 20}, ahead{{50, 60}, 2, 100};
+            float p[2];
+            assert(take_cover({low, wall, ahead}, open, 50, 50, 50, 90, {}, p));  // the danger is at 50, 90
+            assert(p[0] < 40.5f && p[1] < 49 && std::hypot(p[0] - 40.5f, p[1] - 50.5f) < 5);
+            assert(!take_cover({wall}, open, 50, 50, 50, 90, {{p[0] + 1, p[1]}}, p));
+            assert(!take_cover({ahead}, open, 50, 50, 50, 90, {}, p) && !take_cover({}, open, 50, 50, 50, 90, {}, p));
+            assert(!take_cover({Cover{{50, -10}, 2, 1000}}, open, 50, 50, 50, 90, {}, p));  // over 50 m
+            assert(cover_urge(5) < 0.2f && cover_urge(30) > 0.74f && cover_urge(30) < 0.76f && cover_urge(500) == 1);
+        }
         UnderFire u;
         u.shot(0, 5), u.shot(1, 50);
         assert(u.at(1) == 52.5f && u.at(5.5f) == 50 / 5.5f && u.shots.size() == 1 && u.at(7) == 0);  // it fades, and is forgotten after 5 s

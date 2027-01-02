@@ -37,10 +37,11 @@
 | `engine/netgame.*` | networked play: the server's game as objects and events for each client (what changed, what was lost), people's actions into the game; the client's copy of it; `Follower` plays a client's game on it | `game`, `netconn`, `replica`, `cdkey` |
 | `engine/sound.*` | template → sound script, file cache, plays on the mixer | `audio`, `conscript`, `vfs`, `text` |
 | `engine/effects.*` | effect templates, particle simulation, sprites to draw | `conscript`, `scene` (`parse_vec3`), `mat` |
-| `engine/game.*` | game layer: `Level` (what every executable loads for a game), vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `sm`, `damage`, `conquest`, `sai`, `nav`, `effects`, `hud` (types), `conscript`, `terrain`, `vfs`, `mat` |
+| `engine/game.*` | game layer: `Level` (what every executable loads for a game), vehicles, soldiers, bots, weapons, damage, conquest, AI, demos, camera, HUD data | `physics`, `scene`, `sm`, `damage`, `conquest`, `sai`, `cover`, `nav`, `effects`, `hud` (types), `conscript`, `terrain`, `vfs`, `mat` |
 | `engine/game_net.cpp` | part of `game`: people in the bots' places, driven by input, the state a server shows, and a client's game that shows it; knows nothing of the network | as `game` |
 | `engine/workers.h` | a few threads that run one function over a range and wait (the renderer's skinning) | std only |
 | `engine/render.*` (library `obf_render`) | OpenGL renderer: terrain, meshes, skinning, sky, tracers, effect sprites, HUD and menu quads (a level-less renderer for the menus) | `game` (views), `hud`, `scene`, `sm`, `tm`, `anim`, `dds`, `conscript`, `terrain`, `vfs`, `mat`, `workers`, epoxy |
+| `engine/cover.*` | what bots take cover behind, from the AI templates, and where | `conscript`, `scene`, `sm`, `nav`, `text`, `vfs` |
 | `engine/sai.*` | strategic AI: areas, strategies, bot orders from the level's `ai/` scripts | `conscript` |
 | `engine/controls.*` | ControlMap key bindings from the profile scripts | `text` |
 | `engine/playerinput.*` | keys, mouse and touch screen into the game's input (`GameInput`), and what acts once per press; no SDL: the window says which keys are down | `controls`, `touch`, `game` (`GameInput`) |
