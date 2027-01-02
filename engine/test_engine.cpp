@@ -1713,6 +1713,15 @@ int main() {
         f.start(middle, aim, room, [](const float*) { return 0; }, 200);  // nowhere, and no more than it may look at
         while (!f.look(1000, way)) {}
         assert(way.empty());
+        // Up to a floor 4 m over his head: the stairs are behind him, and he comes back over where he stood
+        const Feeler::Step stairs = [](const float* p, float dx, float dz, float* to) {
+            to[0] = p[0] + dx, to[2] = p[2] + dz;
+            to[1] = p[0] > 1 ? std::clamp(to[2] + 8, 0.0f, 4.0f) : p[1];  // x > 1: a flight that goes up from z -8 to -4
+            return std::fabs(to[0]) < 2.1f && std::fabs(to[2]) < 9 && ((p[0] > 1) == (to[0] > 1) || std::fabs(p[1] - std::clamp(to[2] + 8, 0.0f, 4.0f)) < 0.3f);
+        };
+        f.start(middle, middle, stairs, [](const float* p) { return std::hypot(p[0], p[1] - 4, p[2]) < 1 ? 2 : 0; });
+        while (!f.look(1000, way)) {}
+        assert(way.size() >= 6 && std::hypot(way[way.size() - 2], way.back()) < 1);
     }
 
     // CON: a bare run keeps the caller's arguments (control points are guarded by "if v_arg1 == host" twice).

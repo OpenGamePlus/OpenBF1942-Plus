@@ -944,7 +944,7 @@ private:
         feed.emplace_back(now, HudInfo::FeedLine{std::move(m), std::move(flag), tm});
     }
     std::mt19937 rng{1942};  // AI aim error; fixed seed: --shot runs repeat
-    void feel(Bot& b, const float goal[3]);
+    void feel(Bot& b, const float goal[3], float within = 0);  // within: of the goal itself, on whatever floor
     Feeler feeler_;
     int feels_ = -1;    // for which bot, and its life then
     int feels_life_ = 0;

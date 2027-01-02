@@ -2589,7 +2589,7 @@ void Game::board(Bot& b, float t) {
 
 // Stuck: feels for a way, past what never moves, back to the way it was going at least 4 m on; without one, to where the
 // map knows a way to its goal. shortcut: one bot at a time; the others side-step meanwhile.
-void Game::feel(Bot& b, const float goal[3]) {
+void Game::feel(Bot& b, const float goal[3], float within) {
     // Back where it was: that way led nowhere, one that leads further on
     b.feel_far = std::hypot(b.pos[0] - b.felt_from[0], b.pos[2] - b.felt_from[1]) < 8 ? std::min(b.feel_far * 2, 16.0f) : 4;
     b.felt_from[0] = b.pos[0], b.felt_from[1] = b.pos[2];
@@ -2606,11 +2606,14 @@ void Game::feel(Bot& b, const float goal[3]) {
         }
         from[0] = b.path[k * 2], from[1] = b.path[k * 2 + 1];
     }
+    if (within > 0) aim[0] = goal[0], aim[1] = goal[2];
+    const std::array<float, 3> at = {goal[0], goal[1], goal[2]};
     const int area = nav_area(nav, goal[0], goal[2]), fine = nav_area(nav_fine, goal[0], goal[2]);
     const float x0 = b.pos[0], z0 = b.pos[2];
     feels_ = static_cast<int>(&b - bots.data()), feels_life_ = b.life, feels_until_ = now + 8;
     feeler_.start(b.pos, aim, [this](const float* p, float dx, float dz, float* to) { return phys.foothold(p, dx, dz, to); },
-                  [this, ahead = std::move(ahead), area, fine, x0, z0, far = b.feel_far](const float* p) {
+                  [this, ahead = std::move(ahead), area, fine, x0, z0, at, within, far = b.feel_far](const float* p) {
+                      if (within > 0) return std::hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < within ? 2 : 0;
                       bool good = ahead.count({static_cast<int>(p[0]), static_cast<int>(p[2])}) > 0;
                       if (ahead.empty() && std::hypot(p[0] - x0, p[2] - z0) > far)
                           for (const auto& [g, a] : {std::pair(&nav, area), {&nav_fine, fine}})
@@ -3357,7 +3360,11 @@ void Game::think(float t, float step) {
                 heal(t, b.pos, b.team, b.tmpl, b.hp, b.wrench, b.wrench_charge, b.next_mend, unseen, static_cast<int>(bi));
             }
         }
-        b.moving = gi >= 0 && best > arrive * arrive;
+        // There on the map, but the flag is on another floor or up a hill: out of its reach, so it feels for the way up
+        const ConquestFlag* up = gi >= 0 && static_cast<size_t>(gi) < game.flags.size() ? &game.flags[static_cast<size_t>(gi)] : nullptr;
+        if (up && (up->team == b.team || best > arrive * arrive || std::hypot(up->pos[0] - b.pos[0], up->pos[1] - b.pos[1], up->pos[2] - b.pos[2]) < up->radius)) up = nullptr;
+        if (up && b.felt.empty() && feels_ < 0 && t >= b.feel_at) feel(b, gpos, 0.7f * up->radius);
+        b.moving = gi >= 0 && (best > arrive * arrive || !b.felt.empty() || feels_ == static_cast<int>(bi));
         if (!b.moving) {
             if (b.patient < 0 && t >= b.glance_at) b.yaw += b.glance_at > 0 ? 90.0f : 0.0f, b.glance_at = t + 2;  // the original looks where it has not for longest
             phys.walk(b.ch, 0, 0, false);

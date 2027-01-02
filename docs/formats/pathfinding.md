@@ -65,9 +65,10 @@ Feeling for a way (2027-01-02): the maps mark the inside of buildings, bunkers, 
 - A bot stops at 0.7 × the flag's radius, 8 m at most: 17 levels have flags with a radius under 8 m (Stalingrad's all 5), where bots stood outside for ever.
 - Standing to shoot no longer counts as being stuck; bots side-stepped after every firefight.
 - A goal or start in a closed-off pocket snaps to the nearest cell (within 8) that connects to the other end; before, there was no way at all. Without orders a bot prefers a flag it can reach.
+- A bot that stands under or over a flag it cannot reach from there (the distance to a flag counts height) feels for a way to within 0.7 × the radius of the flag itself, on its own floor (2027-01-02, later the same day). 36 levels, two seeds: time spent waiting on the wrong floor 864 → 447 bot-seconds, nearly all on Aberdeen, Husky and Anzio; captures 88 → 89, deaths and sidesteps the same. In co-op Husky's first line of defence, never taken before, now changes hands.
 - Bots that spawn inside a stationary gun (Battle of Britain's radar towers) serve it for good, and no second one spawns there.
 
-36 levels, 5 minutes, mean of two seeds, before → after: stuck sidesteps 3,031 → 667, captures 79 → 87, deaths 2,284 → 2,220; two other seeds, not used while tuning: 3,065 → 645, 77 → 88, 2,220 → 2,231. Single levels' captures vary too much from seed to seed to compare. Processor time of a whole simulated game at most 1 % of real time more. Not measured on a phone. Left: Mimoyecques' tunnels and Telemark's tunnel need more places than the search may look at, flags on an upper floor (Stalingrad's headquarters, Cassino's monastery) are approached from below only, and swimmers far out on Midway.
+36 levels, 5 minutes, mean of two seeds, before → after: stuck sidesteps 3,031 → 667, captures 79 → 87, deaths 2,284 → 2,220; two other seeds, not used while tuning: 3,065 → 645, 77 → 88, 2,220 → 2,231. Single levels' captures vary too much from seed to seed to compare. Processor time of a whole simulated game at most 1 % of real time more. Not measured on a phone. Left: Mimoyecques' tunnels and Telemark's tunnel need more places than the search may look at, one flag in Husky's co-op 20 m over the bots, and swimmers far out on Midway.
 
 ## Generated grids
 

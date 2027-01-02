@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Flags on another floor
+
+- Bots under or over a flag's reach now feel for the way to the flag itself; time lost there over 36 levels halves ([pathfinding.md](../formats/pathfinding.md#use-in-the-engine)). Fewer levels have the problem than assumed: Stalingrad's and Cassino's flags do not.
+
 ## 2027-01-02 — Spawn waves every 25 s
 
 - The original's event logs show waves every 25 s, not 20: a wave lasts 5 s and the 20 s of `serverSpawnTime` start when it ends. Who died less than 5 s before one waits for the next. 164 of 166 returns in three logs fit ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
