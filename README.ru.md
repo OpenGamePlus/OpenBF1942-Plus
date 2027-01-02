@@ -58,7 +58,7 @@
 
 ## Как играть
 
-**Windows:** скачайте zip из [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), распакуйте его и запустите `play.bat`; в первый раз он спросит папку Battlefield 1942, ту, в которой есть `Mods/`. Откроется оригинальное главное меню: SINGLEPLAY → INSTANT BATTLE → карта → START. В `README.txt` из zip описано, как сразу запустить карту. Если что-то не так, [откройте issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) и приложите `play.log`, который он записывает.
+**Windows:** скачайте zip из [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), распакуйте его и запустите `play.bat`; в первый раз он спросит папку Battlefield 1942, ту, в которой есть `Mods/`. Откроется оригинальное главное меню: SINGLEPLAY → INSTANT BATTLE → карта → START. Начиная с v0.8.0 меню спрашивает, когда выходит новая версия, и по YES устанавливает её, здесь и в Linux; на Android оно только сообщает. В `README.txt` из zip описано, как сразу запустить карту. Если что-то не так, [откройте issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) и приложите `play.log`, который он записывает.
 
 **Linux** (x86-64; начиная с v0.5.1): распакуйте `linux-x86_64.tar.gz`, установите SDL2 и libepoxy из своего дистрибутива (`sudo apt install libsdl2-2.0-0 libepoxy0`) и запустите `./play.sh` или `./server.sh` для сервера; остальное как в Windows. На рабочем столе Linux это ещё никто не пробовал: расскажите нам.
 

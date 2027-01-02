@@ -58,7 +58,7 @@
 
 ## How to play
 
-**Windows:** download the zip from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), unzip it and run `play.bat`; the first time it asks for your Battlefield 1942 folder, the one with `Mods/`. It opens the original main menu: SINGLEPLAY → INSTANT BATTLE → a level → START. The zip's `README.txt` shows how to start a level directly. Problems: [open an issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the `play.log` it writes.
+**Windows:** download the zip from [Releases](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases), unzip it and run `play.bat`; the first time it asks for your Battlefield 1942 folder, the one with `Mods/`. It opens the original main menu: SINGLEPLAY → INSTANT BATTLE → a level → START. From v0.8.0 the menu asks you when a newer version is out and, on YES, installs it, here and on Linux; on Android it only tells you. The zip's `README.txt` shows how to start a level directly. Problems: [open an issue](https://github.com/OpenGamePlus/OpenBF1942-Plus/issues/new/choose) with the `play.log` it writes.
 
 **Linux** (x86-64; from v0.5.1): unpack the `linux-x86_64.tar.gz`, install SDL2 and libepoxy from your distribution (`sudo apt install libsdl2-2.0-0 libepoxy0`) and run `./play.sh`, or `./server.sh` for the server; the rest is as on Windows. Not yet tried by a person on a Linux desktop: tell us.
 
