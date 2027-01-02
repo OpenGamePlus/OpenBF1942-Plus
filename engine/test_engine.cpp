@@ -2812,12 +2812,12 @@ int main() {
         }
         {  // the spawn screen: the large map (512 units at 280, 30) with the side's points; a click takes the nearest within 0.15 of the map
             HudInfo d = info;
-            d.spawn_in = 6, d.world = 1000, d.big_map = d.spawn_open = true;
+            d.spawn_in = 6, d.world = 1000, d.map_alpha = 0.5f, d.big_map = d.spawn_open = true;
             d.spawns = {{3, 250, 750, false}, {4, 300, 750, true}};
             std::vector<HudQuad> dq = hud_layout(f, d, 800, 600);
             auto ring = std::find_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/minimap/map_circle"; });
             auto map = std::find_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.tex == "@minimap"; });
-            assert(map != dq.end() && map->x == 280 && map->w == 512 && map->u0 == 0 && map->u1 == 1 && map->v0 == 1 && map->v1 == 0);
+            assert(map != dq.end() && map->x == 280 && map->w == 512 && map->u0 == 0 && map->u1 == 1 && map->v0 == 1 && map->v1 == 0 && map->rgba[3] == 0.4f);
             assert(ring != dq.end() && ring->x + ring->w / 2 == 280 + 128 && ring->y + ring->h / 2 == 30 + 128);  // north up
             assert(std::count_if(dq.begin(), dq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/minimap/map_dot"; }) == 1);
             assert(spawn_at(d, 405, 160)->group == 3 && spawn_at(d, 450, 158)->group == 4);

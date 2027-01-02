@@ -121,7 +121,7 @@ Under the minimap, a dark strip (621, 207.5; 173 × 10.5 units) holds one bar pe
 
 ## Spawn screen and large map
 
-The large map is the minimap's own node grown (Mac client `MenuMapNode::update`): 512 × 512 at (280, 30) of the 800 × 600 layout, where the small one is 175 × 175 at (620, 30), sliding between both at 1 − e^(−9 t) (ours switches at once). `c_PIMap` (M in the retail profiles) toggles it. On levels with `game.setActiveCombatArea` it covers that area, else the whole world. Its place on the map, the markers and the red hatching are the minimap's.
+The large map is the minimap's own node grown (Mac client `MenuMapNode::update`): 512 × 512 at (280, 30) of the 800 × 600 layout, where the small one is 175 × 175 at (620, 30), sliding between both at 1 − e^(−9 t) (ours switches at once). The world shows through it: its picture's alpha is 0.8 × the small one's (`MenuMapNode::onPaint`; 0.64 with the retail profiles' `game.setMinimapTransparency 20`), on the spawn screen too. `c_PIMap` (M in the retail profiles) toggles it. On levels with `game.setActiveCombatArea` it covers that area, else the whole world. Its place on the map, the markers and the red hatching are the minimap's.
 
 The kit panel, its flag and the buttons under the map are part of `menu/InGame`: the `TransformNode` around the `CullNode` whose data is `Kit/ShowKit` (0 hidden, else the player's side). The engine draws that subtree with the menu code ([meme.md](meme.md#drawing-the-menus-c-engine)) and sets its variables:
 

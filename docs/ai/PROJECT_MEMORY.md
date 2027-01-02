@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — The large map is translucent
+
+- The maintainer played Omaha with the new death camera (better) and remembered the original's map as translucent. So it is: 0.8 × the profile's own transparency; ours was opaque ([hud.md](../formats/hud.md#minimap)).
+
 ## 2027-01-01 — The game updates itself on Windows and Linux
 
 - The maintainer asked for updates from GitHub's releases and chose a question over a silent update. The launcher does it, not the program: a running .exe cannot be replaced, and the scripts have what it needs (curl, PowerShell). The dialog is an empty YES / NO one of the original's menus.

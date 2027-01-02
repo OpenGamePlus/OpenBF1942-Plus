@@ -122,7 +122,7 @@ struct HudInfo {
     float recovered = 0;                    // the hit points of who or what it heals, 0..1
     bool depot_heals = false, depot_repairs = false, depot_ammo = false;  // in a supply depot's reach: its pictures
     float crosshair[3] = {254 / 255.0f, 254 / 255.0f, 0};
-    float map_turn = 0, map_alpha = 1;  // the small map: turned so that this heading (radians) is up; its picture's alpha
+    float map_turn = 0, map_alpha = 1;  // the small map: turned so that this heading (radians) is up; both maps' picture's alpha
     float world = 0, map_x = 0, map_z = 0;  // minimap: world size (0: none), the point it centres on
     bool map_drawn = false;                 // the level's own picture: its grid and the hatching are in it
     float map_area[4] = {};                 // what the large map covers: x, z, width, height; width 0: the whole world

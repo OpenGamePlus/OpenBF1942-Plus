@@ -10,6 +10,7 @@
 - After your last grenade or mine the next weapon comes to hand by itself. The M1 Garand reloads only once it is empty.
 - On foot you see through your soldier's eyes only; the view from outside is for vehicles. When you die the camera rises over the body and turns to who killed you, as in the original.
 - On Windows and Linux the game updates itself: when a newer version is out the menu asks, and on YES it downloads it, checks it and starts it. This begins with v0.8: get this one by hand. On Android the menu only tells you.
+- The large map lets the world show through, as in the original.
 - The menu shows the version and the commit it was built from, bottom right: name them in a report.
 - Leaving a machine gun in a bunker no longer puts you on its roof.
 - Android runs more smoothly: on the phone we try it on, about 45 to 55 frames a second where it was 25 to 40, with the same picture. It keeps that pace after you go to another app and back.

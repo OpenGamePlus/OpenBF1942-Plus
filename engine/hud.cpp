@@ -302,7 +302,7 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         // its edge only: the map lets the world through
         vsolid(mx - 1.5f, my - 1.5f, mw + 3, 1.5f, frame), vsolid(mx - 1.5f, my + mh, mw + 3, 1.5f, frame);
         vsolid(mx - 1.5f, my, 1.5f, mh, frame), vsolid(mx + mw, my, 1.5f, mh, frame);
-        const float turn = in.big_map ? 0 : in.map_turn, ct = std::cos(turn), st = std::sin(turn), see[4] = {1, 1, 1, in.big_map ? 1 : in.map_alpha};
+        const float turn = in.big_map ? 0 : in.map_turn, ct = std::cos(turn), st = std::sin(turn), see[4] = {1, 1, 1, in.map_alpha * (in.big_map ? 0.8f : 1)};  // MenuMapNode::onPaint
         // the level's own picture covers what the large map shows: the combat area where there is one
         const MapView all = in.map_drawn ? big_view(in) : MapView{in.world / 2, in.world / 2, in.world / 2, in.world / 2};
         const float x0 = all.x - all.rx, z0 = all.z - all.rz, w = 2 * all.rx, d = 2 * all.rz;

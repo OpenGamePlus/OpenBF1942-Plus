@@ -64,7 +64,7 @@ General (`GeneralOptions.con`, `Options/General/…` and `CrossHair/…`; names 
 | `game.setPlayerName "<name>"` | the player's name | yes |
 | `game.setCrossHairColor <r> <g> <b>` | 0–255 each | yes |
 | `game.setStaticMinimap` | 1: north is up; 0: the small map turns with the player | yes; the large map never turns |
-| `game.setMinimapTransparency` | 0–100: the map picture's alpha is 1 − v / 100 | yes |
+| `game.setMinimapTransparency` | 0–100: the map picture's alpha is 1 − v / 100, 0.8 times that on the large map | yes |
 | `game.setToolTip`, `game.setRadioToolTip` | hints on screen | kept only |
 
 Video (`Video.con`, `Options/Video/…`; Mac client `VideoOptions`, `RenderSetup`):
