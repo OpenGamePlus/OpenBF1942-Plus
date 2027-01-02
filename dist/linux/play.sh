@@ -38,4 +38,6 @@ if [ $program = obf_server ]; then
 elif [ $# -eq 0 ]; then
     set -- --menu
 fi
-"./$program" "$dir" bf1942 "$@" 2>&1 | tee "$log"
+rm -f update.txt
+OBF_LAUNCHER=1 "./$program" "$dir" bf1942 "$@" 2>&1 | tee "$log"
+if [ $program = obf_mapview ] && [ -f update.txt ]; then ./update.sh; exec ./play.sh; fi

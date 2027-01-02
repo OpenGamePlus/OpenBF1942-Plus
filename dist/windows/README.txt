@@ -81,8 +81,12 @@ What to expect
 
 New versions
 ------------
-  When it starts, the menu asks GitHub whether a newer version is out and tells
-  you; it downloads nothing. GitHub sees your address, as when you visit its
+  When it starts, the menu asks GitHub whether a newer version is out. If there
+  is one it asks you: on YES the game closes, play.bat downloads the new version
+  from our releases page, checks it against the SHA-256 GitHub states, replaces
+  the program's files and starts it again. Your own files stay, and the version
+  before goes to the folder previous (to go back, copy its files over these).
+  On NO nothing is downloaded. GitHub sees your address, as when you visit its
   page. To turn it off, before you start: set OBF_NO_UPDATE_CHECK=1
 
 Reporting a problem

@@ -21,5 +21,9 @@ if not exist "%BF1942_DIR%\Mods\bf1942" (
 )
 > bf1942_dir.txt echo %BF1942_DIR%
 if "%~1"=="" (set "ARGS=--menu") else (set ARGS=%*)
+if exist update.txt del update.txt
+set OBF_LAUNCHER=1
 obf_mapview.exe "%BF1942_DIR%" bf1942 %ARGS% 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -FilePath play.log"
+rem One line, read before it runs: update.ps1 replaces this very file.
+if exist update.txt powershell -NoProfile -ExecutionPolicy Bypass -File update.ps1 & call "%~f0" & exit /b
 pause

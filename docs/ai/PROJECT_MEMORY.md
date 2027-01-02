@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — The game updates itself on Windows and Linux
+
+- The maintainer asked for updates from GitHub's releases and chose a question over a silent update. The launcher does it, not the program: a running .exe cannot be replaced, and the scripts have what it needs (curl, PowerShell). The dialog is an empty YES / NO one of the original's menus.
+- Tried against the real v0.7.0, on Windows and Linux: installed and started; a wrong sum and a release that does not exist are refused; with a file in use (Windows) the old ones come back. The sum guards against a damaged download; who made it rests on HTTPS and the GitHub account.
+- From now on the packages' names and their inner folder (`OpenBF1942-Plus-<tag>-windows-x64.zip`, `-linux-x86_64.tar.gz`) must not change, or installed versions stop finding them.
+
 ## 2027-01-01 — No third person on foot, the original's death camera
 
 - The maintainer played the package with recoil, turrets and aircraft by mouse: all well, much smoother. They decided that the view from outside is for vehicles alone.

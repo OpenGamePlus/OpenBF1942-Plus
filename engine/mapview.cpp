@@ -686,6 +686,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
                                                   {SDLK_DELETE, 14}, {SDLK_TAB, 16}, {SDLK_RETURN, 18}, {SDLK_KP_ENTER, 18}};
     std::optional<std::string> error_heading;  // put aside while the news of a release is shown
     static std::future<std::string> release;  // asked once, when the program starts
+    std::string update;                       // the release the player is asked about
     if (at == MenuAt::Start && *OBF_VERSION && !std::getenv("OBF_NO_UPDATE_CHECK")) {
         std::packaged_task<std::string()> task(ask_release);
         release = task.get_future();
@@ -770,6 +771,12 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
         if (at != MenuAt::Paused && in.now > 3 && release.valid() && release.wait_for(std::chrono::seconds(0)) == std::future_status::ready)  // after the opening
             if (const std::string newer = newer_release(release.get(), OBF_VERSION); !newer.empty()) {
                 std::printf("menu: %s is out, this is %s\n", newer.c_str(), OBF_VERSION);
+                MemeObject *ask = meme.named("InfoErrorMessage/ShowInfoText"), *question = meme.named("InfoErrorMessage/InfoText");
+                if (std::getenv("OBF_LAUNCHER") && ask && question) {  // play.bat and play.sh can install it
+                    question->fields["value"].str = "OpenBF1942-Plus " + newer + " is out; this is " OBF_VERSION ". Update now?";
+                    ask->fields["value"].num = 3, update = newer;  // the dialog with YES and NO
+                    continue;
+                }
                 show_error(meme, words, "OpenBF1942-Plus " + newer + " is out; this is " OBF_VERSION ". Get it at github.com/OpenGamePlus/OpenBF1942-Plus/releases");
                 error_heading = std::exchange(words["CONFIRMATION_HEADING_ERROR"], "NEW VERSION");  // the dialog's own, until it closes
             }
@@ -807,6 +814,11 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
             } catch (const std::exception& e) {
                 std::printf("menu: %s: %s\n", f.movie.c_str(), e.what());
             }
+        }
+        if (const MemeObject* v = meme.named("InfoErrorMessage/ShowInfoText"); !update.empty() && v && v->num("value") == 0) {  // answered
+            // Both buttons only close the dialog; YES is the left one (x 295 to 359, NO from 480)
+            if (in.click && in.mouse_x < 400) std::ofstream("update.txt") << update << "\n", running = result = 0;  // for the launcher
+            update.clear();
         }
         in.movie = background != nullptr;
         if (background) background->show(renderer, in.now - background_start, true);

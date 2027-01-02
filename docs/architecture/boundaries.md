@@ -31,7 +31,7 @@
 | `engine/udp.*` | non-blocking IPv4 UDP sockets and addresses, and one TCP question and answer (`tcp_ask`); the only module touching sockets ([ADR 0007](adr/0007-udp-sockets.md)) | std, OS sockets (POSIX / Winsock) |
 | `engine/query.*` | GameSpy queries: splitting answers, reading them, the search for servers on the local network, a master server's list | `udp` |
 | `engine/cdkey.*` | the player's own CD key (registry, or `BF1942_CDKEY`) and the proof of it a server asks for; never logged or stored | std, OS registry |
-| `engine/update.*` | is a newer release out: GitHub's answer, asked with the system's `curl` | std, `curl` as a program |
+| `engine/update.*` | is a newer release out: GitHub's answer, asked with the system's `curl` (the launchers' `dist/*/update.*` install it) | std, `curl` as a program |
 | `engine/netconn.*` | transport connections in both roles, pure state machines with an injected clock; `pump` moves their datagrams through a socket | `net`, `udp` |
 | `engine/replica.*` | what a payload carries: actions, game events, object updates; component lists from the templates | `net`, `conscript` |
 | `engine/netgame.*` | networked play: the server's game as objects and events for each client (what changed, what was lost), people's actions into the game; the client's copy of it; `Follower` plays a client's game on it | `game`, `netconn`, `replica`, `cdkey` |

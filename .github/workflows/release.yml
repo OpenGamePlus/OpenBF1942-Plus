@@ -41,7 +41,7 @@ jobs:
           $dir = "OpenBF1942-Plus-$name-windows-x64"
           $v = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows"
           New-Item -ItemType Directory "$dir\licenses" | Out-Null
-          Copy-Item build\obf_mapview.exe, build\obf_server.exe, build\*.dll, dist\windows\play.bat, dist\windows\server.bat, dist\windows\README.txt $dir
+          Copy-Item build\obf_mapview.exe, build\obf_server.exe, build\*.dll, dist\windows\play.bat, dist\windows\server.bat, dist\windows\update.ps1, dist\windows\README.txt $dir
           Copy-Item LICENSE "$dir\LICENSE.txt"
           Copy-Item "$v\share\sdl2\copyright" "$dir\licenses\SDL2.txt"
           Copy-Item "$v\share\libepoxy\copyright" "$dir\licenses\libepoxy.txt"
@@ -72,7 +72,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then name=$GITHUB_REF_NAME; else name=${GITHUB_SHA::7}; fi
           dir=OpenBF1942-Plus-$name-linux-x86_64
           mkdir -p "$dir/licenses"
-          cp build/obf_mapview build/obf_server dist/linux/play.sh dist/linux/server.sh dist/linux/README.txt "$dir"
+          cp build/obf_mapview build/obf_server dist/linux/play.sh dist/linux/server.sh dist/linux/update.sh dist/linux/README.txt "$dir"
           strip "$dir/obf_mapview" "$dir/obf_server"
           cp LICENSE "$dir/LICENSE.txt"
           cp build/_deps/joltphysics-src/LICENSE "$dir/licenses/JoltPhysics.txt"
