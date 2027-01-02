@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Tanks use the coaxial gun on soldiers
+
+- The original's drivers fired 3 shells in some 20 minutes; its AI rates the coaxial gun above the cannon against infantry. Ours now do so too, with the stray its code gives a weapon fired on and on: machines do 25 % → 13 % of the killing in Berlin (13 % there). 36 levels: deaths 1,132 → 1,039, captures 76 → 82 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+
 ## 2027-01-02 — Bots' shots stray as the original's
 
 - Ours hit 98 % of those who stood and 3 % of those who lay; the original's 40 % and 30 %, others' fire included. Aiming 1 m over the feet whatever the pose, three stages below, was a misreading: that is where it looks, its shots spread round 0.6 to 1.2 m. With the measured spread rifles do 40 and 43 % of the killing in Berlin and Stalingrad (42 and 44 % there; 25 and 36 % before) without having been fitted to it ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).

@@ -2791,29 +2791,36 @@ void Game::crew(Bot& b, float t, float step, const float* target, int target_veh
     std::copy(m.m + 12, m.m + 15, b.pos);
     b.moving = false;
     if (target && !st.weapon.name.empty()) {
+        // At soldiers a tank's coaxial gun, at vehicles its cannon: to the original's AI the first is worth 12 against infantry,
+        // the second 10 or 12 (setStrength; seven tanks of bf1942 have both), and its drivers hardly fire a shell at them
+        const bool coaxial = target_veh < 0 && !v.plane && st.weapon.interval > 1 && !st.alt.name.empty() && st.alt.interval <= 1 && st.alt_ammo.left();
+        const WeaponDef& gun = coaxial ? st.alt : st.weapon;
+        Ammo& ammo = coaxial ? st.alt_ammo : st.ammo;
+        float& next = coaxial ? st.next_alt : st.next_fire;
         if (t >= v.muzzles_at) refresh_muzzles(v), v.muzzles_at = t + 0.1f;
         Mat4 mz = st.has_muzzle ? st.muzzle : m;
         float f[3] = {mz.m[8], mz.m[9], mz.m[10]}, o[3] = {mz.m[12], mz.m[13], mz.m[14]};
         float d[3] = {target[0] - o[0], target[1] - o[1], target[2] - o[2]};
         float dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
         if (dist > 1 && fl > 1e-4f) {
-            float tof = dist / std::max(st.weapon.velocity, 1.0f);
-            d[1] += 0.5f * kGravity * st.weapon.gravity * tof * tof - shot_lift(st.weapon, true) * tof;  // lead the drop
+            float tof = dist / std::max(gun.velocity, 1.0f);
+            d[1] += 0.5f * kGravity * gun.gravity * tof * tof - shot_lift(gun, true) * tof;  // lead the drop
             float yaw_err = std::remainder(std::atan2(d[0], d[2]) - std::atan2(f[0], f[2]), 6.2831853f) * 57.29578f;
             float pitch_err = (std::atan2(d[1], std::sqrt(d[0] * d[0] + d[2] * d[2])) - std::asin(std::clamp(f[1] / fl, -1.0f, 1.0f))) * 57.29578f;
             // Mouse right turns right, mouse down lowers the gun (the player's mapping).
             phys.aim(v.id, yaw_err, -pitch_err, b.vseat);
             float tol = v.plane && b.vseat == 0 ? 6.0f : 3.0f;  // a pilot's fixed guns: a wider cone (guessed)
-            if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= st.next_fire && st.ammo.take(t, st.weapon)) {
+            if (std::fabs(yaw_err) < tol && std::fabs(pitch_err) < tol && dist < 250 && t >= next && ammo.take(t, gun)) {
                 // Automatic weapons in bursts, at aircraft without rest: measured on a retail server, whose gunners hold the trigger
                 // for 2 to 7 ticks and rest for a second or several. shortcut: the rest is fitted to the pulls a minute there
                 const bool flying = v.plane || std::any_of(vehicles.begin(), vehicles.end(), [&](const Veh& o) { return o.id == target_veh && o.plane; });
                 auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
                 if (t > st.burst_until + 0.3f) st.burst_until = t + some(2, 8) / 30;
-                st.next_fire = t + st.weapon.interval;
-                if (st.weapon.interval <= 1 && !flying && st.next_fire > st.burst_until) st.next_fire = t + some(0.5f, 10);
-                // At soldiers the original's crews stray more, those of the other seats most (EntryTrigger::execute)
-                volley(v, static_cast<size_t>(b.vseat), false, b.team, -1, aim_error(opt.ai_skill, t - b.aimed_at, 5, target_veh >= 0 ? 0.0f : b.vseat == 0 ? 10.0f : 30.0f));
+                next = t + gun.interval;
+                if (gun.interval <= 1 && !flying && next > st.burst_until) next = t + some(0.5f, 10);
+                // At soldiers the original's crews stray more, with single shots those of the other seats most (EntryTrigger::execute,
+                // EntryTriggerContinously::execute; there 1 by a flag left unread)
+                volley(v, static_cast<size_t>(b.vseat), coaxial, b.team, -1, aim_error(opt.ai_skill, t - b.aimed_at, 5, target_veh >= 0 ? 0.0f : gun.interval <= 1 ? 3.0f : b.vseat == 0 ? 10.0f : 30.0f));
                 b.last_shot = t;
             }
         }
