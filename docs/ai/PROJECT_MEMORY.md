@@ -6,6 +6,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - The maintainer tried the guns and the menu on Windows and called the release. It is the first that updates itself on Windows and Linux; those before only point at the page.
 - With updates coming from the game, the release notes now tell only what is new; the older lists stay on their own pages.
+- New icon by the maintainer: white "42 PLUS" on one colour, which alone changes from version to version (`tools/icon.py`). Its letters are outlines of Freshman (William Boyd, "Free of Charge").
 
 ## 2027-01-01 — The coastal gun's sight is clear
 

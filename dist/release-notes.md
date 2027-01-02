@@ -14,6 +14,7 @@
 - From outside, vehicles and guns are seen from behind their hull or base, as in the original: the picture no longer swings with the barrel, and there is no crosshair.
 - The large map lets the world show through, as in the original.
 - The menu shows the version and the commit it was built from, bottom right: name them in a report.
+- A new icon: 42 PLUS in white on military green. From now on each version has its own colour.
 - Leaving a machine gun in a bunker no longer puts you on its roof.
 - Android runs more smoothly: on the phone we try it on, about 45 to 55 frames a second where it was 25 to 40, with the same picture. It keeps that pace after you go to another app and back.
 - Android: if you leave the app while it copies the game's files and come back, it no longer waits for ever.

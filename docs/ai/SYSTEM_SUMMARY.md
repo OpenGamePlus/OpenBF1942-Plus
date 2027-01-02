@@ -9,7 +9,7 @@ AGENTS.md            agent entry point
 CMakeLists.txt       engine build (libraries obf, obf_render; obf_mapview, obf_sim, obf_server, test_engine)
 .github/workflows/   ci.yml: build, engine tests, tool tests, doc checks; pages.yml: docs site; release.yml: Windows zip, Linux tar.gz and Android APK, draft release on a v* tag
 .github/ISSUE_TEMPLATE/ bug report form
-dist/                release packaging: windows/play.bat, server.bat, update.ps1 + README.txt (in the zip), linux/play.sh, server.sh, update.sh + README.txt (in the tar.gz), icon/ (our own drawing: icon.svg, and the .ico and .bmp made from it that the build puts in the programs; Android's is the same drawing in android/res), release-notes.md
+dist/                release packaging: windows/play.bat, server.bat, update.ps1 + README.txt (in the zip), linux/play.sh, server.sh, update.sh + README.txt (in the tar.gz), icon/ (our own drawing: icon.svg, and the .ico and .bmp that the build puts in the programs; tools/icon.py makes them and Android's, in android/res, from it), release-notes.md
 README.md            English; README.{es,pt,fr,de,ru}.md translations; LICENSE AGPL-3.0
 docs/                formats/, guides/, architecture/adr/, roadmap/, ai/, Doxyfile (docs site)
 android/             the experimental Android app: build.sh (APK from the SDK's tools), the manifest, the activities that fetch the game's files and start the engine
@@ -20,6 +20,7 @@ tools/sm.py          static mesh reader, .rs shader parser, OBJ export
 tools/tm.py          tree mesh reader
 tools/anim.py        skeleton, skin and animation readers, pose and skinning reference
 tools/pathfinding.py AI path-finding map reader (level 0)
+tools/icon.py        the icons of every system from dist/icon/icon.svg
 tools/meme.py        MemeFile 2.0 menu reader (every class layout in the files; tree and stats CLI)
 tools/bfnet.py       game traffic: transport and payload reader, recording relay, session summary, tracks, tickets
 tools/check_docs.py  documentation checker
@@ -67,6 +68,7 @@ tools/test_*.py      unit tests (synthetic data only)
 | Server | `build/obf_server <BF1942_DIR> <mod> <level> [--mode m] [--name s] [--max-players n] [--time-limit min] [--no-bots] [--maplist file [--rounds n]] [--port 14567] [--password p] [--seconds n]` (and `--score-limit`, `--spawn-time`, `--ticket-ratio`, `--friendly-fire`, `--ai-skill`, `--ai-cpu`, `--axis-ratio`, `--allied-ratio`: [profiles.md](../formats/profiles.md#server-settings)) runs a level, round after round, or a map list from that level on (the original's `maplist.con`; `--rounds` on each, 1 unless told, -1 for ever), clients following along; without a game it only holds connections and logs them, for [test-original-client.md](../guides/test-original-client.md). `build/obf_server [<BF1942_DIR> <mod>] --connect a.b.c.d:port [--name s] [--team 1\|2] [--password p] [--seconds n]` is a test client: with a game it joins, spawns, walks and logs what it is shown |
 | Android app | `android/build.sh` makes `build-android/openbf1942.apk` (arm64; SDK platform 34, build-tools 35, an NDK, a JDK). Its first screen copies the game's `Mods` from a folder the player chooses to `Android/data/io.github.opengameplus.openbf1942/files/game` (or put them there with `adb`); then opens the menu, the phone's Back being Escape; draws 720 lines, at the screen's pace kept by the program itself, with no swap interval (`present` in `mapview.cpp`: a frame that misses a refresh does not wait for the next); options: `am start -n io.github.opengameplus.openbf1942/.GameActivity --es args "Berlin --play 1" --ei height 1080`; `release.yml` builds it too, signed on a tag with the key in the repository's secrets `ANDROID_KEYSTORE` and `ANDROID_KEY_PASS`; it writes `files/play.log`, and `files/touch.txt` with the buttons moved (EDIT, DONE, RESET; on a desktop with `--touch`, `touch.txt` where it was started) |
 | Doc checks | `python3 tools/check_docs.py` |
+| Icons from the drawing, in a new colour | `python3 tools/icon.py '#rrggbb'` |
 | News of a release | a build from a `v*` tag knows its version (`OBF_VERSION`) and its menu asks, once per start, whether to install a newer release on GitHub. On YES it writes `update.txt` and ends; `play.bat` / `play.sh` (they set `OBF_LAUNCHER`) run `update.ps1` / `update.sh`: download, SHA-256 as GitHub's API states it, the old files to `previous/`, start again. Without the launcher, and on Android, it only tells; other builds do not ask; `OBF_NO_UPDATE_CHECK=1` turns it off. The menu's bottom right corner shows the version (`dev` without a tag) and the commit it was built from |
 | Docs site | GitHub Pages from `docs/Doxyfile`, built by `.github/workflows/pages.yml` on every push to `main`, so at releases |
 | List archive | `python3 tools/rfa.py list <archive.rfa>` |
