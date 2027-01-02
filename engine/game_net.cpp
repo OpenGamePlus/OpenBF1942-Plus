@@ -263,10 +263,9 @@ void Game::soldier_view(const Bot& b, SoldierView& v) const {
         death_view(b.ch, 0, v);
         return;
     }
-    const bool side = on_sidearm(b, now);
+    const InHand held = in_hand(b, now);
     const Seat* seat = shown_seat(b.veh, b.vseat);
-    const WeaponDef& gun = side ? b.sidearm : b.weapon;
-    const std::string& w = gun.name;
+    const std::string& w = held.def.name;
     if (b.human) {
         const char* way = b.move_f > 0.1f ? "forward" : b.move_f < -0.1f ? "backward" : b.move_r > 0.1f ? "straferight" : b.move_r < -0.1f ? "strafeleft" : "";
         const bool along = std::fabs(b.move_f) > 0.1f;
@@ -277,7 +276,7 @@ void Game::soldier_view(const Bot& b, SoldierView& v) const {
     }
     std::string upper = b.posture == 2 ? "ub_lie" + w : b.posture == 1 ? "ub_crouch" + w : b.moving ? "ub_runforward" + w : "ub_standaim" + w;
     v.upper = w.empty() ? "" : upper;
-    if (!w.empty()) arm_states(v, w, gun, side ? b.side_ammo : b.ammo, b.last_shot, b.posture, b.raised);
+    if (!w.empty()) arm_states(v, w, held.def, held.ammo, held.shot, b.posture, b.raised);
     flinching(b.ch, b.last_shot, v);
     if (b.windup.empty_hand(b.weapon, now)) v.held_parts = 0;
     if (seat) v.lower = seat->lower, v.upper = seat->upper, v.half = seat->show == 2, v.weapon.clear(), v.held_parts = 0;  // c_AsmHideWeapon
@@ -300,7 +299,7 @@ std::vector<SoldierState> Game::soldier_states() const {
             s.zoomed = b.zoomed && now >= b.unzoomed_until, s.alt_held = b.alt_held;
         }
         // A bot has no trigger: it is held for a moment with each shot
-        if (!b.dead) s.fire = b.human ? b.in.fire : now - b.last_shot < 0.1f;
+        if (!b.dead) s.fire = b.human ? b.in.fire : now - in_hand(b, now).shot < 0.1f;
         if (!b.dead && b.human) s.alt_fire = b.in.alt_fire;
         else if (!b.dead && b.veh >= 0)
             if (const Seat& st = vehicles[static_cast<size_t>(b.veh)].seats[static_cast<size_t>(b.vseat)]; !st.alt.name.empty() && st.next_alt > 0) s.alt_fire = now - (st.next_alt - st.alt.interval) < 0.1f;
@@ -308,9 +307,9 @@ std::vector<SoldierState> Game::soldier_states() const {
         SoldierView v;
         soldier_view(b, v);
         s.lower = v.lower, s.upper = v.upper;
-        const bool side = on_sidearm(b, now);
-        const Ammo& a = side ? b.side_ammo : b.ammo;
-        s.weapon = side ? b.sidearm.name : b.weapon.name;
+        const InHand held = in_hand(b, now);
+        const Ammo& a = held.ammo;
+        s.weapon = held.def.name;
         if (!a.unlimited) s.rounds = a.rounds, s.mags = a.spare + 1;
         if (b.dead && b.wants_spawn) s.spawn_group = b.spawn_group;
         if (b.dead) s.killer = b.killer, s.killed_with = b.killed_with;

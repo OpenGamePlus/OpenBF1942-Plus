@@ -452,6 +452,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 if (!opt.client) {
                     b.held_first = scene.size(), b.held_parts = add_weapon_items(b.weapon.name);
                     b.side_first = scene.size(), b.side_parts = add_weapon_items(b.sidearm.name);
+                    b.wrench_first = scene.size(), b.wrench_parts = add_weapon_items(b.wrench.name);
                 }
                 bots.push_back(std::move(b));
             }
@@ -3395,10 +3396,9 @@ void Game::think(float t, float step) {
             }
             gi = static_cast<int>(game.flags.size() + depots.size()) + b.patient;
             best = (gpos[0] - b.pos[0]) * (gpos[0] - b.pos[0]) + (gpos[2] - b.pos[2]) * (gpos[2] - b.pos[2]);
-            if (best <= reach * reach) {  // shortcut: with the rifle still in its hands
+            if (best <= reach * reach) {
                 b.yaw = std::atan2(gpos[0] - b.pos[0], gpos[2] - b.pos[2]) * 57.29578f;
-                float unseen = 0;
-                heal(t, b.pos, b.team, b.tmpl, b.hp, b.wrench, b.wrench_charge, b.next_mend, unseen, static_cast<int>(bi));
+                heal(t, b.pos, b.team, b.tmpl, b.hp, b.wrench, b.wrench_charge, b.next_mend, b.mended_at, static_cast<int>(bi));
             }
         }
         // There on the map, but the flag is on another floor or up a hill: out of its reach, so it feels for the way up
@@ -4149,8 +4149,8 @@ void Game::pose() {
         const std::vector<DrawItem>& parts = tree_at(b.tmpl, bw, hide_1p).items;
         for (size_t i = 0; i < parts.size() && i < b.parts; ++i) scene[b.first + i].world = parts[i].world;
         SoldierView v;
-        bool side = on_sidearm(b, now);
-        v.first = b.first, v.parts = b.parts, v.held_first = side ? b.side_first : b.held_first, v.held_parts = side ? b.side_parts : b.held_parts;
+        const InHand held = in_hand(b, now);
+        v.first = b.first, v.parts = b.parts, v.held_first = held.first, v.held_parts = held.parts;
         if (b.dead) death_view(b.ch, b.ch >= 0 ? strides_[b.ch].dead_at : -1, v), soldiers.push_back(v);
         else {
             soldier_view(b, v);

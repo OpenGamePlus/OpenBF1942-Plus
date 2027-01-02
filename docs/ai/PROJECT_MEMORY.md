@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots mend with the pack in their hands
+
+- Medics and engineers healed with the rifle shown; they now hold the pack or wrench, in the picture and to clients of a server (`Game::in_hand`). Seen in Berlin and Stalingrad; `obf_sim --net` on six levels without differences ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+
 ## 2027-01-02 — Tanks use the coaxial gun on soldiers
 
 - The original's drivers fired 3 shells in some 20 minutes; its AI rates the coaxial gun above the cannon against infantry. Ours now do so too, with the stray its code gives a weapon fired on and on: machines do 25 % → 13 % of the killing in Berlin (13 % there). 36 levels: deaths 1,132 → 1,039, captures 76 → 82 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).

@@ -636,7 +636,7 @@ private:
         WeaponDef sidearm;  // the kit's pistol: fired once the primary has no round and no magazine left, or
         bool draws = false;  // rather than a rocket at a soldier. shortcut: half the time (both are worth 2 to the original AI)
         Ammo side_ammo;
-        size_t side_first = 0, side_parts = 0;
+        size_t side_first = 0, side_parts = 0, wrench_first = 0, wrench_parts = 0;
         WeaponDef mine, pack;  // engineers: landmines laid near flags its team holds, packs left by enemy vehicles
         Ammo mines, packs;
         float next_mine = 0;
@@ -653,7 +653,7 @@ private:
         float on_until = 0;                 // moving on under fire
         int hit_by = -2;                    // who hit it last (as target), known to it until then
         float hit_until = 0, glance_at = 0;  // standing idle: when it turns to look elsewhere
-        float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
+        float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10, mended_at = -10;
         bool was_reloading = false;
         int target = -2;  // -2 nobody, -1 the player, else a bot
         float check_at = 0, check_pos[2] = {}, detour_until = 0, detour_side = 1;  // getting unstuck
@@ -841,6 +841,13 @@ private:
     static bool on_sidearm(const Bot& b, float t) {
         if (b.sidearm.name.empty()) return false;
         return (b.draws && b.side_ammo.rounds + b.side_ammo.spare > 0) || (!b.ammo.unlimited && b.ammo.rounds == 0 && b.ammo.spare == 0 && !b.ammo.reloading(t));
+    }
+    // What a bot shows in its hands: the pack or wrench for a second after each use unless it fires, else a firearm
+    struct InHand { const WeaponDef& def; const Ammo& ammo; float shot; size_t first, parts; };
+    static InHand in_hand(const Bot& b, float t) {
+        if (t - b.mended_at < 1 && b.last_shot < b.mended_at) return {b.wrench, b.wrench_charge, b.mended_at, b.wrench_first, b.wrench_parts};
+        if (on_sidearm(b, t)) return {b.sidearm, b.side_ammo, b.last_shot, b.side_first, b.side_parts};
+        return {b.weapon, b.ammo, b.last_shot, b.held_first, b.held_parts};
     }
     static constexpr float kTipped = 0.7071f;  // a vehicle whose up axis rises less lies on its side (BBChange::isUpsideDown)
     int patient(const Bot& b) const;
