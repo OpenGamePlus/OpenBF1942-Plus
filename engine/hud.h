@@ -61,8 +61,9 @@ struct HudInfo {
     struct Tag {
         float x, y;  // projected: y as NDC, x as NDC x the aspect ratio (so the layout places it for any width)
         std::string name;
+        float far = 0;  // m
     };
-    std::vector<Tag> tags;  // teammates' names over their heads
+    std::vector<Tag> tags;  // teammates' names over their heads, the nearest first
     int spawn_in = -1;              // dead: whole seconds to the respawn wave; -1 alive
     std::string spawn_timer = "TIME TO SPAWN:", spawn_text = "SPAWN POINT SELECTED";  // the respawn panel's two boxes
     bool spawn_open = false;        // the spawn screen: large map with the side's spawn points; the soldier's displays give way

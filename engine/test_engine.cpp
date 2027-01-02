@@ -2989,12 +2989,16 @@ int main() {
             auto pipe = std::find_if(tq.begin(), tq.end(), [](const HudQuad& q) { return q.tex == "menu/texture/ingame/icon_tank_turn_pipe_16x32"; });
             assert(pipe != tq.end() && pipe->angle == 0.5f && tq.size() == hud_layout(f, info, 800, 600).size() + 3);
         }
-        {  // a teammate's name tag: centred on its projected point, blue for the allies, at the font's own size
+        {  // a teammate's name tag: centred on its projected point, blue for the allies; one behind a nearer one is left out
             HudInfo t = info;
             t.team = 2, t.tags = {{0, 0, "A"}};
             std::vector<HudQuad> tq = hud_layout(f, t, 800, 600);
             assert(tq.size() > hud_layout(f, info, 800, 600).size());  // the test font's glyphs of "[A]"
-            assert(std::any_of(tq.begin(), tq.end(), [](const HudQuad& q) { return q.y == 300 && q.rgba[2] > 0.8f && q.rgba[0] < 0.2f; }));
+            assert(std::any_of(tq.begin(), tq.end(), [](const HudQuad& q) { return q.y == 300 && q.rgba[2] == 1 && q.rgba[0] < 0.5f; }));
+            t.tags.push_back({0.01f, 0, "A", 50});
+            assert(hud_layout(f, t, 800, 600).size() == tq.size());
+            t.tags.back().x = 0.9f;
+            assert(hud_layout(f, t, 800, 600).size() > tq.size());
         }
         {  // the soldier's figure right of the health bar, 64 x 64 at (89, 522.5)
             HudInfo t = info;

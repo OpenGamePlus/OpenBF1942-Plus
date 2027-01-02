@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Names, radio labels and rounds easier to read
+
+- Larger, by the maintainer's choice; teammates' names no longer pile up: the nearest is drawn, one that would lie over it is not, large within 25 m, in the feed's colours ([hud.md](../formats/hud.md#use-in-the-engine)). Seen at 1280 x 720 on foot and in a tank.
+
 ## 2027-01-02 — Larger respawn panel text
 
 - "TIME TO SPAWN", its seconds and the spawn point's text went from 11 to 22 pixels in a 720-line window, by the maintainer's choice; the box grows with a second line ([hud.md](../formats/hud.md#use-in-the-engine)).

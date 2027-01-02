@@ -4282,8 +4282,9 @@ HudInfo Game::hud_info() const {
             float cw = vp.m[3] * p[0] + vp.m[7] * p[1] + vp.m[11] * p[2] + vp.m[15];
             if (cw < 0.5f || std::fabs(cx / cw) > 3 || std::fabs(cy / cw) > 1) continue;
             if (!phys.line_of_sight(eye, p, player, b.ch, b.veh >= 0 ? vehicles[static_cast<size_t>(b.veh)].id : -1, cur >= 0 ? vehicles[static_cast<size_t>(cur)].id : -1)) continue;
-            h.tags.push_back({cx / cw, cy / cw, b.name});
+            h.tags.push_back({cx / cw, cy / cw, b.name, cw});
         }
+        std::sort(h.tags.begin(), h.tags.end(), [](const HudInfo::Tag& a, const HudInfo::Tag& b) { return a.far < b.far; });
     }
     if (player_dead) h.spawn_in = std::max(0, static_cast<int>(std::ceil(respawn_at - now)));
     h.big_map = big_map || spawn.open, h.spawn_open = spawn.open;

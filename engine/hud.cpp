@@ -220,8 +220,8 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
         V(px, py, 64, 64, "menu/texture/ingame/ammobar_soldier_panel_64x64", 0, 0, 1, 1);
         V(mx, my, 32, 64, in.ammo_empty, 0, 0, 1, 1);
         if (!in.reloading) V(mx, my + 64 - rows, 32, rows, in.ammo_full, 0, (64 - rows) / 64, 1, 1);
-        vtext(std::to_string(in.rounds), px + 38, 530, 12, in.rounds == 0 && in.spare == 0 && !in.reloading ? axis : white, true);
-        vtext(std::to_string(in.spare), px + 56, 575, 10, white, true);
+        vtext(std::to_string(in.rounds), px + 38, 530, 15, in.rounds == 0 && in.spare == 0 && !in.reloading ? axis : white, true);
+        vtext(std::to_string(in.spare), px + 56, 585 - whole(15) * static_cast<float>(f.height) / sy / 2 - 3, 15, white, true);
     } else if (!in.ammo_icon.empty()) {  // menu/InGame, Ammo/AmmoType 2-6; the maintainer's captures of the original agree
         V(691, 527, 64, 64, "menu/texture/ingame/ammobar_soldier_panel_64x64", 0, 0, 1, 1);
         V(694, 552, 64, 32, in.ammo_icon, 0, 0, 1, 1);
@@ -231,8 +231,8 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
             V(736, 527, 32, 64, bar + "empty_32x64", 0, 0, 1, 1);
             if (rows > 0) V(736, 527 + 42 - rows, 32, rows, bar + "full_32x64", 0, (42 - rows) / 64, 1, 42 / 64.0f);
         }
-        if (in.ammo_number && in.rounds >= 0) vtext(std::to_string(in.rounds), 729, 530, 12, in.rounds == 0 && in.spare == 0 && !in.reloading ? axis : white, true);
-        if (in.ammo_mags && in.rounds >= 0) vtext(std::to_string(in.spare), 747, 575, 10, white, true);
+        if (in.ammo_number && in.rounds >= 0) vtext(std::to_string(in.rounds), 729, 530, 15, in.rounds == 0 && in.spare == 0 && !in.reloading ? axis : white, true);
+        if (in.ammo_mags && in.rounds >= 0) vtext(std::to_string(in.spare), 747, 585 - whole(15) * static_cast<float>(f.height) / sy / 2 - 3, 15, white, true);
     } else if (!in.weapon.empty() && in.vehicle_icon.empty()) {
         std::string wl = in.weapon;
         if (in.rounds >= 0) wl += "  " + std::to_string(in.rounds) + " / " + std::to_string(in.spare) + (in.reloading ? "  RELOADING" : "");
@@ -265,7 +265,7 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
             V(x + 19, 525.5f + 64 - fill, 32, fill, "menu/texture/ingame/ammobar_full_32x64", 0, (64 - fill) / 64, 1, 1);
             V(x + 40, 525.5f, 64, 64, "menu/texture/ingame/ammobar_vehicle_panel_64x64", 0, 0, 1, 1);
             V(x + 40, 525.5f, 64, 64, vw.icon, 0, 0, 1, 1);
-            if (vw.rounds >= 0) vtext(std::to_string(vw.rounds), x + 44, 528.5f, 12, vw.rounds == 0 ? axis : white);
+            if (vw.rounds >= 0) vtext(std::to_string(vw.rounds), x + 44, 528.5f, 15, vw.rounds == 0 ? axis : white);
         }
     } else if (in.vehicle_hp >= 0) {
         std::string v = in.vehicle + "  " + std::to_string(in.vehicle_hp);
@@ -365,12 +365,15 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
     // labels on two alternating lines (shortcut: all drawn lit; the original greys some, rule unread).
     if ((in.radio_bar || in.radio_open >= 0) && in.spawn_in < 0 && !in.spawn_open) {  // the respawn panel takes its place
         static const float slot[8] = {31, 96, 160, 225, 331, 396, 461, 526};
-        const float bh = 27, label_h = 6.5f, key_h = 8;
+        const float bh = 27, key_h = 8, line = std::max(11.0f, whole(14) * static_cast<float>(f.height) / sy + 1);
+        // the captures' labels are 6.5 units high; by the maintainer's choice ours are as large as the place between two lets the longest
+        float sc = whole(14);
+        for (const HudInfo::RadioButton& b : in.radio_row)
+            while (sc > 1 && text_width(f, b.label, sc) > (in.radio_open < 0 ? 63 : 126) * sx) --sc;
         auto button = [&](int k, float y, const HudInfo::RadioButton& b, float label_y, bool key) {
             if (b.icon.empty()) return;
             V(slot[k], y, 64, bh, b.icon, 0, 0, 1, 1);
             if (key) vtext("F" + std::to_string(k + 1), slot[k] + 5, y + 4.5f, key_h, white);
-            float sc = std::max(1.0f, std::round(label_h * sy / static_cast<float>(std::max(1, f.height))));
             if (!b.label.empty()) hud_text(f, b.label, (slot[k] + 31) * sx - text_width(f, b.label, sc) / 2, label_y * sy, sc, white, q);
         };
         if (in.radio_open < 0) {
@@ -379,16 +382,22 @@ std::vector<HudQuad> hud_layout(const Font& f, const HudInfo& in, int w, int h) 
             int c = std::clamp(in.radio_open, 0, 7);
             button(c, 3.3f, {"menu/texture/radio/icon_f" + std::to_string(c + 1), ""}, 0, false);
             for (size_t k = 0; k < in.radio_row.size() && k < 8; ++k)
-                button(static_cast<int>(k), 29, in.radio_row[k], k % 2 ? 67 : 56, true);
+                button(static_cast<int>(k), 29, in.radio_row[k], k % 2 ? 56 + line : 56, true);
         }
     }
 
-    // teammates' names over their heads, as on maintainer captures: "[Name]" in the font at its own size (9 px at
-    // 1920 x 1080, not stretched), centred; allies blue (34, 56, 214), axis red (unverified: no capture as the axis)
+    // teammates' names over their heads: "[Name]", centred. The captures have them in the font at its own size in a dark
+    // blue (34, 56, 214), all of them; by the maintainer's choice ours are larger within 25 m, in the feed's colours, and
+    // one that would lie over a nearer one's is left out
+    std::vector<HudQuad> placed;
     for (const HudInfo::Tag& t : in.tags) {
-        const float blue[4] = {34 / 255.0f, 56 / 255.0f, 214 / 255.0f, 1}, red[4] = {214 / 255.0f, 34 / 255.0f, 34 / 255.0f, 1};
-        std::string m = "[" + t.name + "]";
-        hud_text(f, m, W / 2 + t.x * H / 2 - text_width(f, m, 1) / 2, H / 2 - t.y * H / 2, 1, in.team == 1 ? red : blue, q);
+        const float blue[4] = {102 / 255.0f, 153 / 255.0f, 1, 1}, red[4] = {1, 89 / 255.0f, 89 / 255.0f, 1};
+        const std::string m = "[" + t.name + "]";
+        const float sc = whole(t.far < 25 ? 14 : 9), tw = text_width(f, m, sc), th = sc * static_cast<float>(f.height);
+        const float x = W / 2 + t.x * H / 2 - tw / 2, y = H / 2 - t.y * H / 2;
+        if (std::any_of(placed.begin(), placed.end(), [&](const HudQuad& o) { return x < o.x + o.w && o.x < x + tw && y < o.y + o.h && o.y < y + th; })) continue;
+        placed.push_back({x, y, tw, th, -1, 0, 0, 0, {}});
+        hud_text(f, m, x, y, sc, in.team == 1 ? red : blue, q);
     }
 
     // a tank's turret dial, bottom centre (maintainer capture, 1920 x 1080: the disc 50 units across centred at
