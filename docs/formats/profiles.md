@@ -107,7 +107,7 @@ CREATE GAME (`Host/…`) works on two files of the `Settings` folder itself, not
 | `game.serverMaxPlayers` | 2 to 32, dedicated to 64 | `--max-players` |
 | `game.serverGameTime`, `serverScoreLimit` | round time limit (minutes), score limit (CTF, TDM) | `--time-limit`, `--score-limit` |
 | `game.serverNumberOfRounds` | rounds; 0 is written as -1, for ever | `--rounds` |
-| `game.serverSpawnTime` | seconds between spawn waves | `--spawn-time` |
+| `game.serverSpawnTime` | seconds from one spawn wave's end to the next (a wave lasts 5 s) | `--spawn-time` |
 | `game.serverTicketRatio` | percent of the level's tickets | `--ticket-ratio` |
 | `game.serverSoldierFriendlyFire`, `…VehicleFriendlyFire`, both `…OnSplash` | one percentage for the four (that all four are written: unverified) | `--friendly-fire` |
 | `game.serverAxisTeamRatio`, `serverAlliedTeamRatio` | 1 to 10 | `--axis-ratio`, `--allied-ratio` |

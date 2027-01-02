@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Spawn waves every 25 s
+
+- The original's event logs show waves every 25 s, not 20: a wave lasts 5 s and the 20 s of `serverSpawnTime` start when it ends. Who died less than 5 s before one waits for the next. 164 of 166 returns in three logs fit ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+- `obf_sim --net` no longer counts a new round's own messages as deaths; that gave a false difference with some losses.
+
 ## 2027-01-02 — Bots see as far as the level says
 
 - The original's dedicated server plays co-op alone and logs every death with both places: a yardstick for our bots ([measure-original.md](../guides/measure-original.md#bots-alone-on-the-original-server)). In Stalingrad ours died twice as often because they reach the fight in half the time, not because they shoot better.

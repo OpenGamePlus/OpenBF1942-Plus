@@ -64,8 +64,8 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
     int levels = 0, level_of = 0;  // levels the clients were told to load; how many when `shown` was made
     Follower follow;
     const int moving = static_cast<int>(seconds * kTickRate), still = 90;
-    // Half-way, and as people spawn (every 20 s) if there is time: with objects made whose creation is still to be told
-    const int round = moving / 2 < 600 ? moving / 2 : moving / 2 / 600 * 600;
+    // Half-way, and as people spawn (every 25 s) if there is time: with objects made whose creation is still to be told
+    const int round = moving / 2 < 750 ? moving / 2 : moving / 2 / 750 * 750;
     for (int tick = 0; tick < moving + still; ++tick) {
         // The last third of a second arrives: a client walks people on until it hears again, and here they are compared
         const bool lossy = tick < moving + still - 10;
@@ -135,7 +135,8 @@ static int net_check(const Con& con, Game& game, const std::string& level, const
         host.send(srv);
         const auto now_all = game.soldier_states();
         down.resize(now_all.size(), 1);
-        if (!counting && sides.size() > 1 && sides[1]->view.playing()) counting = true, told_before = sides[1]->view.deaths.size();
+        // not while the new round's own messages are on their way
+        if (!counting && sides.size() > 1 && sides[1]->view.playing() && (tick < round || tick > round + 30)) counting = true, told_before = sides[1]->view.deaths.size();
         for (size_t i = 0; i < down.size(); ++i) died += counting && now_all[i].dead && !down[i], down[i] = now_all[i].dead;
         for (Datagram& d : srv.out) {
             bytes += d.data.size(), ++packets, biggest = std::max(biggest, d.data.size());

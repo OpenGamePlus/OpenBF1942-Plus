@@ -2506,6 +2506,7 @@ int main() {
         assert(bot_sight(c) == 112.5f);  // no aiSettings: half the players'
         c.settings["aisettings"] = {{"setworldmapsize", {"1024", "1024"}}, {"viewdistance", {"55"}}};
         assert(bot_sight(c) == 55);
+        assert(respawn_wave(0, 20) == 25 && respawn_wave(19.9f, 20) == 25 && respawn_wave(20.1f, 20) == 50 && respawn_wave(7, 0) == 10);
         assert(in_view(-49, 0.4f) && !in_view(51, 0.4f) && in_view(29, 0.6f) && !in_view(-31, 0.6f) && in_view(14, 1) && !in_view(16, 0.8f));
         GameOptions o;
         o.skirmish(1, 1, 2, 4, 150);

@@ -61,7 +61,7 @@ struct GameOptions {
     // --friendly-fire, percent: game.serverSoldierFriendlyFire, ...VehicleFriendlyFire and both ...OnSplash at once
     // (retail ServerSettings.con: 100 each); the server scales damage to the shooter's own team by it, clamped to 0-200 %
     float friendly_fire = 1;
-    float spawn_time = 20;   // --spawn-time, seconds between respawn waves: game.serverSpawnTime (retail 20)
+    float spawn_time = 20;   // --spawn-time, game.serverSpawnTime (retail 20), see respawn_wave
     float ticket_ratio = 1;  // --ticket-ratio, percent: game.serverTicketRatio (retail 100), of the level's tickets
     int max_players = 32;    // --max-players: game.serverMaxPlayers (retail 32); bots fill the places the player leaves
     // A skirmish's settings (skirmish()); the defaults are a server's (serverCoopAiSkill 75, team ratios 1)
@@ -97,6 +97,10 @@ float bot_sight(const Con& con);
 // Whether a soldier's eyes take in something `off` degrees beside where they look, `far` of his sight away: a field
 // 100 degrees wide to half of it, 60 to three quarters, 30 beyond (BotMain::sense).
 constexpr bool in_view(float off, float far) { return (off < 0 ? -off : off) <= (far < 0.5f ? 50 : far < 0.75f ? 30 : 15); }
+
+// When one who died then comes back. The dedicated server (gameStatusPlaying) lets a wave go in `every` seconds
+// (game.serverSpawnTime) after the last, which lasts 5 s itself; who has been dead for less than 5 s waits for the next.
+inline float respawn_wave(float died, float every) { return every > 0 ? std::ceil((died + 5) / (every + 5)) * (every + 5) : died + 3; }
 
 // The original's limit on radio messages: seven, then none until 4 s without trying
 struct RadioLimit {
@@ -735,9 +739,7 @@ private:
     void walk(int ch, float (&pace)[2], float yaw, int pose, float forward, float right, bool jump, bool slow, float dt);
     void fire(float t, float power = 1);  // power: of the hand weapon's velocity
     float game_time() const { return now; }
-    // Respawn waves (the dedicated server's gameStatusPlaying, game.serverSpawnTime 20 / serverSpawnDelay 3, the retail
-    // ServerSettings): the dead come back at the first wave, every 20 s from the start, at least 3 s after dying.
-    float next_wave(float died) const { return opt.spawn_time > 0 ? std::ceil((died + 3) / opt.spawn_time) * opt.spawn_time : died + 3; }
+    float next_wave(float died) const { return respawn_wave(died, opt.spawn_time); }
     Tally own_tally_;
     int own_ping_ = 0;
     void player_dies(int tag = 0, const Killer* k = nullptr, const float* from = nullptr, bool head = false);  // tag: the side of who did it, 0 nobody
