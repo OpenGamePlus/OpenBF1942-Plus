@@ -2502,6 +2502,11 @@ int main() {
         q = conquest_from(c, 32);
         q.death(1, 2), q.death(1, 1);
         assert(q.score[2] == 1 && q.score[1] == -2 && q.worth.attack == 2 && q.worth.capture == 20);
+        c.settings["game"].push_back({"setviewdistance", {"225"}});
+        assert(bot_sight(c) == 112.5f);  // no aiSettings: half the players'
+        c.settings["aisettings"] = {{"setworldmapsize", {"1024", "1024"}}, {"viewdistance", {"55"}}};
+        assert(bot_sight(c) == 55);
+        assert(in_view(-49, 0.4f) && !in_view(51, 0.4f) && in_view(29, 0.6f) && !in_view(-31, 0.6f) && in_view(14, 1) && !in_view(16, 0.8f));
         GameOptions o;
         o.skirmish(1, 1, 2, 4, 150);
         assert(o.ai_skill == 0.25f && o.team_ratio[0] == 3 && o.team_ratio[1] == 4 && o.death_cost == 20 && o.bot_share == 1.5f);

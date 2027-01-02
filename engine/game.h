@@ -91,6 +91,13 @@ constexpr float aim_error(float skill, float since, float own = 5, float from = 
     return from * (1 - 0.75f * skill) + ((1 - skill) * 0.25f + (wait > 0 ? wait * 0.1f : 0.0f)) * own;
 }
 
+// How far bots see on a level, in metres: aiSettings.viewDistance, else half the players' view distance (Setup::setViewDistance).
+float bot_sight(const Con& con);
+
+// Whether a soldier's eyes take in something `off` degrees beside where they look, `far` of his sight away: a field
+// 100 degrees wide to half of it, 60 to three quarters, 30 beyond (BotMain::sense).
+constexpr bool in_view(float off, float far) { return (off < 0 ? -off : off) <= (far < 0.5f ? 50 : far < 0.75f ? 30 : 15); }
+
 // The original's limit on radio messages: seven, then none until 4 s without trying
 struct RadioLimit {
     int sent = 0;
@@ -608,6 +615,10 @@ private:
         Recoil recoil;                      // a person's
         int recoiled = 0;                   // the action it was last moved on at
         Windup windup;
+        int burst = 0;                      // shots left of it
+        float on_until = 0;                 // moving on under fire
+        int hit_by = -2;                    // who hit it last (as target), known to it until then
+        float hit_until = 0, glance_at = 0;  // standing idle: when it turns to look elsewhere
         float next_fire = 0, seen_at = -1, next_look = 0, last_shot = -10, raised = -10;
         bool was_reloading = false;
         int target = -2;  // -2 nobody, -1 the player, else a bot
@@ -768,6 +779,7 @@ private:
     Conquest game;
     Sai sai;          // the level's strategic AI (ai/ scripts), when it has areas
     bool sai_on = false;
+    float sight_ = 120;  // bot_sight
     // Objective mode: the objects DestroyTargetObjectives name (a spawner instance's setName), with hit points and a
     // world box; destroyed, their wreck level of detail shows.
     struct Target {

@@ -61,6 +61,18 @@ std::vector<std::array<std::string, 3>> read_maplist(const std::string& path) {
     return list;
 }
 
+float bot_sight(const Con& con) {
+    auto last = [&](const char* owner, const char* a, const char* b) {
+        float v = 0;
+        if (auto s = con.settings.find(owner); s != con.settings.end())
+            for (const auto& [method, args] : s->second)
+                if ((method == a || method == b) && !args.empty()) v = static_cast<float>(std::atof(args[0].c_str()));
+        return v;
+    };
+    const float own = last("aisettings", "viewdistance", "setviewdistance");
+    return own > 0 ? own : last("game", "viewdistance", "setviewdistance") / 2;
+}
+
 void GameOptions::skirmish(int team, int skill, int ratio, int lives, int bots_percent, int cpu_percent) {
     static const int own[] = {1, 3, 1, 1}, enemy[] = {1, 4, 2, 3}, cost[] = {1, 5, 10, 20};
     const auto level = [](int v) { return static_cast<size_t>(std::clamp(v, 1, 4) - 1); };
@@ -188,6 +200,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
     // run it as well (ours: the original has no bots there), so bots of both modes follow the level's strategies.
     if (game.mode == 2 && !con.settings.count("aistrategicarea") && !con.resolve(con.level_dir + "/ai.con", "").empty())
         con.run(con.level_dir + "/ai.con", {"host"});
+    if (const float s = bot_sight(con); s > 0) sight_ = s;
     if (game.mode == 2 || game.mode == 4) sai_on = sai.load(con) && (!sai.side[1].list.empty() || !sai.side[2].list.empty());
     if (sai_on) std::printf("strategic AI: %zu areas, %zu / %zu strategies\n", sai.areas.size(), sai.side[1].list.size(), sai.side[2].list.size());
     if (game.mode != 1) game.ctf.clear();
@@ -2123,6 +2136,7 @@ void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from, bo
         std::copy(b.pos, b.pos + 3, at.m + 12);
         struck_.push_back({static_cast<int>(&b - bots.data()), hit_side(at, from), std::min(1.0f, d / hitpoints(b.tmpl))});
     }
+    if (d > 0 && k && !k->name.empty() && k->team != b.team) b.hit_by = k->who, b.hit_until = game_time() + 5;  // ours: it knows who
     b.hp -= d;
     voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
     if (b.hp > 0 && d > 0 && b.veh < 0) flinch(b.ch, b.pos, b.yaw, b.posture, from);
@@ -2441,8 +2455,8 @@ void Game::apply_hits() {
 }
 
 // AI (shortcut: no squads, no strategic AI; numbers guessed; routes and vehicles: see route() and the crew code below). Every 0.3 s a bot picks the nearest
-// opponent (bot or player) it can see within 120 m; with one it turns, waits 0.7 s and fires its kit weapon at
-// half the weapon's rate with ~2 deg of aim error plus the weapon's deviation. Otherwise it runs (kRunSpeed) straight
+// opponent (bot or player) in its view (in_view, sight_); with one it turns, waits 0.7 s and fires its kit weapon in
+// bursts at half the weapon's rate with aim_error plus the weapon's deviation. Otherwise it runs (kRunSpeed) straight
 // for the nearest flag its team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
 // player after 3) on a spawn point their team owns. Then the flags and tickets move on. t: game time.
 // Bots as crew. shortcut: all numbers guessed; large ships only manned, never sailed; seats by order, not EntryPoint.
@@ -3111,14 +3125,17 @@ void Game::think(float t, float step) {
                 return barely(vi) && (d > 120 * 120 || !exposed(who, q));
             };
             cand.erase(std::remove_if(cand.begin(), cand.end(), [&](const auto& c) { return harmless(c.second, c.first); }), cand.end());
-            // shortcut: pilots see 400 m (800 m with bombs left, room to line up a run), the rest 120 m (guessed)
+            // shortcut: pilots see 400 m (800 m with bombs left, room to line up a run; guessed), the rest as far as the level says
             bool pilot = b.veh >= 0 && b.vseat == 0 && vehicles[static_cast<size_t>(b.veh)].plane;
             const Seat* ps = pilot ? &vehicles[static_cast<size_t>(b.veh)].seats[0] : nullptr;
-            float range = !pilot ? 120.0f : !ps->alt.name.empty() && ps->alt_ammo.rounds > 0 ? 800.0f : 400.0f;
-            for (size_t c = 0; c < cand.size() && c < 3 && cand[c].first < range * range; ++c) {
+            float range = !pilot ? sight_ : !ps->alt.name.empty() && ps->alt_ammo.rounds > 0 ? 800.0f : 400.0f;
+            for (size_t c = 0, looks = 0; c < cand.size() && looks < 3 && cand[c].first < range * range; ++c) {
                 float q[3];
                 int ch, veh;
                 aim_point(cand[c].second, q, ch, veh);
+                const float off = std::remainder(std::atan2(q[0] - b.pos[0], q[2] - b.pos[2]) * 57.29578f - b.yaw, 360.0f);
+                if (b.veh < 0 && cand[c].second != was && !(cand[c].second == b.hit_by && t < b.hit_until) && !in_view(off, std::sqrt(cand[c].first) / range)) continue;
+                ++looks;
                 if (phys.line_of_sight(eye, q, b.ch, ch, veh, own_veh)) {
                     b.target = cand[c].second;
                     break;
@@ -3136,7 +3153,7 @@ void Game::think(float t, float step) {
             continue;
         }
         lay_charges(b, bi, t);
-        if (b.target != -2) {
+        if (b.target != -2 && t >= b.on_until) {
             float q[3];
             int ch, veh;
             aim_point(b.target, q, ch, veh);
@@ -3153,10 +3170,10 @@ void Game::think(float t, float step) {
             Ammo& gun_ammo = side ? b.side_ammo : b.ammo;
             if (bool r = gun_ammo.reloading(t); r && !b.was_reloading) sounds.push_back({gun.name, {b.pos[0], b.pos[1] + 1.5f, b.pos[2]}, static_cast<int>(bi), true});
             b.was_reloading = gun_ammo.reloading(t);
-            // A grenade at soldiers 12-35 m away, at most every 8 s (guessed): the low arc that lands on them.
+            // A grenade at soldiers 5-20 m away (weaponTemplate.minRange, maxRange), at most every 8 s: the low arc that lands on them.
             float hd = std::sqrt(d[0] * d[0] + d[2] * d[2]), v = b.grenade.velocity, gr = kGravity;
             float disc = v * v * v * v - gr * (gr * hd * hd + 2 * d[1] * v * v);
-            if (!b.grenade.name.empty() && veh < 0 && hd > 12 && hd < 35 && disc > 0 && t >= b.next_grenade && t - b.seen_at > 1.5f &&
+            if (!b.grenade.name.empty() && veh < 0 && hd > 5 && hd < 20 && disc > 0 && t >= b.next_grenade && t - b.seen_at > 1.5f &&
                 b.grenades.take(t)) {
                 b.next_grenade = t + 8;
                 float tan_a = (v * v - std::sqrt(disc)) / (gr * hd), ca = 1 / std::sqrt(1 + tan_a * tan_a), sa = tan_a * ca;
@@ -3179,6 +3196,14 @@ void Game::think(float t, float step) {
                 effect(gun.muzzle, pos, dir, false);
                 b.last_shot = t;
                 sounds.push_back({gun.name, {pos[0], pos[1], pos[2]}, static_cast<int>(bi)});
+                // BBPFireInfantery: a burst is never followed by another at once: a grenade, cover, closing in or a new plan.
+                // shortcut: of those ours goes on towards its goal (half the time, 2-4 s) or waits (0.5-1.5 s); no cover yet
+                if (--b.burst <= 0) {
+                    auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
+                    b.burst = static_cast<int>(gun.interval < 0.3f ? some(1, 10) : some(2, 5.99f));
+                    if (some(0, 1) < 0.5f) b.on_until = t + some(2, 4);
+                    else b.next_fire = t + some(0.5f, 1.5f);
+                }
             }
             continue;
         }
@@ -3334,6 +3359,7 @@ void Game::think(float t, float step) {
         }
         b.moving = gi >= 0 && best > arrive * arrive;
         if (!b.moving) {
+            if (b.patient < 0 && t >= b.glance_at) b.yaw += b.glance_at > 0 ? 90.0f : 0.0f, b.glance_at = t + 2;  // the original looks where it has not for longest
             phys.walk(b.ch, 0, 0, false);
             continue;
         }

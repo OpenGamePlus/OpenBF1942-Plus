@@ -122,6 +122,17 @@ El Alamein has no boats. Two ways:
 - The landing craft run of [record-network.md](record-network.md) (Wake, 30 s at full throttle, straight) already gives it, if you did that session.
 - Otherwise, on Omaha Beach (`game.addLevel omaha_beach GPM_CQ bf1942`; restart the server), take a landing craft at the Allied destroyer: full throttle straight for 30 s, ×2.
 
+## Bots alone on the original server
+
+The dedicated server plays co-op by itself, with no client and no relay, and its event log tells who died where, killed by whom from where (done 2027-01-02).
+
+1. Back up `ServerSettings.con` and `maplist.con` ([where](record-network.md#1-server-settings-5-min)) and put them back afterwards.
+2. Set `game.serverInternet 0` (it is not announced), `serverEventLogging 1`, `serverEventLogCompression 0`, `serverGameTime 10`, `serverNumberOfRounds 1`, and levels with `GPM_COOP` in `maplist.con`. Bots fill the server to `serverMaxPlayers`.
+3. Start `BF1942_w32ded.exe +game bf1942 +restart 1 +dedicated 1` in a console window of its own. Started from WSL without one it ends with "couldn't change console flags".
+4. Each round writes `Mods/bf1942/logs/ev_<port>-<date>_<time>.xml`: `spawnEvent` with the place, `scoreEvent` `Kill` with the killer's place, then `DeathNoMsg` with the victim's. A bot's weapon is always "(none)".
+
+`obf_sim <BF1942_DIR> bf1942 <level> --play 2 --mode coop --sim <seconds>` plays the same game with ours.
+
 ## Results table
 
 Fill it in and paste it to the agent together with the paths of the recording, the event log (`<BF1942_DIR>\Mods\bf1942\Logs\ev_14567-<date>_<time>.xml`, the newest) and the video. Leave the agent-only columns empty. Times are stopwatch mm:ss; results in seconds or counts.

@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots see as far as the level says
+
+- The original's dedicated server plays co-op alone and logs every death with both places: a yardstick for our bots ([measure-original.md](../guides/measure-original.md#bots-alone-on-the-original-server)). In Stalingrad ours died twice as often because they reach the fight in half the time, not because they shoot better.
+- Bots saw 120 m all round; now as far as the level's `aiSettings` say (55 m in Berlin), in a view that narrows with distance, and they fire in bursts ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)). 36 levels: captures 81 → 89, deaths −7 %.
+
 ## 2027-01-02 — Bots find their way out
 
 - First work for v0.9, whose theme is bots in cities. Stuck bots now feel for a way with physics where the map marks the inside of buildings as solid; with smaller fixes (small flags, closed pockets, steep hills, firefights counted as stuck) stuck sidesteps over 36 levels fell by four fifths, and captures rose slightly ([pathfinding.md](../formats/pathfinding.md#use-in-the-engine)).
