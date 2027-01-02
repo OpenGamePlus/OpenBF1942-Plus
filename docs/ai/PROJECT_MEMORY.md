@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots lie down under fire
+
+- A client of ours on the original server wrote down what its bots do: they lie 34–39 % of the time, ours 4–6 %. Ours now pick their pose by the fire they are under, as the original's code does, fire one or two rounds at a time, run at a speed of their own, and prefer the pistol to a rocket half the time ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).
+- Deaths a bot and minute: Stalingrad 0.99 → 0.66 (the original 0.42), Berlin 1.09 → 1.00 (0.61), 36 levels −13 %. Rifles now do most of the killing, as there. What is left of the difference is unexplained.
+
 ## 2027-01-02 — Flags on another floor
 
 - Bots under or over a flag's reach now feel for the way to the flag itself; time lost there over 36 levels halves ([pathfinding.md](../formats/pathfinding.md#use-in-the-engine)). Fewer levels have the problem than assumed: Stalingrad's and Cassino's flags do not.

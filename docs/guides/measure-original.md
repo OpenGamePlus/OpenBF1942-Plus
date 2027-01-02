@@ -129,7 +129,11 @@ The dedicated server plays co-op by itself, with no client and no relay, and its
 1. Back up `ServerSettings.con` and `maplist.con` ([where](record-network.md#1-server-settings-5-min)) and put them back afterwards.
 2. Set `game.serverInternet 0` (it is not announced), `serverEventLogging 1`, `serverEventLogCompression 0`, `serverGameTime 10`, `serverNumberOfRounds 1`, and levels with `GPM_COOP` in `maplist.con`. Bots fill the server to `serverMaxPlayers`.
 3. Start `BF1942_w32ded.exe +game bf1942 +restart 1 +dedicated 1` in a console window of its own. Started from WSL without one it ends with "couldn't change console flags".
-4. Each round writes `Mods/bf1942/logs/ev_<port>-<date>_<time>.xml`: `spawnEvent` with the place, `scoreEvent` `Kill` with the killer's place, then `DeathNoMsg` with the victim's. A bot's weapon is always "(none)".
+4. Each round writes `Mods/bf1942/logs/ev_<port>-<date>_<time>.xml`: `spawnEvent` with the place, `scoreEvent` `Kill` with the killer's place, then `DeathNoMsg` with the victim's. A bot's weapon is "(none)" in that victim's event; the `Kill` names it.
+5. Away from any person the original's AI thinks less (`AISettings` level of detail): in the log of a server nobody is on, bots live longer than those a player meets. To measure what a player meets, set `lodEnable 0` in `AiDefault.con` of a **copy** of the server's folder, never in the installed game.
+6. With `+restart 1` the server starts itself again after every map with another process id, and it writes its own settings back: stop it before you restore them, and look that no new one came.
+
+**What bots do between deaths** is not in the log. A client that joins and never spawns is sent every soldier on a small level (Berlin, Stalingrad): place, pose, animation, weapon, trigger and hit points. Ours, written for that and not kept here, was `net::GameClient` printing `soldiers()` five times a second and `fire` at every packet; it needs `game.serverContentCheck 0` on that server. An observer on the same machine is enough, and nothing leaves it with `serverInternet 0`.
 
 `obf_sim <BF1942_DIR> bf1942 <level> --play 2 --mode coop --sim <seconds>` plays the same game with ours.
 

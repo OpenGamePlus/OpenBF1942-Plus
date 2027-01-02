@@ -439,7 +439,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 b.kit = static_cast<int>(bots.size() % 5);  // the five classes in turn
                 equip(b);
                 if (sp) {
-                    b.yaw = sp->yaw, b.life = 1;
+                    b.yaw = sp->yaw, b.life = 1, b.speed = std::uniform_real_distribution<float>(0.7f, 1)(rng);
                     std::copy(sp->pos, sp->pos + 3, b.pos);
                     b.ch = phys.add_character(sp->pos[0], sp->pos[1] + 0.1f, sp->pos[2]);
                     if (sp->para && chute_k > 0) phys.open_parachute(b.ch, chute_k);
@@ -653,6 +653,9 @@ int Game::fire(const WeaponDef& w, const float pos[3], const float vel_in[3], in
     vel[1] += shot_lift(w, ignore_vehicle >= 0);
     const float ttl = w.ttl_to > w.ttl ? std::uniform_real_distribution<float>(w.ttl, w.ttl_to)(rng) : w.ttl;
     int id = phys.fire(pos, vel, w.material, w.material2, ttl, ignore_vehicle, ignore_character, tag, w.radius, w.bounce, w.gravity);
+    // shortcut: every hand weapon is worth 5 (the data: 4 or 5, pistols 2), a vehicle's 10 (8 to 16)
+    for (Bot& b : bots)
+        if (!b.dead && !b.human && b.veh < 0 && b.team != tag && std::hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]) < 50) b.under.shot(now, ignore_vehicle >= 0 ? 10.0f : 5.0f);
     if (w.near > 0 && !w.bounce) phys.fuse(id, w.near, w.primer);  // mines: placed_charges()
     if (w.networked && id >= 0) {
         Throw& th = thrown_[id];
@@ -1202,7 +1205,7 @@ void Game::take_seat(int s) {
 }
 
 // On foot, relative to the camera; speeds measured on the Berlin recording: ahead kRunSpeed, sideways and back
-// kSideSpeed, a third of it walking, kCrouchSpeed crouched whatever the way. Crawling at 1/6 of a run is unverified.
+// kSideSpeed, a third of it walking, kCrouchSpeed crouched whatever the way. Crawling is 1/6 of a run.
 // pace: how far along ahead and right, up to +-127; a held key adds 20 per action of 1/30 s, a released one takes 12
 // off, and the speed goes with its square (as the original, checked against its server's soldier).
 void Game::walk(float forward, float right, bool jump, bool slow, float dt) {
@@ -2136,7 +2139,7 @@ void Game::hurt(Bot& b, float d, int tag, const Killer* k, const float* from, bo
         std::copy(b.pos, b.pos + 3, at.m + 12);
         struck_.push_back({static_cast<int>(&b - bots.data()), hit_side(at, from), std::min(1.0f, d / hitpoints(b.tmpl))});
     }
-    if (d > 0 && k && !k->name.empty() && k->team != b.team) b.hit_by = k->who, b.hit_until = game_time() + 5;  // ours: it knows who
+    if (d > 0 && k && !k->name.empty() && k->team != b.team) b.hit_by = k->who, b.hit_until = game_time() + 5, b.under.shot(game_time(), 50);  // ours: it knows who
     b.hp -= d;
     voice(b.ch, b.pos, b.tmpl, static_cast<int>(&b - bots.data()), b.hp <= 0);
     if (b.hp > 0 && d > 0 && b.veh < 0) flinch(b.ch, b.pos, b.yaw, b.posture, from);
@@ -2204,6 +2207,8 @@ void Game::apply_hits() {
         phys.drive(v.id, 0, 0);
     };
     for (const Physics::Hit& h : phys.take_hits()) {
+        for (Bot& b : bots)
+            if (!b.dead && !b.human && b.veh < 0 && b.team != h.tag && std::hypot(h.pos[0] - b.pos[0], h.pos[1] - b.pos[1], h.pos[2] - b.pos[2]) < 10) b.under.shot(now, 5);
         if (auto th = thrown_.find(h.shot); th != thrown_.end()) th->second.exploded = true;
         if (auto fx = end_effects.find(h.shot); fx != end_effects.end()) {
             effect(fx->second, h.pos);
@@ -2456,7 +2461,7 @@ void Game::apply_hits() {
 
 // AI (shortcut: no squads, no strategic AI; numbers guessed; routes and vehicles: see route() and the crew code below). Every 0.3 s a bot picks the nearest
 // opponent (bot or player) in its view (in_view, sight_); with one it turns, waits 0.7 s and fires its kit weapon in
-// bursts at half the weapon's rate with aim_error plus the weapon's deviation. Otherwise it runs (kRunSpeed) straight
+// bursts of one or two with aim_error plus the weapon's deviation. Otherwise it runs (its share of kRunSpeed) straight
 // for the nearest flag its team does not hold (main bases cannot change hands) and waits there. The dead come back after 10 s (the
 // player after 3) on a spawn point their team owns. Then the flags and tickets move on. t: game time.
 // Bots as crew. shortcut: all numbers guessed; large ships only manned, never sailed; seats by order, not EntryPoint.
@@ -3049,6 +3054,11 @@ void Game::think(float t, float step) {
         b.dev = {}, b.pace[0] = b.pace[1] = 0;
         b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack), b.wrench_charge = Ammo::full(b.wrench), b.patient = -1;
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
+        // Measured on a retail server: who died lying lies down again at once 105 times in 185, and each life runs at its own
+        // speed, evenly from 0.7 to 1. The original seems to keep the pose last asked for; where it draws the speed is unread.
+        std::uniform_real_distribution<float> share(0, 1);
+        if (share(rng) > 0.57f) b.pose = 0;
+        b.pose_at = t + 10, b.hold = true, b.speed = 0.7f + 0.3f * share(rng), b.under.shots.clear();
         b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.felt.clear(), b.path_goal = -1, b.walked_at = -1;
         phys.character_position(b.ch, b.pos);
     }
@@ -3156,17 +3166,25 @@ void Game::think(float t, float step) {
             continue;
         }
         lay_charges(b, bi, t);
+        // BAPAComponentSoldierPose: every 10 s, and when it turns to a new enemy, it lies down if the fire it is under is more
+        // than a threshold drawn anew, but not in water; else it stands. shortcut: not crouched where the enemy controls the area
+        if (const bool fresh = b.target != -2 && b.seen_at < 0 && b.pose == 0; fresh || t >= b.pose_at) {
+            auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
+            const float deep = info.water_level - b.pos[1];
+            b.pose_at = t + 10, b.hold = some(0, 1) < 0.66f;
+            b.pose = b.under.at(t) <= some(1, 15) * some(1, 6) || deep > 0.4f ? 0 : deep > 0 ? 1 : 2;
+        }
+        if (b.posture != b.pose && (!b.pose || phys.character_on_ground(b.ch)) && phys.set_posture(b.ch, b.pose)) b.posture = b.pose;
+        const float pace = b.speed * (b.posture == 2 ? kRunSpeed / 6 : b.posture ? kCrouchSpeed : kRunSpeed);
         if (b.target != -2 && t >= b.on_until) {
             float q[3];
             int ch, veh;
             aim_point(b.target, q, ch, veh);
             float d[3] = {q[0] - eye[0], q[1] - eye[1], q[2] - eye[2]}, dist = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            if (b.seen_at < 0) b.seen_at = t;
+            if (b.seen_at < 0) b.seen_at = t, b.draws = veh < 0 && b.weapon.radius > 0 && rng() % 2;
             if (man_gun(b, t, q, veh)) continue;
             b.yaw = std::atan2(d[0], d[2]) * 57.29578f, b.moving = false;
             phys.walk(b.ch, 0, 0, false);
-            // shortcut: in a fight scouts lie down and the others crouch (the original AI's choice is unread)
-            if (int want = b.kit == 0 ? 2 : 1; b.posture != want && phys.set_posture(b.ch, want)) b.posture = want;
             b.ammo.tick(t, b.weapon, step), b.side_ammo.tick(t, b.sidearm, step);
             bool side = on_sidearm(b, t);
             const WeaponDef& gun = side ? b.sidearm : b.weapon;
@@ -3189,7 +3207,7 @@ void Game::think(float t, float step) {
                 continue;
             }
             if (dist > 0.5f && t - b.seen_at > 0.7f && t >= b.next_fire && !gun.name.empty() && gun_ammo.take(t, gun)) {
-                b.next_fire = t + 2 * gun.interval;
+                b.next_fire = t + gun.interval;
                 float dir[3] = {d[0] / dist, d[1] / dist, d[2] / dist}, pos[3], vel[3];
                 for (int i = 0; i < 3; ++i) pos[i] = eye[i] + dir[i] * 0.6f, vel[i] = dir[i] * gun.velocity;
                 // weaponTemplate.deviation: 2 for the snipers' rifles, 5 for the rest
@@ -3203,7 +3221,7 @@ void Game::think(float t, float step) {
                 // shortcut: of those ours goes on towards its goal (half the time, 2-4 s) or waits (0.5-1.5 s); no cover yet
                 if (--b.burst <= 0) {
                     auto some = [&](float from, float to) { return std::uniform_real_distribution<float>(from, to)(rng); };
-                    b.burst = static_cast<int>(gun.interval < 0.3f ? some(1, 10) : some(2, 5.99f));
+                    b.burst = static_cast<int>(some(1, 2.99f));  // measured on a retail server: the code's 2-5, or 10, are pulls of the trigger
                     if (some(0, 1) < 0.5f) b.on_until = t + some(2, 4);
                     else b.next_fire = t + some(0.5f, 1.5f);
                 }
@@ -3211,7 +3229,6 @@ void Game::think(float t, float step) {
             continue;
         }
         b.seen_at = -1;
-        if (b.posture != 0 && phys.set_posture(b.ch, 0)) b.posture = 0;  // up again to move on
         if (!b.wrench.name.empty()) {
             b.wrench_charge.tick(t, b.wrench, step);
             if (t >= b.next_patient) b.patient = patient(b), b.next_patient = t + 1;
@@ -3365,8 +3382,9 @@ void Game::think(float t, float step) {
         if (up && (up->team == b.team || best > arrive * arrive || std::hypot(up->pos[0] - b.pos[0], up->pos[1] - b.pos[1], up->pos[2] - b.pos[2]) < up->radius)) up = nullptr;
         if (up && b.felt.empty() && feels_ < 0 && t >= b.feel_at) feel(b, gpos, 0.7f * up->radius);
         b.moving = gi >= 0 && (best > arrive * arrive || !b.felt.empty() || feels_ == static_cast<int>(bi));
+        if (b.posture == 2 && b.hold) b.moving = false;  // shortcut: measured (they lie still two thirds of the time), not read
         if (!b.moving) {
-            if (b.patient < 0 && t >= b.glance_at) b.yaw += b.glance_at > 0 ? 90.0f : 0.0f, b.glance_at = t + 2;  // the original looks where it has not for longest
+            if (b.posture != 2 && b.patient < 0 && t >= b.glance_at) b.yaw += b.glance_at > 0 ? 90.0f : 0.0f, b.glance_at = t + 2;  // the original looks where it has not for longest
             phys.walk(b.ch, 0, 0, false);
             continue;
         }
@@ -3376,7 +3394,7 @@ void Game::think(float t, float step) {
         b.walked_at = t;
         if (t >= b.check_at) {  // under 2 m in 2 s
             float mx = b.pos[0] - b.check_pos[0], mz = b.pos[2] - b.check_pos[1];
-            stuck = mx * mx + mz * mz < 4;
+            stuck = mx * mx + mz * mz < 4 * (pace / kRunSpeed) * (pace / kRunSpeed);
             if (!b.felt.empty()) stuck = mx * mx + mz * mz < 0.25f && b.felt_at == b.felt_was;  // round tight corners
             b.felt_was = b.felt_at;
             b.check_at = t + 2, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];
@@ -3400,7 +3418,7 @@ void Game::think(float t, float step) {
             if (b.felt_at * 2 < b.felt.size()) {
                 const float fx = b.felt[b.felt_at * 2] - b.pos[0], fz = b.felt[b.felt_at * 2 + 1] - b.pos[2], fl = std::hypot(fx, fz);
                 b.yaw = std::atan2(fx, fz) * 57.29578f;
-                phys.walk(b.ch, fx / fl * kRunSpeed, fz / fl * kRunSpeed, false);
+                phys.walk(b.ch, fx / fl * pace, fz / fl * pace, false);
                 continue;
             }
             b.felt.clear(), b.path_goal = -1;  // on from here by the map
@@ -3431,7 +3449,7 @@ void Game::think(float t, float step) {
             ++detours, b.detour_until = t + 1.5f, b.detour_side = std::uniform_int_distribution<int>(0, 1)(rng) ? 1.0f : -1.0f;
         if (t < b.detour_until) std::tie(gx, gz) = std::make_pair(gz * b.detour_side, -gx * b.detour_side);
         b.yaw = std::atan2(gx, gz) * 57.29578f;
-        phys.walk(b.ch, gx * kRunSpeed, gz * kRunSpeed, t < b.detour_until);  // jumping while stuck helps over low walls
+        phys.walk(b.ch, gx * pace, gz * pace, t < b.detour_until);  // jumping while stuck helps over low walls
     }
     for (Veh& v : vehicles)
         for (Seat& st : v.seats) {

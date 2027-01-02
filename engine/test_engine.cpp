@@ -2516,6 +2516,11 @@ int main() {
         c.settings["aisettings"] = {{"setworldmapsize", {"1024", "1024"}}, {"viewdistance", {"55"}}};
         assert(bot_sight(c) == 55);
         assert(respawn_wave(0, 20) == 25 && respawn_wave(19.9f, 20) == 25 && respawn_wave(20.1f, 20) == 50 && respawn_wave(7, 0) == 10);
+        UnderFire u;
+        u.shot(0, 5), u.shot(1, 50);
+        assert(u.at(1) == 52.5f && u.at(5.5f) == 50 / 5.5f && u.shots.size() == 1 && u.at(7) == 0);  // it fades, and is forgotten after 5 s
+        for (int i = 0; i < 60; ++i) u.shot(7, 5);
+        assert(u.at(7) == 300 && u.at(8.1f) == 0);  // sooner under heavy fire
         assert(in_view(-49, 0.4f) && !in_view(51, 0.4f) && in_view(29, 0.6f) && !in_view(-31, 0.6f) && in_view(14, 1) && !in_view(16, 0.8f));
         GameOptions o;
         o.skirmish(1, 1, 2, 4, 150);

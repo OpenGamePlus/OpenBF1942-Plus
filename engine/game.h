@@ -91,6 +91,21 @@ constexpr float aim_error(float skill, float since, float own = 5, float from = 
     return from * (1 - 0.75f * skill) + ((1 - skill) * 0.25f + (wait > 0 ? wait * 0.1f : 0.0f)) * own;
 }
 
+// The fire a bot is under, as the original AI reckons it (BotMain::updateMemory): each shot of the other side from within
+// 50 m, and each that strikes within 10 m, is worth the weapon's weaponTemplate.setStrength Infantry, ten times that if it
+// hits, less as 1 / (1 + its age), and is forgotten after 5 s, or 60 s / the shots remembered if that is sooner.
+struct UnderFire {
+    std::vector<std::pair<float, float>> shots;  // when, worth
+    void shot(float t, float worth) { shots.push_back({t, worth}); }
+    float at(float t) {
+        const float kept = std::min(5.0f, 60.0f / static_cast<float>(std::max<size_t>(1, shots.size())));
+        shots.erase(std::remove_if(shots.begin(), shots.end(), [&](const auto& s) { return t - s.first > kept; }), shots.end());
+        float sum = 0;
+        for (const auto& [when, worth] : shots) sum += worth / (1 + t - when);
+        return sum;
+    }
+};
+
 // How far bots see on a level, in metres: aiSettings.viewDistance, else half the players' view distance (Setup::setViewDistance).
 float bot_sight(const Con& con);
 
@@ -601,10 +616,16 @@ private:
         Ammo ammo;
         Deviation dev;  // shortcut: one for all its weapons (the original keeps one per weapon)
         int kit = 1, posture = 0;  // posture as Physics::set_posture
+        int pose = 0;              // the posture it wants, and when it thinks of that again
+        float pose_at = 0;
+        bool hold = false;         // stays put while it lies
+        float speed = 1;           // its own share of a soldier's speed, for this life
+        UnderFire under;
         WeaponDef grenade;         // the kit's hand grenade, if any
         Ammo grenades;
         float next_grenade = 0;
-        WeaponDef sidearm;  // the kit's pistol: fired once the primary has no round and no magazine left
+        WeaponDef sidearm;  // the kit's pistol: fired once the primary has no round and no magazine left, or
+        bool draws = false;  // rather than a rocket at a soldier. shortcut: half the time (both are worth 2 to the original AI)
         Ammo side_ammo;
         size_t side_first = 0, side_parts = 0;
         WeaponDef mine, pack;  // engineers: landmines laid near flags its team holds, packs left by enemy vehicles
@@ -809,7 +830,8 @@ private:
     void ashore(Veh& v, float t);
     // Out of rounds and magazines for its primary (not reloading), with a pistol: it fires the pistol.
     static bool on_sidearm(const Bot& b, float t) {
-        return !b.sidearm.name.empty() && !b.ammo.unlimited && b.ammo.rounds == 0 && b.ammo.spare == 0 && !b.ammo.reloading(t);
+        if (b.sidearm.name.empty()) return false;
+        return (b.draws && b.side_ammo.rounds + b.side_ammo.spare > 0) || (!b.ammo.unlimited && b.ammo.rounds == 0 && b.ammo.spare == 0 && !b.ammo.reloading(t));
     }
     static constexpr float kTipped = 0.7071f;  // a vehicle whose up axis rises less lies on its side (BBChange::isUpsideDown)
     int patient(const Bot& b) const;
