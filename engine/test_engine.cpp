@@ -979,6 +979,17 @@ int main() {
         assert(fly(0, -1, 0).m[9] > 0.05f);  // pitch -1: nose (z axis) up
         assert(fly(0, 0, 1).m[1] < -0.1f);   // roll +1: right wing (x axis) down
         assert(fly(1, 0, 0).m[8] > 0.05f);   // yaw +1: nose towards +x
+        // A flick of the mouse, 8 times full for one tick: an elevator that keeps the excess pulls for 8 ticks, another for one
+        const auto flick = [&](bool keeps) {
+            for (WingDef& w : plane.wings) w.keeps = keeps && w.input == 1;
+            Physics phys(hm, 4096);
+            int v = phys.add_vehicle(plane, translate(2048, 500, 500));
+            phys.set_velocity(v, 0, 0, 60);
+            for (int i = 0; i < 30; ++i) phys.drive(v, 0.7f, 0, i < 2 ? -8.0f : 0.0f), phys.step(1.0f / 60);
+            return phys.transform(v).m[9] - level.m[9];
+        };
+        assert(flick(false) > 0 && flick(true) > 3 * flick(false));
+        plane.wings[4].keeps = plane.wings[5].keeps = false;
         for (int i = 0; i < 3; ++i) {
             WheelDef w;
             w.pos[0] = i == 2 ? 0.0f : i ? 1.5f : -1.5f, w.pos[1] = -1.4f, w.pos[2] = i == 2 ? -4.0f : 1.0f, w.radius = 0.4f, w.strength = 10;
@@ -1930,7 +1941,9 @@ int main() {
         out = from_action(to_action(in, 0, 0, true), to_action(in, 0, 0, true), true, turn, up);
         assert(out.fire && !out.use && out.select == -1 && turn == 0 && up == 0);  // held keys: "use" counts once
         in = {}, in.throttle = -1, in.look_x = 0.5f, in.seat = 1;
+        in.pitch = -5;  // a quick pull of the mouse: beyond full, and the elevator has use for all of it
         out = from_action(to_action(in, 0, 0, false), Action{}, false, turn, up);
+        assert(std::fabs(out.pitch + 5) < 0.02f);
         assert(std::fabs(out.throttle + 1) < 0.01f && std::fabs(out.look_x - 0.5f) < 0.01f && out.seat == 1 && out.forward == 0);
         for (float yaw : {-170.0f, -90.0f, 0.0f, 45.0f, 180.0f}) {
             const Mat4 m = rotation_ypr(yaw, 20, -30), n = from_quat(to_quat(m));

@@ -101,6 +101,7 @@ struct Walker {
             else if (k == "setpitchoffset") w.offset = num(a);
             else if (k == "setwingtoregulatorratio") w.ratio = num(a);
             else if (k == "setautomaticreset") w.reset = num(a) != 0;
+            else if (k == "rememberexcessinput") w.keeps = num(a) != 0;
             else if (k == "setminrotation") parse_vec3(a[0], mn);
             else if (k == "setmaxrotation") parse_vec3(a[0], mx);
             else if (k == "setmaxspeed") parse_vec3(a[0], speed);
@@ -111,7 +112,7 @@ struct Walker {
             }
         }
         float range = std::max(std::fabs(mn[1]), std::fabs(mx[1]));
-        if (range > 0 && speed[1] > 0) w.rate = speed[1] / range;
+        if (const float s = w.reset ? std::fabs(acc[1]) : speed[1]; range > 0 && s > 0) w.rate = s / range;
         if (acc[1] < 0) w.sign = -1;
         w.range = range, w.lo = mn[1], w.hi = mx[1];
         xform(world, 0, 0, 0, w.pos);
@@ -577,7 +578,7 @@ struct Physics::Impl {
         float gear = 0;  // landing gear: 1 going up or up, -1 down, 0 left as it is
         float turn = 0;  // tracked: the yaw rate its tracks turn it at now, rad/s
         std::vector<std::array<float, 2>> looks;  // per seat: c_PIMouseLookX / Y
-        std::vector<float> wheel_steer, deflection;
+        std::vector<float> wheel_steer, deflection, excess;  // excess: input a wing still has to act on, in full deflections x 1/30 s
         std::vector<float> wheel_spin, wheel_offset;  // degrees; metres up the spring from the model position
         std::array<float, 2> track_run{};                     // Physics::track_run, left and right
         std::map<std::pair<std::string, int>, std::array<float, 3>> angle;  // generic joints, degrees
@@ -896,7 +897,7 @@ int Physics::add_vehicle(const VehicleDef& def, const Mat4& world) {
     v.def = def;
     v.id = p_->sys.GetBodyInterface().CreateAndAddBody(bs, EActivation::Activate);
     v.wheel_steer.assign(def.wheels.size(), 0.0f);
-    v.deflection.assign(def.wings.size(), 0.0f), v.swing.assign(def.wings.size(), 0.0f), v.props.resize(def.props.size());
+    v.deflection.assign(def.wings.size(), 0.0f), v.excess = v.deflection, v.swing.assign(def.wings.size(), 0.0f), v.props.resize(def.props.size());
     v.wheel_spin.assign(def.wheels.size(), 0.0f);
     v.wheel_offset.assign(def.wheels.size(), 0.0f);
     p_->vehicles.push_back(std::move(v));
@@ -912,7 +913,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
     if (!v.def.fixed) bi.SetLinearAndAngularVelocity(v.id, Vec3::sZero(), Vec3::sZero());
     v.throttle = v.steer = v.pitch = v.roll = v.turn = v.gear = 0, v.engine = {};
     for (auto& l : v.looks) l = {0, 0};
-    std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f);
+    std::fill(v.wheel_steer.begin(), v.wheel_steer.end(), 0.0f), std::fill(v.deflection.begin(), v.deflection.end(), 0.0f), v.excess = v.deflection;
     std::fill(v.swing.begin(), v.swing.end(), 0.0f), v.props.assign(v.props.size(), {});
     std::fill(v.wheel_offset.begin(), v.wheel_offset.end(), 0.0f), v.angle.clear(), v.rate.clear(), v.wet = false;
     v.settled = v.asleep = false, v.still = 0;
@@ -921,7 +922,7 @@ void Physics::reset_vehicle(int vehicle, const Mat4& world) {
 void Physics::drive(int vehicle, float throttle, float yaw, float pitch, float roll) {
     auto& v = p_->vehicles.at(static_cast<size_t>(vehicle));
     v.throttle = std::clamp(throttle, -1.0f, 1.0f), v.steer = std::clamp(yaw, -1.0f, 1.0f);
-    v.pitch = std::clamp(pitch, -1.0f, 1.0f), v.roll = std::clamp(roll, -1.0f, 1.0f);
+    v.pitch = std::clamp(pitch, -16.0f, 16.0f), v.roll = std::clamp(roll, -1.0f, 1.0f);
 }
 
 void Physics::set_gear(int vehicle, bool up) { p_->vehicles.at(static_cast<size_t>(vehicle)).gear = up ? 1.0f : -1.0f, p_->vehicles.at(static_cast<size_t>(vehicle)).settled = false; }
@@ -1209,13 +1210,19 @@ void Physics::Impl::fly(Vehicle& v, const RMat44& T, Vec3 lin, Vec3 ang, RVec3 c
         const RVec3 p = T * Vec3(w.pos[0], w.pos[1], w.pos[2]);
         const Vec3 u = lin + ang.Cross(Vec3(p - com));
         float in = (w.input == 1 ? v.pitch : w.input == 2 ? v.roll : w.input == 3 ? v.steer : 0.0f) * w.sign;
+        if (float& left = v.excess[i]; w.keeps && left * in >= 0) {  // a quick pull of the mouse holds the elevator for as long as it was worth
+            left = std::clamp(left + in * kStep * 30, -40.0f, 40.0f);
+            in = std::clamp(left / (kStep * 30), -1.0f, 1.0f), left -= in * kStep * 30;
+        } else {
+            left = 0, in = std::clamp(in, -1.0f, 1.0f);
+        }
         if (w.regulate > 0) {  // trims itself until it carries its share as if flying where the nose points
             const Vec3 level = T.GetAxisZ() * u.Length();
             in = std::clamp(-g * (lift(level, normal(tilt()), k) + w.ratio * lift(level, normal(-w.offset), k) + w.regulate), -1.0f, 1.0f) * w.sign;
         }
         if (w.range > 0) {
             float deg = v.deflection[i] * w.range;
-            const float step = w.rate * w.range * kStep;  // setMaxSpeed
+            const float step = w.rate * w.range * kStep;
             // shortcut: without automatic reset setAcceleration (120 in retail, 2 to 40 times the speed) counts as at once.
             deg += w.reset ? std::clamp(in * w.hi - deg, -step, step) : in * step;
             v.deflection[i] = std::clamp(deg, std::min(w.lo, w.hi), std::max(w.lo, w.hi)) / w.range;
@@ -1280,7 +1287,7 @@ void Physics::Impl::animate(Vehicle& v) {
             float in = 0;
             switch (j.input[i]) {
                 case JointDef::None: continue;
-                case JointDef::Pitch: in = v.pitch; break;
+                case JointDef::Pitch: in = std::clamp(v.pitch, -1.0f, 1.0f); break;
                 case JointDef::Roll: in = v.roll; break;
                 case JointDef::Yaw: in = v.steer; break;
                 case JointDef::Throttle: in = v.throttle; break;

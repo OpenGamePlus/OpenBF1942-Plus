@@ -266,11 +266,11 @@ Action to_action(const GameInput& in, float turn, float up, bool on_foot) {
 GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& turn, float& up) {
     // The rest position is 2047 of 4095, a hair under the middle
     const auto axis = [&](int i) { return a.axes[static_cast<size_t>(i)] == 2047 ? 0.0f : a.axis(i); };
-    const auto stick = [&](int i) { const float v = axis(i); return std::fabs(v) < 0.02f ? 0.0f : std::clamp(v, -1.0f, 1.0f); };
+    const auto stick = [&](int i, float most = 1) { const float v = axis(i); return std::fabs(v) < 0.02f ? 0.0f : std::clamp(v, -most, most); };
     const auto pressed = [&](int key) { return a.button(key) && !prev.button(key); };
     GameInput in;
     (on_foot ? in.forward : in.throttle) = stick(kThrottle), (on_foot ? in.right : in.yaw) = stick(kYaw);
-    in.pitch = stick(kPitch), in.roll = stick(kRoll);
+    in.pitch = stick(kPitch, 16), in.roll = stick(kRoll);
     if (!on_foot) in.look_x = stick(kLookX), in.look_y = stick(kLookY);
     turn = on_foot ? axis(kLookX) * kTurn : 0, up = on_foot ? -axis(kLookY) * kUp : 0;
     in.fire = a.button(kFire), in.jump = a.button(kJump), in.slow = a.button(kWalk), in.alt_fire = a.button(kAltFire), in.crouch = a.button(kCrouch);

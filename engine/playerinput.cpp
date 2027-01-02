@@ -11,7 +11,7 @@ GameInput PlayerInput::read(const std::string& map, const Controls::Down& down, 
         for (int i = 0; i < 2; ++i) mouse_rate_[i] = mouse_sum_[i] * 0.001f * controls.scale(map) / mouse_dt_, mouse_sum_[i] = 0;
         mouse_dt_ = 0;
     }
-    const auto axis = [&](const char* input) { return std::clamp(controls.axis(map, input, down, mouse_rate_), -1.0f, 1.0f); };
+    const auto axis = [&](const char* input, float most = 1) { return std::clamp(controls.axis(map, input, down, mouse_rate_), -most, most); };
     const auto held = [&](const std::string& input) { return controls.held(map, input, down) || pad.held(input); };
     const auto always = [&](const std::string& input) { return controls.held("defaultgamecontrolmap", input, down) || pad.held(input); };  // whatever the map
     const auto once = [&](const std::string& input, bool h) {  // once per press (c_CMNonRepetive)
@@ -22,7 +22,7 @@ GameInput PlayerInput::read(const std::string& map, const Controls::Down& down, 
     GameInput in;
     in.throttle = in.forward = std::clamp(axis("c_pithrottle") + pad.stick()[1], -1.0f, 1.0f);
     in.yaw = in.right = std::clamp(axis("c_piyaw") + pad.stick()[0], -1.0f, 1.0f);
-    in.pitch = axis("c_pipitch"), in.roll = axis("c_piroll");
+    in.pitch = axis("c_pipitch", 16), in.roll = axis("c_piroll");
     in.look_x = axis("c_pimouselookx"), in.look_y = axis("c_pimouselooky");  // mouse right / down = +
     in.jump = held("c_piaction"), in.slow = held("c_piwalk"), in.use = pressed("c_piuse"), in.reload = held("c_pireload");
     in.crouch = held("c_picrouch"), in.prone = pressed("c_pilie"), in.view = pressed("c_pitogglecameramode") || toggle_view;

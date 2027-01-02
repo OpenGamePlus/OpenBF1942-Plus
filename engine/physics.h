@@ -36,9 +36,10 @@ struct WingDef {
     float offset = 0, ratio = 1;               // setPitchOffset (degrees), setWingToRegulatorRatio
     float lo = 0, hi = 0;                      // setMinRotation / setMaxRotation, degrees
     bool reset = false;                        // setAutomaticReset: the angle follows the input; else the input sets its speed
+    bool keeps = false;                        // rememberExcessInput: input beyond full is not lost, it holds the surface longer
     float lift = 0, flap = 0, regulate = 0;    // setWingLift, setFlapLift, setRegulateToLift (always 4.91 in retail)
     int input = 0;                             // setInputToPitch: 0 none, 1 c_PIPitch, 2 c_PIRoll, 3 c_PIYaw
-    float sign = 1, rate = 4;                  // direction (sign of setAcceleration), full deflections per second
+    float sign = 1, rate = 4;                  // direction (sign of setAcceleration), full deflections per second (setAcceleration with reset, else setMaxSpeed)
     float range = 0;                           // degrees at full deflection (drawing)
 };
 
