@@ -2,6 +2,10 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — A weapon put away empty stays empty
+
+- Changing weapon during a reload and back gave the player a loaded magazine at once: the weapon was put away with its reload still running. Alone it was a free reload; on a server the client opened the sniper's scope while the server still reloaded, which was the 18° of `obf_sim --net` two stages below, not the scope's own time as written there. 32 runs: 7 differences → 1 (6° getting off a vehicle with 10 % lost).
+
 ## 2027-01-02 — Gunners fire in bursts
 
 - On the original server bots at mounted weapons pull the trigger for a few ticks and rest for seconds; ours never let go, and a fixed MG42 killed 16 to 23 times as much a minute manned. With bursts it does 23 % → 5 % of the killing in Stalingrad; 36 levels: captures 72 → 84, deaths 1,243 → 1,224 ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).

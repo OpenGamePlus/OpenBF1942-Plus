@@ -1071,8 +1071,8 @@ bool Game::choose_weapon(GameInput& in) {
 
 void Game::select(size_t i) {
     if (i >= loadout.size() || i == slot) return;
+    hand_ammo.reload_until = -1;  // switching away cancels a reload: before it is put away, or it comes back loaded
     loadout[slot].second = hand_ammo;
-    hand_ammo.reload_until = -1;  // switching away cancels a reload
     slot = i, hand = loadout[i].first, hand_ammo = loadout[i].second, raised_ = now;  // hand_next: once the last shot is over
     zoomed = false, windup_ = {};
     weapon_bar_.took(hand.item, now), menu_sound(2);
