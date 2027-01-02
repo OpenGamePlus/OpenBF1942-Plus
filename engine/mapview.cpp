@@ -599,6 +599,7 @@ int run_menu(int argc, char** argv, Skirmish& sk, MenuAt at, const std::function
     }
     float post_show = 0;  // BfMenu::postShowEvent: IsMainMenu set when it runs out
     in.fonts = menu_fonts(vfs);
+    in.version = std::string("OpenBF1942-Plus ") + (*OBF_VERSION ? OBF_VERSION : "dev") + (*OBF_BUILD ? " (" OBF_BUILD ")" : "");
 
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) throw std::runtime_error(SDL_GetError());
@@ -1508,7 +1509,7 @@ int run(int argc, char** argv, Online* online = nullptr, FromMenu* menu = nullpt
         const auto point = [&](int x, int y) { point_x = static_cast<float>(x) * kMenuW / static_cast<float>(ww), point_y = static_cast<float>(y) * kMenuH / static_cast<float>(wh); };
         float mouse_x = 0, mouse_y = 0;  // this frame's look motion (turrets when driving)
         int wheel = 0;                   // this frame's turn: up +, down -
-        bool toggle_view = false;        // V, or the profile's camera key: first / third person
+        bool toggle_view = false;        // V, or the profile's camera key: in a vehicle, from inside / outside
         Camera& cam = game.cam;
         while (SDL_PollEvent(&ev)) {
             if (touch && (ev.type == SDL_MOUSEMOTION || ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP)) continue;

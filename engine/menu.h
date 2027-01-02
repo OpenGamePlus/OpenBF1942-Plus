@@ -29,6 +29,7 @@ DifFont dif_parse(const std::string& text, const std::string& texture);  // thro
 struct MenuInput {
     std::map<std::string, DifFont> fonts;                       // by .dif file name, lower case ("standard6.dif")
     const std::map<std::string, std::string>* words = nullptr;  // lexicon: BfLocaleStringData key -> text
+    std::string version;                                     // written over everything, bottom right
     float mouse_x = -1, mouse_y = -1;                        // menu units
     bool click = false;                                      // left button pressed this frame
     bool down = false;                                       // and still held (a slider's drag)

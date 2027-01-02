@@ -6,6 +6,7 @@ Append-only. Newest first. At most 3 bullets per stage.
 
 - The maintainer played the package with recoil, turrets and aircraft by mouse: all well, much smoother. They decided that the view from outside is for vehicles alone.
 - When dead, the mouse turned the camera and the body with it. The original's camera moves by itself: 30 m up over the body, then round to the killer ([vehicles.md](../formats/vehicles.md#soldiers-on-foot-implemented-unverified)). Left out: going on to other players after 10 s.
+- The menu shows our version and commit in its bottom right corner, at the maintainer's wish: reports can name the build.
 
 ## 2027-01-01 — A check of all weapons: recoil, flak, turrets
 

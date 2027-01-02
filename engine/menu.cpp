@@ -630,6 +630,7 @@ MenuFrame menu_layout(MemeObject* root, MenuInput& in, int w, int h) {
     if (!in.down && !in.click) in.drag = nullptr;
     const bool typing = in.focus != nullptr;
     p.paint(root, {});
+    p.label(in.version, "trebuchet ms8.dif", "RightAlignedStyle", {0, kMenuH - 14, kMenuW - 6, 14});
     if (!typing)
         for (int key : in.keys) {
             p.boxes.clear(), p.visits = 0;

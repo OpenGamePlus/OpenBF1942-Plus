@@ -72,7 +72,13 @@ else()
 endif()
 target_link_libraries(obf_mapview PRIVATE obf_render ${SDL2_LIB})
 set(OBF_VERSION "" CACHE STRING "The release this is (v1.2.3, from release.yml): the menu then tells of a newer one; empty: it does not ask")
-target_compile_definitions(obf_mapview PRIVATE OBF_VERSION="${OBF_VERSION}")
+# The commit it is built from, for the menu's corner; nothing without git. A new commit configures again.
+execute_process(COMMAND git rev-parse --short=7 HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                OUTPUT_VARIABLE build OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git/logs/HEAD)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS .git/logs/HEAD)
+endif()
+target_compile_definitions(obf_mapview PRIVATE OBF_VERSION="${OBF_VERSION}" OBF_BUILD="${build}")
 
 add_executable(obf_sim engine/sim.cpp)
 target_link_libraries(obf_sim PRIVATE obf)
