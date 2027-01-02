@@ -1657,6 +1657,9 @@ int main() {
                         "ObjectTemplate.create SimpleObject Int\nObjectTemplate.geometry 1P_In_M1\n"
                         "ObjectTemplate.create LodObject Pit\nObjectTemplate.addTemplate Ext\nObjectTemplate.addTemplate Int\n"
                         "ObjectTemplate.create Camera Cam\n"
+                        "ObjectTemplate.create Bundle Gun\nObjectTemplate.addTemplate Int\n"
+                        "ObjectTemplate.create SimpleObject None\nObjectTemplate.create LodObject Turret\nObjectTemplate.addTemplate Int\nObjectTemplate.addTemplate None\n"
+                        "ObjectTemplate.create LodObject Wheel\nObjectTemplate.addTemplate Int\nObjectTemplate.addTemplate Ext\n"
                         "ObjectTemplate.create PlayerControlObject Tank\nObjectTemplate.hasDynamicShadow 1\nObjectTemplate.addTemplate Pit\n"
                         "ObjectTemplate.addTemplate Cam\nObjectTemplate.setPosition 0/1/0\n";
         vfs.add("c.con", std::vector<uint8_t>(c.begin(), c.end()));
@@ -1672,6 +1675,11 @@ int main() {
         std::vector<Node> nodes;
         std::vector<DrawItem> items = build_object(con, vfs, "Tank", Mat4::identity(), skipped, nullptr, nullptr, false, &nodes);
         assert(items.size() == 2 && items[0].cockpit == 1 && items[1].cockpit == 2);
+        // a cockpit inside on its own, or with nothing outside; not the finer of two steering wheels
+        for (const auto& [name, tag] : {std::pair<const char*, int>{"Gun", 2}, {"Turret", 2}, {"Wheel", 0}}) {
+            const std::vector<DrawItem> one = build_object(con, vfs, name, Mat4::identity(), skipped);
+            assert(one.size() == 1 && one[0].cockpit == tag);
+        }
         {  // the kept tree moves as a new one would
             const JointFn joint = [](const std::string& n, int o) { return n == "pit" ? rotation_ypr(30, 5, 0) * translate(0, static_cast<float>(o), 2) : Mat4::identity(); };
             const Mat4 at = translate(5, 6, 7) * rotation_ypr(40, 10, 3);

@@ -10,6 +10,7 @@
 - After your last grenade or mine the next weapon comes to hand by itself. The M1 Garand reloads only once it is empty.
 - On foot you see through your soldier's eyes only; the view from outside is for vehicles. When you die the camera rises over the body and turns to who killed you, as in the original.
 - On Windows and Linux the game updates itself: when a newer version is out the menu asks, and on YES it downloads it, checks it and starts it. This begins with v0.8: get this one by hand. On Android the menu only tells you.
+- The coastal gun and the Yamato's medium guns can be aimed from inside: the turret's walls no longer cover the sight.
 - From outside, vehicles and guns are seen from behind their hull or base, as in the original: the picture no longer swings with the barrel, and there is no crosshair.
 - The large map lets the world show through, as in the original.
 - The menu shows the version and the commit it was built from, bottom right: name them in a report.

@@ -196,11 +196,15 @@ struct Builder {
         // shortcut: no distance-based switching yet (the lodSelector templates define it).
         // Cockpits (49 in bf1942: two children, the second's geometry 1P_...): both kept, tagged; the game shows the
         // inside one in first person (their distance selectors, 1-20 m, read as the eye being inside).
-        bool cockpit = false;
-        if (lower(t->type) == "lodobject" && children.size() == 2)
-            if (const ConObject* in = find("objecttemplate", children[1].name))
-                for (auto& [k, a] : in->props)
-                    if (k == "geometry" && !a.empty() && lower(a[0]).rfind("1p", 0) == 0) cockpit = true;
+        const auto shape = [&](const Child& c) {
+            if (const ConObject* o = find("objecttemplate", c.name))
+                for (auto& [k, a] : o->props)
+                    if (k == "geometry" && !a.empty()) return lower(a[0]);
+            return std::string();
+        };
+        const bool lod = lower(t->type) == "lodobject", cockpit = lod && children.size() == 2 && shape(children[1]).rfind("1p", 0) == 0;
+        // Or the inside stands alone: no LodObject (the Defgun's), or nothing in its place outside (the Yamato's medium guns).
+        const bool alone = !lod || (children.size() == 2 && shape(children[1]).empty());
         if (cockpit) {
             for (size_t i = 0; i < 2; ++i) {
                 if (hide && hide(lower(children[i].name))) continue;
@@ -222,6 +226,7 @@ struct Builder {
             if (hide && hide(lower(c.name))) continue;
             Anim ca = anim;
             if (!c.bone.empty()) ca.bone = c.bone;
+            if (const ConObject* o = find("objecttemplate", c.name); alone && !ca.cockpit && o && lower(o->type) == "simpleobject" && shape(c).rfind("1p", 0) == 0) ca.cockpit = 2;
             child(c.name, world, translate(c.pos[0], c.pos[1], c.pos[2]), rotation_ypr(c.rot[0], c.rot[1], c.rot[2]), depth + 1, ca);
         }
     }

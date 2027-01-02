@@ -3864,8 +3864,12 @@ void Game::pose() {
                 for (int k = 0; k < 2; ++k) it.uv[k] = std::fmod(-60 * it.uv_speed[k] * phys.track_run(v.id, x), 1.0f);
             }
             if (inside) {
-                bool keep = cockpit(parts[i]) ||
-                            (my_seat && std::any_of(my_seat->guns.begin(), my_seat->guns.end(), [&](const Gun& g) { return parts[i].owner == g.def.name; }));
+                const auto holds = [&](const Gun& g) {  // the gun, or what it is mounted on
+                    return parts[i].owner == g.def.name || std::any_of(nodes.begin(), nodes.end(), [&](const Node& n) {
+                        return n.name == g.def.name && n.parent >= 0 && own.count(parts[i].owner) && nodes[static_cast<size_t>(n.parent)].name == parts[i].owner;
+                    });
+                };
+                bool keep = cockpit(parts[i]) || (my_seat && std::any_of(my_seat->guns.begin(), my_seat->guns.end(), holds));
                 if (!keep) scene[v.first + i].world = hidden;
             } else if (parts[i].cockpit == 2) {
                 scene[v.first + i].world = hidden;

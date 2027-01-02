@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — The coastal gun's sight is clear
+
+- The maintainer saw only a dark wall inside Omaha's Defgun. Its cockpit inside is no `LodObject`, so we drew the turret around the eye; the Yamato's medium guns list theirs first and had the same fault ([vehicles.md](../formats/vehicles.md)).
+- A gun's mount is now drawn from inside too; without it the Defgun's barrel floated.
+
 ## 2027-01-01 — Vehicles from outside, as the original
 
 - The maintainer found Omaha's guns odd from outside. Our camera followed the barrel from its muzzle; the original's stays behind the hull or base, by its size, looks at the seat's eye and shows no crosshair ([vehicles.md](../formats/vehicles.md)). Applied to every vehicle.
