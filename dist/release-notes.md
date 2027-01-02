@@ -2,6 +2,12 @@
 
 **Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. Since v0.6.1 the game does not send what caused it.
 
+**New in v0.7.1:** a small one; the game plays as before.
+- Android runs more smoothly: on the phone we try it on, about 45 to 55 frames a second where it was 25 to 40, with the same picture. It keeps that pace after you go to another app and back.
+- Android: if you leave the app while it copies the game's files and come back, it no longer waits for ever.
+- Vehicles that stand still cost the processor nothing until something moves them, on every system and on our server.
+- Our server can stay open for days: junk sent to it no longer fills its log nor keeps people out for half a minute, and it tells players when it closes.
+
 **New in v0.7.0:**
 - Android, experimental: the same game and menu on a phone, with buttons on the screen. See below.
 - Nothing is drawn beyond the level's view distance, as in the original: faster, above all in cities, and the sea's horizon is straight.
@@ -23,7 +29,7 @@
 
 **Play on Linux** (Ubuntu 22.04, Debian 12 or newer, with SDL2 and libepoxy installed): unpack, run `./play.sh`. It asks for your Battlefield 1942 folder. New and tried by nobody on a Linux desktop yet: tell us how it goes.
 
-**Play on Android** (experimental; 64-bit ARM, Android 8 or newer): copy your Battlefield 1942 folder to the phone, install the `.apk` (Android asks you to allow apps from outside its store) and, the first time, choose that folder. The app makes its own copy of `Mods`, so it needs as much room again; afterwards you can delete yours. SPAWN and SCORES are at the top, EDIT moves the buttons, the phone's Back pauses. Tried on one phone of 2019, on Berlin and El Alamein: 25 to 40 frames a second. It cannot open a server, nor enter the internet's (there is no place for the CD key yet); joining one on your network works (tried on Berlin, next to a PC). Tell us your phone's model and how it goes, with the file `Android/data/io.github.opengameplus.openbf1942/files/play.log`.
+**Play on Android** (experimental; 64-bit ARM, Android 8 or newer): copy your Battlefield 1942 folder to the phone, install the `.apk` (Android asks you to allow apps from outside its store) and, the first time, choose that folder. The app makes its own copy of `Mods`, so it needs as much room again; afterwards you can delete yours. SPAWN and SCORES are at the top, EDIT moves the buttons, the phone's Back pauses. Tried on one phone of 2019, on Berlin and El Alamein: about 45 to 55 frames a second playing alone. It cannot open a server, nor enter the internet's (there is no place for the CD key yet); joining one on your network works (tried on Berlin, next to a PC). Tell us your phone's model and how it goes, with the file `Android/data/io.github.opengameplus.openbf1942/files/play.log`.
 
 `README.txt` in the Windows and Linux packages has the controls.
 
