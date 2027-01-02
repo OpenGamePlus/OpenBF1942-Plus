@@ -2,7 +2,9 @@
 
 **Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. Since v0.6.1 the game does not send what caused it.
 
-**New in v0.7.1:** a small one; the game plays as before.
+**New in v0.8:**
+- Aircraft fly more smoothly with the mouse: a quick pull is no longer cut short, it holds the elevator as in the original.
+- Leaving a machine gun in a bunker no longer puts you on its roof.
 - Android runs more smoothly: on the phone we try it on, about 45 to 55 frames a second where it was 25 to 40, with the same picture. It keeps that pace after you go to another app and back.
 - Android: if you leave the app while it copies the game's files and come back, it no longer waits for ever.
 - Vehicles that stand still cost the processor nothing until something moves them, on every system and on our server.

@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-01 — The mouse in aircraft, and leaving a gun in a bunker
+
+- The maintainer found the original's aircraft much smoother to fly. Their elevators keep the mouse's motion beyond full input and act on it over the next ticks (`rememberExcessInput`); ours threw it away. Done as the original, on our server too. With the keys nothing changes. Not flown by hand yet.
+- Who leaves a stationary gun goes back to where they manned it, as bots already did: the exit point put 6 of Iwo Jima's 16 MG42 gunners on the bunker's roof. Checked on all 58 guns of Iwo Jima, Omaha Beach and the Bulge.
+- Stationary guns have no zoom in the original (no `zoomFov` in their templates), so ours get none. Found and left: the original's turrets follow a quick mouse faster than ours.
+
 ## 2027-01-01 — What has no cut-outs, by a program that cannot cut
 
 - A texture's least alpha, taken as it is read, tells which parts of a static mesh never cut anything out; those are drawn first, by the same shaders without `discard`, so that a phone's chip can skip what they hide. Berlin: 175 of 257 draws.

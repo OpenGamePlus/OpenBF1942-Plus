@@ -122,7 +122,8 @@ The laws are the Mac client's (`PhysicsEngine::updatePhysics`, `PhysicsWing::upd
 | `Engine` state s | s += 0.05 × (input − load − s / 2) each 1/30 s, −1 … 1.2; load = 0.99 × push / (`setTorque` × the torque curve of the [gearbox](#gearbox-cars-tanks-partly-verified)) |
 | Push | x = s − a · v_f / `setNoPropellerEffectAtSpeed`; push = (x·\|x\| + 0.1·\|s\|) × `setDifferential` × 3.5 / 0.94, along the engine's axis at its place |
 | `Wing` lift | (`setWingLift` + `setFlapLift`) × g / 9.82 × 0.0025 × v² × (0.25 sin α + 0.75 α (45 − \|α\|) / 506.25), α in degrees, the second part 0 from 45°; × a, at most 200; against the normal, at position + `setPositionOffset`, with the flow there |
-| Wing angle | the normal is tipped by flap lift × deflection / (wing + flap lift) − `setPitchOffset` degrees. With `setAutomaticReset` the deflection goes to input × `setMaxRotation` at `setMaxSpeed`; without, the input sets its speed; kept within min and max |
+| Wing angle | the normal is tipped by flap lift × deflection / (wing + flap lift) − `setPitchOffset` degrees. With `setAutomaticReset` the deflection goes to input × `setMaxRotation` at `setAcceleration` degrees a second (its sign is the direction; `setMaxSpeed` is not used, and is 0 on one elevator of the Zero, the Stuka and the Aichi Val); without, the input sets its speed; kept within min and max |
+| `rememberExcessInput 1` (the elevators of 12 retail aircraft: all but the Il-2's) | the mouse gives more than full input, up to 16. Each 1/30 s the input is added to what is left, at most ±40; the elevator gets that, at most ±1, and it is taken off. So a quick pull holds the elevator for as long as it was worth, up to 1.3 s. Input the other way drops what was left (`RotationalBundle::calculateAndClipAngle`, the same in the Mac client and the Linux server). Until 2027-01-01 ours lost all beyond full |
 | `setRegulateToLift` | the input of such a wing: −g / 9.82 × (its lift as if flying where the nose points + `setWingToRegulatorRatio` × the same undeflected + 4.91), −1 … 1. It trims itself to carry its share |
 | Drag | `drag` × \|v\| × v × area / mass per axis, areas π/4 × the sides of the hull mesh's box; turning likewise |
 | Inertia | over the mass, a third of the sum of the squares of the box's other two sides, × `inertiaModifier` |
@@ -131,7 +132,7 @@ The laws are the Mac client's (`PhysicsEngine::updatePhysics`, `PhysicsWing::upd
 | Centre of mass | at the model origin (ours) |
 | `LandingGear` | its springs are wheels as on cars; goes up and down by height and engine state ([sound.md](sound.md)). Every leg and hatch turns from 0 to its limit that is not 0 (`setMinRotation` or `setMaxRotation`; each of the 40-odd parts has one an axis) at `setMaxSpeed` degrees a second, each axis on its own; `setAcceleration`, under half a second for most, is not used, and collision stays with the gear down. No retail one has a networkable info: a client works it out from the engine state it is sent |
 
-**Checked** on an original server with our client's Spitfire at El Alamein: these laws with 1.5 m/s² of wheel drag follow its 15 s take-off run within 0.4 m/s. The same inputs on ours: 26, 34, 40, 44 m/s where the original had 30, 36, 41, 44, two seconds apart. Not checked: other aircraft, turns, stalls. In water an aircraft has a [boat's](#boats-implemented-partly-verified) drag and lift, and its engine stops. Not done: `rememberExcessInput`.
+**Checked** on an original server with our client's Spitfire at El Alamein: these laws with 1.5 m/s² of wheel drag follow its 15 s take-off run within 0.4 m/s. The same inputs on ours: 26, 34, 40, 44 m/s where the original had 30, 36, 41, 44, two seconds apart. Not checked: other aircraft, turns, stalls. In water an aircraft has a [boat's](#boats-implemented-partly-verified) drag and lift, and its engine stops. How the mouse feels is not compared side by side yet. The keys count as full at once, in the original too: nothing in the Mac client sets its `ControlMap`'s rise and fall times.
 
 Check against retail data: parked fighters are placed with pitch −11° to −14° (nose up); ours rest on average 2.3° from the retail placement, cars 1.8°, tanks 0.9° (340 parked vehicles of the 21 bf1942 levels).
 
@@ -221,7 +222,7 @@ Parachute and falls:
 - The `Parachute` model is drawn above the soldier while it is open, with its origin (the harness) 1.3 m up at the shoulders, fitted by eye on a screenshot.
 - Landing (`GameServer::handleCollisionLandOrWater`, implemented, bots too): v = impact speed − 8 m/s, nothing below. h = metres fallen from the last ground, less 1. Damage = v² × max(1, h)² × angle × the ground's damage on material 40 (0.03 on terrain) × the soldier's `speedMod` (0.5), if over 1. Angle = cos³ to the ground's normal, rising to 1 between h 1 and 2, and between 18 and 38 m/s. So 5 m cost 4 of the 30 hit points, 6 m 10, 7 m 22, 8 m kill. A kit's damping is left out.
 
-Getting in: the nearest vehicle within 5 m + half its length (not yet the `EntryPoint` radius). Getting out: at the vehicle's `setSoldierExitLocation` (Willys: −1.5/0/−0.8, left rear).
+Getting in: the nearest vehicle within 5 m + half its length (not yet the `EntryPoint` radius). Getting out: at the vehicle's `setSoldierExitLocation` (Willys: −1.5/0/−0.8, left rear), 0.5 m up. Off a stationary gun, back where you manned it (our rule): 0.5 m over an MG42's exit is in the roof of many bunkers, and put the soldier on top of it (6 of Iwo Jima's 16).
 
 Crews (seats):
 - **Seats:** the vehicle's own `PlayerControlObject` is seat 1, the driver. Each `PlayerControlObject` nested in it is another seat: the Sherman's Browning gunner, the Hanomag's MG42 and four passengers, the LCVP's gunner and four passengers, the B-17's two gunners.
@@ -277,5 +278,5 @@ Settling sweep, all 78 levels, 1,546 parked vehicles, 5 s: none tipped; 103 only
 
 - The rate of the client's engine update (our two fitted constants stand in for it), the jumps at each gear change (why 5 → 10 m/s is still slow), the per-side track drive; the advanced drag; the 55000 engine speed.
 - `c_PGFRollGrip` vs `c_PGFEngineGrip`, combined with `materialFriction`.
-- Wings: `rememberExcessInput`.
+- Turrets and other parts on `c_PIMouseLookX/Y`: the original does not limit that input to ±1 either, so a quick mouse turns them faster than `setMaxSpeed`, as far as `setAcceleration` lets them; ours stops at `setMaxSpeed`.
 - Boats: amphibians' and gunboats' centre of mass and inertia; submarine diving (`FloatingBundle` with `setInputToPitch`); the unused float settings.
