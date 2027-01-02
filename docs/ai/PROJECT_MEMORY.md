@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — First reports on v0.8.0
+
+- The maintainer died on every landing by parachute at Market Garden. Drifting ahead he touches down at 11.8 m/s, over the 8 that hurt, and the damage grows with the square of the whole descent; the original counts no speed under an open parachute ([vehicles.md](../formats/vehicles.md)).
+- The program opened by itself printed its usage and closed. With no arguments it now starts the launcher beside it, which also finds the game when unpacked straight into its folder.
+
 ## 2027-01-02 — v0.8.0
 
 - The maintainer tried the guns and the menu on Windows and called the release. It is the first that updates itself on Windows and Linux; those before only point at the page.

@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include <winsock2.h>
 #include <windows.h>
+#include <shellapi.h>
 #undef near  // macros of old, names of ours
 #undef far
 #else
@@ -1802,9 +1803,28 @@ int play_online(int argc, char** argv, FromMenu* menu) {
     }
 }
 
+// Opened with a double click: the launcher beside the program knows the game's folder, or asks for it, and can update.
+// Started apart from this one, which ends: an update could not replace a program that runs.
+bool launcher() {
+#ifdef _WIN32
+    std::wstring self(32768, L'\0');
+    self.resize(GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size())));
+    const std::filesystem::path bat = std::filesystem::path(self).replace_filename(L"play.bat");
+    return std::filesystem::exists(bat) && reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", bat.c_str(), nullptr, bat.parent_path().c_str(), SW_SHOWNORMAL)) > 32;
+#elif defined(__linux__) && !defined(__ANDROID__)
+    std::error_code none;
+    const std::filesystem::path sh = std::filesystem::read_symlink("/proc/self/exe", none).replace_filename("play.sh");
+    if (!none && std::filesystem::exists(sh)) execl(sh.c_str(), sh.c_str(), static_cast<char*>(nullptr));
+    return false;
+#else
+    return false;
+#endif
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 1 && launcher()) return 0;
     struct Quit { ~Quit() { SDL_Quit(); } } quit;  // not std::atexit: the GL driver's own handlers would run first (Mesa d3d12 crashes)
 #ifdef __ANDROID__  // nobody sees a phone's output: play.log beside the game's folder
     if (const char* dir = SDL_AndroidGetExternalStoragePath()) {

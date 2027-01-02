@@ -22,6 +22,7 @@ fi
 
 dir=
 [ -d ../Mods/bf1942 ] && dir=..
+[ -d Mods/bf1942 ] && dir=.
 [ -f bf1942_dir.txt ] && IFS= read -r dir < bf1942_dir.txt
 while [ ! -d "$dir/Mods/bf1942" ]; do
     [ -n "$dir" ] && echo "Not found: $dir/Mods/bf1942"

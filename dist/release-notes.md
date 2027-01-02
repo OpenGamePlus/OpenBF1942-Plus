@@ -2,24 +2,9 @@
 
 **Please update if you have v0.3.0 to v0.6.0:** over a slow connection, those versions could crash an original Battlefield 1942 server they joined. Since v0.6.1 the game does not send what caused it.
 
-**New in v0.8.0:**
-- Aircraft fly more smoothly with the mouse: a quick pull is no longer cut short, it holds the elevator as in the original.
-- Weapons kick: each shot of a rifle, pistol or machine gun moves your aim as in the original. Automatic rifles and light machine guns climb while you hold the trigger.
-- Anti-aircraft shells burst when they pass near a moving aircraft. They needed a direct hit before.
-- Tank turrets and mounted guns follow a quick mouse, and heavy guns gather speed slowly, as in the original.
-- After your last grenade or mine the next weapon comes to hand by itself. The M1 Garand reloads only once it is empty.
-- On foot you see through your soldier's eyes only; the view from outside is for vehicles. When you die the camera rises over the body and turns to who killed you, as in the original.
-- On Windows and Linux the game updates itself: when a newer version is out the menu asks, and on YES it downloads it, checks it and starts it. This begins with v0.8: get this one by hand. On Android the menu only tells you.
-- The coastal gun and the Yamato's medium guns can be aimed from inside: the turret's walls no longer cover the sight.
-- From outside, vehicles and guns are seen from behind their hull or base, as in the original: the picture no longer swings with the barrel, and there is no crosshair.
-- The large map lets the world show through, as in the original.
-- The menu shows the version and the commit it was built from, bottom right: name them in a report.
-- A new icon: 42 PLUS in white on military green. From now on each version has its own colour.
-- Leaving a machine gun in a bunker no longer puts you on its roof.
-- Android runs more smoothly: on the phone we try it on, about 45 to 55 frames a second where it was 25 to 40, with the same picture. It keeps that pace after you go to another app and back.
-- Android: if you leave the app while it copies the game's files and come back, it no longer waits for ever.
-- Vehicles that stand still cost the processor nothing until something moves them, on every system and on our server.
-- Our server can stay open for days: junk sent to it no longer fills its log nor keeps people out for half a minute, and it tells players when it closes.
+**New in v0.8.1:**
+- Landing by parachute no longer kills you.
+- On Windows `obf_mapview.exe` opens the game too, not only `play.bat`; and the game finds your Battlefield 1942 by itself when you unpack it straight into that folder, not only into one inside it.
 
 What earlier versions brought is on [their own pages](https://github.com/OpenGamePlus/OpenBF1942-Plus/releases).
 

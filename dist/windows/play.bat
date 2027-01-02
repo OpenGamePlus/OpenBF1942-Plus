@@ -8,6 +8,7 @@ setlocal
 cd /d "%~dp0"
 set "BF1942_DIR="
 if exist "%~dp0..\Mods\bf1942" set "BF1942_DIR=%~dp0.."
+if exist "%~dp0Mods\bf1942" set "BF1942_DIR=%~dp0."
 if exist bf1942_dir.txt set /p BF1942_DIR=<bf1942_dir.txt
 :ask
 if not defined BF1942_DIR set /p "BF1942_DIR=Battlefield 1942 folder (the one with Mods), e.g. C:\Games\Battlefield 1942: "

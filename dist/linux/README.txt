@@ -18,8 +18,9 @@ Playing
      Fedora:                sudo dnf install SDL2 libepoxy
      Arch, Manjaro:         sudo pacman -S sdl2-compat libepoxy
    The server needs neither.
-2. Run ./play.sh in a terminal. The first time it asks for your Battlefield
-   1942 folder, the one that holds Mods/: an installed copy, for example
+2. Run ./play.sh in a terminal. Inside your Battlefield 1942 folder it finds
+   the game by itself; elsewhere it asks the first time for that folder, the
+   one that holds Mods/: an installed copy, for example
    under Wine's drive_c, or copied from a Windows PC.
 3. With no arguments it opens the original main menu. Choose SINGLEPLAY,
    INSTANT BATTLE, a level and a team, then START: conquest against bots.
