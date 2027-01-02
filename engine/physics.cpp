@@ -16,6 +16,7 @@
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
@@ -1612,6 +1613,40 @@ bool Physics::line_of_sight(const float a[3], const float b[3], int ignore_chara
     RRayCast ray{RVec3(a[0], a[1], a[2]), Vec3(b[0] - a[0], b[1] - a[1], b[2] - a[2])};
     RayCastResult hit;
     return !p_->sys.GetNarrowPhaseQuery().CastRay(ray, hit, {}, {}, filter);
+}
+
+bool Physics::foothold(const float from[3], float dx, float dz, float to[3]) const {
+    static const Ref<Shape> body = new RotatedTranslatedShape(Vec3(0, 0.875f, 0), Quat::sIdentity(), new CapsuleShape(0.595f, 0.28f));
+    const NarrowPhaseQuery& q = p_->sys.GetNarrowPhaseQuery();
+    struct NoSoldiers final : BodyFilter {
+        bool ShouldCollideLocked(const Body& b) const override { return b.GetObjectLayer() == kStatic || b.GetUserData() != 0; }
+    } things;
+    auto free = [&](const Vec3& a, const Vec3& way, float& part, Vec3& normal) {  // how much of the way
+        ClosestHitCollisionCollector<CastShapeCollector> hit;
+        ShapeCastSettings both;
+        both.mBackFaceModeTriangles = EBackFaceMode::CollideWithBackFaces;  // as CharacterVirtual
+        q.CastShape(RShapeCast::sFromWorldTransform(body, Vec3::sOne(), RMat44::sTranslation(a), way), both, RVec3::sZero(), hit, {}, {}, things);
+        part = hit.HadHit() ? hit.mHit.mFraction : 1;
+        if (hit.HadHit()) normal = -hit.mHit.mPenetrationAxis.NormalizedOr(Vec3::sAxisY());
+        return !hit.HadHit();
+    };
+    const Vec3 feet(from[0], from[1], from[2]), on(dx, 0, dz);
+    float part, last = 0.05f;
+    Vec3 normal = Vec3::sAxisY();
+    for (float up : {0.05f, 0.35f, 0.65f}) {  // ExtendedUpdate steps up 0.4 m; higher only on a slope he can stand on
+        if (up > last && !free(feet + Vec3(0, last, 0), Vec3(0, up - last, 0), part, normal)) return false;
+        last = up;
+        if (!free(feet + Vec3(0, up, 0), on, part, normal)) continue;
+        const float down = up + 2;
+        const Vec3 over = feet + on + Vec3(0, up, 0);
+        const bool none = free(over, Vec3(0, -down, 0), part, normal);
+        float y = over.GetY() - down * part;
+        if (y < p_->water - 1.4f) y = p_->water - 1.4f;  // swimming
+        else if (none || (y > from[1] + 0.42f && normal.GetY() < std::cos(DegreesToRadians(kMaxSlope)))) return false;
+        to[0] = over.GetX(), to[1] = y, to[2] = over.GetZ();
+        return true;
+    }
+    return false;
 }
 
 float Physics::distance(const float a[3], const float d[3], float far, int ignore_character) const {

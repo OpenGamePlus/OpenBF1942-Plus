@@ -278,6 +278,9 @@ public:
     void set_seated(std::vector<Seated> crew);
     bool shielded(int vehicle, const float a[3], const float b[3]) const;  // its armour lies between the two
     std::vector<Hit> take_hits();                       // since the last call
+    // Whether a standing soldier with his feet at `from` can walk dx, dz (half a metre or so), other soldiers aside: up a
+    // step or a slope, through a door, down a drop of at most 2 m. to: where his feet end.
+    bool foothold(const float from[3], float dx, float dz, float to[3]) const;
     // Nothing between a and b except the given soldiers and vehicle (the looker and its target).
     bool line_of_sight(const float a[3], const float b[3], int ignore_character, int target_character, int target_vehicle,
                        int ignore_vehicle = -1) const;  // ignore_vehicle: the one the looker sits in

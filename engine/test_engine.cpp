@@ -1100,6 +1100,40 @@ int main() {
         assert(std::count_if(hits.begin(), hits.end(), [&](const Physics::Hit& h) { return h.character == ch; }) == 1);
     }
 
+    // Where a soldier can set foot: open ground, a step, not through a wall or between others 0.5 m apart, through a door,
+    // down 1.5 m but not 3 m; and out of a fixed object that is hollow, whose hull would be solid
+    {
+        Heightmap hm;
+        hm.n = 32, hm.y_scale = 1, hm.h.assign(32 * 32, 0);
+        Physics phys(hm, 128, -10);
+        CollisionMesh m;
+        const auto box = [](CollisionMesh& to, float x0, float y0, float z0, float x1, float y1, float z1) {
+            const uint32_t at = static_cast<uint32_t>(to.vertices.size() / 3);
+            for (int c = 0; c < 8; ++c) to.vertices.insert(to.vertices.end(), {c & 1 ? x1 : x0, c & 2 ? y1 : y0, c & 4 ? z1 : z0});
+            for (uint32_t i : {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3}) to.faces.push_back(static_cast<decltype(to.faces)::value_type>(at + i));
+            to.material.resize(to.faces.size() / 3);
+        };
+        box(m, 20, 0, 20, 24, 0.35f, 24), box(m, 20, 0, 30, 24, 1.5f, 34), box(m, 20, 0, 40, 24, 3, 44);  // a step, a block, a tower
+        box(m, 40, 0, 20, 40.2f, 3, 29.5f), box(m, 40, 0, 30.5f, 40.2f, 3, 34.5f), box(m, 40, 0, 35, 40.2f, 3, 50);  // a door 1 m wide, a gap of 0.5 m
+        phys.add_static("test steps", m, Mat4::identity());
+        phys.step(1.0f / 60);
+        float to[3];
+        const auto at = [&](float x, float y, float z, float dx) { const float p[3] = {x, y, z}; return phys.foothold(p, dx, 0, to); };
+        assert(at(10, 0, 10, 0.5f) && std::fabs(to[0] - 10.5f) < 0.01f && std::fabs(to[1]) < 0.1f);
+        assert(at(19.7f, 0, 22, 0.5f) && std::fabs(to[1] - 0.35f) < 0.1f && !at(19.7f, 0, 32, 0.5f));
+        assert(at(23.9f, 1.5f, 32, 0.5f) && std::fabs(to[1]) < 0.1f && !at(23.9f, 3, 42, 0.5f));
+        assert(at(39.8f, 0, 30, 0.5f) && !at(39.6f, 0, 25, 0.5f) && !at(39.6f, 0, 34.75f, 0.5f));
+        VehicleDef hut;  // four walls with a door on one side
+        hut.fixed = true, hut.mass = 1000;
+        CollisionMesh h;
+        box(h, -3, 0, -3, -2.8f, 3, 3), box(h, -3, 0, -3, 3, 3, -2.8f), box(h, -3, 0, 2.8f, 3, 3, 3), box(h, 2.8f, 0, -3, 3, 3, -0.5f), box(h, 2.8f, 0, 0.5f, 3, 3, 3);
+        for (auto i : h.faces) hut.armor.insert(hut.armor.end(), h.vertices.begin() + static_cast<long>(i) * 3, h.vertices.begin() + static_cast<long>(i) * 3 + 3);
+        hut.hull = h.vertices;
+        phys.add_vehicle(hut, translate(80, 0, 80));
+        phys.step(1.0f / 60);
+        assert(at(80, 0, 80, 0.5f) && at(82.6f, 0, 80, 0.5f) && !at(82.4f, 0, 82, 0.5f));
+    }
+
     // Soldiers who appear on one point stand beside each other, not in each other, and not behind the wall 1 m from it
     {
         Heightmap hm;
@@ -1579,12 +1613,13 @@ int main() {
         NavGrid wc = nav_coarse(wall, 2);
         assert(wc.at(0, 0) && !wc.at(1, 0) && !wc.at(0, 1) && !wc.at(1, 1));
         assert(!nav_coarse(wall, 2, false).at(0, 0));  // the majority rule opens it
-        NavGrid split;  // a wall right across: two areas, no path between them, one within each
+        NavGrid split;  // a wall right across: two areas, a path within each, none through it
         split.n = 8, split.blocked.assign(64, 0);
         for (int z = 0; z < 8; ++z) split.blocked[static_cast<size_t>(z) * 8 + 4] = 1;
         NavGrid sc = nav_coarse(split, 1);
         assert(sc.area[0] == sc.area[59] && sc.area[0] != sc.area[7] && sc.area[4] == -1);
-        assert(nav_path(sc, 0.5f, 0.5f, 7.5f, 7.5f).empty() && !nav_path(sc, 0.5f, 0.5f, 2.5f, 7.5f).empty());
+        const std::vector<float> to_wall = nav_path(sc, 0.5f, 0.5f, 7.5f, 7.5f);  // as near as it gets: this side of it
+        assert(!to_wall.empty() && to_wall[to_wall.size() - 2] < 4 && !nav_path(sc, 0.5f, 0.5f, 2.5f, 7.5f).empty());
         assert(nav_area(sc, 0.5f, 0.5f) == sc.area[0] && nav_area(sc, 4.5f, 0.5f) >= 0 && nav_area(sc, 7.5f, 7.5f) == sc.area[7]);
         // A wall across x = 20 from z = 0 to z = 50 on an open 64 x 64 grid: the way round passes its end.
         NavGrid open;
@@ -1636,6 +1671,48 @@ int main() {
         NavGrid dry = nav_build(flat, 64, -100, {{&deck, id.m}, {&rail, id.m}}), wet = nav_build(flat, 64, 5, {{&deck, id.m}, {&rail, id.m}});
         assert(!dry.at(10, 57) && !dry.at(10, 30));
         assert(!wet.at(10, 30) && !wet.at(10, 55) && wet.at(10, 57) && wet.at(10, 56));  // water; the deck; the rail, grown
+        Heightmap hill = flat;  // rises 4 m every 4 m, 45 degrees: closed unless told that it can be climbed
+        for (int z = 0; z < 17; ++z)
+            for (int x = 0; x < 17; ++x) hill.h[static_cast<size_t>(z * 17 + x)] = static_cast<uint16_t>(x * 4 * 256);
+        assert(nav_build(hill, 64, -100, {}).at(30, 30) && !nav_build(hill, 64, -100, {}, 50).at(30, 30));
+
+        // A goal in a closed pocket: the way ends beside it. Nothing that connects within 8 cells: none.
+        NavGrid pocket;
+        pocket.n = 40, pocket.blocked.assign(1600, 0);
+        const auto box = [&](int x0, int z0, int x1, int z1) {
+            for (int z = z0; z <= z1; ++z)
+                for (int x = x0; x <= x1; ++x)
+                    if (x == x0 || x == x1 || z == z0 || z == z1) pocket.blocked[static_cast<size_t>(z * 40 + x)] = 1;
+        };
+        box(28, 28, 32, 32), box(2, 2, 22, 22);
+        const NavGrid pc = nav_coarse(pocket, 1);
+        assert(nav_leads(pc, 35.5f, 5.5f, 30.5f, 30.5f) && !nav_leads(pc, 35.5f, 5.5f, 12.5f, 12.5f));
+        const std::vector<float> beside = nav_path(pc, 35.5f, 5.5f, 30.5f, 30.5f);
+        assert(!beside.empty() && std::hypot(beside[beside.size() - 2] - 30.5f, beside.back() - 30.5f) < 5);
+        assert(nav_path(pc, 35.5f, 5.5f, 12.5f, 12.5f).empty());
+
+        // Felt out: from a room of 4 x 4 m whose only door is behind, to 8 m ahead
+        const Feeler::Step room = [](const float* p, float dx, float dz, float* to) {
+            to[0] = p[0] + dx, to[1] = p[1], to[2] = p[2] + dz;
+            const auto in = [](const float* q) { return std::fabs(q[0]) < 2.1f && std::fabs(q[2]) < 2.1f; };
+            return std::hypot(to[0], to[2]) < 15 && (in(p) == in(to) || (std::fabs(p[0]) < 0.6f && std::fabs(to[0]) < 0.6f && p[2] < 0 && to[2] < 0));
+        };
+        const float middle[3] = {}, aim[2] = {0, 8};
+        Feeler f;
+        std::vector<float> way;
+        f.start(middle, aim, room, [](const float* p) { return p[2] > 7.9f ? 2 : 0; });
+        int looks = 0;
+        while (!f.look(40, way)) ++looks;
+        assert(looks > 0 && !f.busy() && way.size() >= 6 && way.back() > 7.9f);
+        bool door = false;
+        for (size_t i = 1; i < way.size(); i += 2) door = door || way[i] < -2;
+        assert(door);
+        f.start(middle, aim, room, [](const float* p) { return p[2] > 20 ? 2 : p[2] < -7.9f ? 1 : 0; });  // only second best
+        while (!f.look(1000, way)) {}
+        assert(!way.empty() && way.back() < -7.9f);
+        f.start(middle, aim, room, [](const float*) { return 0; }, 200);  // nowhere, and no more than it may look at
+        while (!f.look(1000, way)) {}
+        assert(way.empty());
     }
 
     // CON: a bare run keeps the caller's arguments (control points are guarded by "if v_arg1 == host" twice).

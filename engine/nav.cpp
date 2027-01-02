@@ -54,10 +54,10 @@ namespace {
 // (waterHeight, waterDepth, maxSlope, brush, lowClip, hiClip); read as metres and degrees, unverified. The brush is
 // read as growing blocked cells by one cell, which matches the retail maps best (pathfinding.md). waterDepth is not
 // used: deep water stays open because our soldiers swim, and a river with no bridge split levels in two.
-constexpr float kMaxSlopeDeg = 30, kLowClip = 0.4f, kHighClip = 2.0f;
+constexpr float kLowClip = 0.4f, kHighClip = 2.0f;
 }  // namespace
 
-NavGrid nav_build(const Heightmap& hm, float world_size, float water_level, const std::vector<std::pair<const CollisionMesh*, const float*>>& meshes) {
+NavGrid nav_build(const Heightmap& hm, float world_size, float water_level, const std::vector<std::pair<const CollisionMesh*, const float*>>& meshes, float steepest) {
     NavGrid g;
     if (hm.n < 2 || !(world_size >= 2) || !std::isfinite(world_size)) return g;
     g.n = std::max(2, static_cast<int>(world_size / 2 + 0.5f) * 2);  // even, so nav_coarse can halve it
@@ -88,7 +88,7 @@ NavGrid nav_build(const Heightmap& hm, float world_size, float water_level, cons
                 float ux = t[1].x - t[0].x, uy = t[1].y - t[0].y, uz = t[1].z - t[0].z, vx = t[2].x - t[0].x, vy = t[2].y - t[0].y, vz = t[2].z - t[0].z;
                 float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
                 // either winding: a mirrored placement flips it
-                bool walkable = ny * ny > (nx * nx + ny * ny + nz * nz) * std::pow(std::cos(kMaxSlopeDeg * 3.14159265f / 180), 2.0f);
+                bool walkable = ny * ny > (nx * nx + ny * ny + nz * nz) * std::pow(std::cos(steepest * 3.14159265f / 180), 2.0f);
                 float lo[2] = {std::min({t[0].x, t[1].x, t[2].x}), std::min({t[0].z, t[1].z, t[2].z})};
                 float hi[2] = {std::max({t[0].x, t[1].x, t[2].x}), std::max({t[0].z, t[1].z, t[2].z})};
                 if (!std::isfinite(lo[0] + lo[1] + hi[0] + hi[1] + t[0].y + t[1].y + t[2].y)) continue;
@@ -125,7 +125,7 @@ NavGrid nav_build(const Heightmap& hm, float world_size, float water_level, cons
     };
     // Ground steeper than the slope limit.
     g.blocked.assign(n * n, 0);
-    const float tan2 = std::pow(std::tan(kMaxSlopeDeg * 3.14159265f / 180), 2.0f), d = g.cell / 2;
+    const float tan2 = std::pow(std::tan(steepest * 3.14159265f / 180), 2.0f), d = g.cell / 2;
     for (int z = 0; z < g.n; ++z)
         for (int x = 0; x < g.n; ++x) {
             float cx = centre(x), cz = centre(z);
@@ -203,15 +203,36 @@ bool line_free(const NavGrid& g, int x0, int z0, int x1, int z1) {  // cells alo
     }
 }
 
-bool nearest_free(const NavGrid& g, int& x, int& z) {
+bool nearest_free(const NavGrid& g, int& x, int& z, int area = -1) {  // area: of that one only
     for (int r = 0; r <= 8; ++r)
         for (int dz = -r; dz <= r; ++dz)
             for (int dx = -r; dx <= r; ++dx)
-                if ((std::abs(dx) == r || std::abs(dz) == r) && !g.at(x + dx, z + dz)) return x += dx, z += dz, true;
+                if ((std::abs(dx) == r || std::abs(dz) == r) && !g.at(x + dx, z + dz) &&
+                    (area < 0 || g.area[static_cast<size_t>(z + dz) * static_cast<size_t>(g.n) + static_cast<size_t>(x + dx)] == area)) return x += dx, z += dz, true;
     return false;
 }
 
+// The free cells nearest to both ends; where those do not connect, one further off that does (a goal in a walled-in pocket)
+bool ends(const NavGrid& g, int& sx, int& sz, int& gx, int& gz) {
+    int s[2] = {sx, sz}, e[2] = {gx, gz};
+    if (!nearest_free(g, s[0], s[1]) || !nearest_free(g, e[0], e[1])) return false;
+    const auto area = [&](const int* c) { return g.area.empty() ? 0 : g.area[static_cast<size_t>(c[1]) * static_cast<size_t>(g.n) + static_cast<size_t>(c[0])]; };
+    if (area(s) != area(e)) {
+        if (nearest_free(g, gx, gz, area(s))) e[0] = gx, e[1] = gz;
+        else if (nearest_free(g, sx, sz, area(e))) s[0] = sx, s[1] = sz;
+        else return false;
+    }
+    return sx = s[0], sz = s[1], gx = e[0], gz = e[1], true;
+}
+
 }  // namespace
+
+bool nav_leads(const NavGrid& g, float ax, float az, float bx, float bz) {
+    if (g.n <= 0 || g.area.empty() || !std::isfinite(ax + az + bx + bz)) return false;
+    auto cellof = [&](float v) { return std::clamp(static_cast<int>(std::floor(v / g.cell)), 0, g.n - 1); };
+    int sx = cellof(ax), sz = cellof(az), gx = cellof(bx), gz = cellof(bz);
+    return ends(g, sx, sz, gx, gz);
+}
 
 int nav_area(const NavGrid& g, float x, float z) {
     if (g.n <= 0 || g.area.empty() || !std::isfinite(x + z)) return -1;
@@ -223,10 +244,9 @@ std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, floa
     if (g.n <= 0 || !std::isfinite(ax + az + bx + bz)) return {};
     auto cellof = [&](float v) { return std::clamp(static_cast<int>(std::floor(v / g.cell)), 0, g.n - 1); };
     int sx = cellof(ax), sz = cellof(az), gx = cellof(bx), gz = cellof(bz);
-    if (!nearest_free(g, sx, sz) || !nearest_free(g, gx, gz)) return {};
+    if (!ends(g, sx, sz, gx, gz)) return {};
     const size_t n = static_cast<size_t>(g.n), start = static_cast<size_t>(sz) * n + static_cast<size_t>(sx),
                  goal = static_cast<size_t>(gz) * n + static_cast<size_t>(gx);
-    if (!g.area.empty() && g.area[start] != g.area[goal]) return {};
     // Search state kept between calls and reset only where touched: allocating and filling n x n arrays per call
     // (32 MB on a 2048-cell grid) cost more than most searches.
     struct State {
@@ -288,6 +308,54 @@ std::vector<float> nav_path(const NavGrid& g, float ax, float az, float bx, floa
     }
     push(cells.back());
     return out;
+}
+
+void Feeler::start(const float from[3], const float aim[2], Step step, End end, int most) {
+    step_ = std::move(step), end_ = std::move(end), most_ = most, second_ = -1, aim_[0] = aim[0], aim_[1] = aim[1];
+    places_.assign(1, {{from[0], from[1], from[2]}, 0, -1}), at_.clear(), at_[{0, 0, 0}] = 0;
+    open_ = {}, open_.push({0, 0});
+}
+
+bool Feeler::look(int places, std::vector<float>& path) {
+    constexpr float kPace = 0.5f;
+    // Mostly by what is left: a way that is somewhat longer, for a third of the places looked at
+    const auto left = [this](const Place& p) { return 2.5f * std::hypot(p.pos[0] - aim_[0], p.pos[2] - aim_[1]); };
+    path.clear();
+    int last = -1;
+    if (static_cast<int>(places_.size()) >= most_) open_ = {};
+    while (last < 0 && places-- > 0 && !open_.empty()) {
+        const auto [worth, i] = open_.top();
+        open_.pop();
+        const Place p = places_[static_cast<size_t>(i)];
+        if (worth > p.cost + left(p) + 1e-3f) continue;  // a shorter way there came up
+        const int good = end_(p.pos);
+        if (good == 2) last = i;
+        if (good == 1 && second_ < 0) second_ = i;
+        const int x = static_cast<int>(std::lround((p.pos[0] - places_[0].pos[0]) / kPace)), z = static_cast<int>(std::lround((p.pos[2] - places_[0].pos[2]) / kPace));
+        for (int dz = -1; last < 0 && dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx) {
+                Place n{{}, p.cost + kPace * (dx && dz ? 1.41421356f : 1.0f), i};
+                if ((!dx && !dz) || !step_(p.pos, static_cast<float>(dx) * kPace, static_cast<float>(dz) * kPace, n.pos)) continue;
+                const auto [it, fresh] = at_.try_emplace({x + dx, z + dz, static_cast<int>(std::lround(n.pos[1] - places_[0].pos[1]))}, static_cast<int>(places_.size()));
+                if (fresh) places_.push_back(n);
+                else if (Place& was = places_[static_cast<size_t>(it->second)]; n.cost < was.cost - 1e-4f) was = n;
+                else continue;
+                open_.push({n.cost + left(n), it->second});
+            }
+    }
+    if (last < 0 && !open_.empty()) return false;
+    open_ = {};
+    std::vector<int> way;
+    for (int i = last < 0 ? second_ : last; i > 0; i = places_[static_cast<size_t>(i)].from) way.push_back(i);
+    for (size_t k = way.size(); k-- > 0;) {  // the corners only
+        const float* p = places_[static_cast<size_t>(way[k])].pos;
+        if (k > 0) {
+            const float *a = places_[static_cast<size_t>(places_[static_cast<size_t>(way[k])].from)].pos, *b = places_[static_cast<size_t>(way[k - 1])].pos;
+            if (std::fabs(a[0] + b[0] - 2 * p[0]) + std::fabs(a[2] + b[2] - 2 * p[2]) < 0.01f) continue;
+        }
+        path.insert(path.end(), {p[0], p[2]});
+    }
+    return true;
 }
 
 PathFinder::~PathFinder() {

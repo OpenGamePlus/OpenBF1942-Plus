@@ -296,14 +296,18 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 }
                 placed.push_back({&it->second, world.m});
             }
-            NavGrid g = nav_build(hm, info.world_size, info.water_level, placed);
-            for (size_t i = 0; i < g.blocked.size(); ++i)  // as the retail maps, which block all of it
-                if (outside((static_cast<float>(i % static_cast<size_t>(g.n)) + 0.5f) * g.cell, (static_cast<float>(i / static_cast<size_t>(g.n)) + 0.5f) * g.cell)) g.blocked[i] = 1;
-            double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            const auto world = [&](NavGrid g) {
+                for (size_t i = 0; i < g.blocked.size(); ++i)  // as the retail maps, which block all of it
+                    if (outside((static_cast<float>(i % static_cast<size_t>(g.n)) + 0.5f) * g.cell, (static_cast<float>(i / static_cast<size_t>(g.n)) + 0.5f) * g.cell)) g.blocked[i] = 1;
+                return g;
+            };
+            const NavGrid g = world(nav_build(hm, info.world_size, info.water_level, placed));
+            const auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
             if (nav.n == 0 && g.n > 0) {
                 nav = nav_coarse(g, 2);
-                nav_fine = nav_coarse(g, 1);
-                std::printf("navigation: generated %d x %d from the terrain and %zu meshes in %.0f ms\n", g.n, g.n, solid.size(), ms);
+                // Where it finds no way: over ground as steep as a soldier can climb, with some to spare
+                nav_fine = nav_coarse(world(nav_build(hm, info.world_size, info.water_level, placed, 45)), 1);
+                std::printf("navigation: generated %d x %d from the terrain and %zu meshes in %.0f ms\n", g.n, g.n, solid.size(), ms());
             } else if (g.n == nav_fine.n) {
                 // Inside the world and not over 1.5 m under water, which the retail maps block and ours leaves open.
                 size_t agree = 0, real = 0, ours = 0, both = 0, cells = 0, out = 0, out_blocked = 0;
@@ -320,7 +324,7 @@ Game::Game(const Vfs& vfs_, Con& con_, const Heightmap& hm_, const TerrainInfo& 
                 std::printf("nav check: outside the world %.1f %% of %zu cells blocked\n", 100.0 * static_cast<double>(out_blocked) / static_cast<double>(std::max<size_t>(out, 1)), out);
                 std::printf("nav check: %.1f %% of cells agree; blocked: map %.1f %%, generated %.1f %%, both %.1f %%; %.0f ms\n",
                             100.0 * static_cast<double>(agree) / static_cast<double>(cells), 100.0 * static_cast<double>(real) / static_cast<double>(cells),
-                            100.0 * static_cast<double>(ours) / static_cast<double>(cells), 100.0 * static_cast<double>(both) / static_cast<double>(cells), ms);
+                            100.0 * static_cast<double>(ours) / static_cast<double>(cells), 100.0 * static_cast<double>(both) / static_cast<double>(cells), ms());
             }
         }
         // Vehicle maps: Tank0level0map.raw; LandingCraft3level0map.raw, else Boat2level0map.raw (4 levels of 78).
@@ -534,7 +538,7 @@ int Game::ask_route(int ch, const float pos[3], float gx, float gz) {
     int ix = static_cast<int>(pos[0] / nav.cell), iz = static_cast<int>(pos[2] / nav.cell);
     const auto leads = [&](float x, float z) {  // a way from there, on either map
         for (const NavGrid* g : {&nav, &nav_fine})
-            if (const int a = nav_area(*g, x, z); a >= 0 && a == nav_area(*g, gx, gz)) return true;
+            if (nav_leads(*g, x, z, gx, gz)) return true;
         return false;
     };
     if (!nav.at(ix, iz)) return ways_.ask({&nav, &nav_fine}, pos[0], pos[2], gx, gz);
@@ -2569,6 +2573,39 @@ void Game::board(Bot& b, float t) {
     }
 }
 
+// Stuck: feels for a way, past what never moves, back to the way it was going at least 4 m on; without one, to where the
+// map knows a way to its goal. shortcut: one bot at a time; the others side-step meanwhile.
+void Game::feel(Bot& b, const float goal[3]) {
+    // Back where it was: that way led nowhere, one that leads further on
+    b.feel_far = std::hypot(b.pos[0] - b.felt_from[0], b.pos[2] - b.felt_from[1]) < 8 ? std::min(b.feel_far * 2, 16.0f) : 4;
+    b.felt_from[0] = b.pos[0], b.felt_from[1] = b.pos[2];
+    std::set<std::pair<int, int>> ahead;
+    float from[2] = {b.pos[0], b.pos[2]}, aim[2] = {goal[0], goal[2]};
+    for (size_t k = b.waypoint; k * 2 + 1 < b.path.size(); ++k) {
+        const float dx = b.path[k * 2] - from[0], dz = b.path[k * 2 + 1] - from[1], l = std::hypot(dx, dz);
+        for (float d = 0; d <= l; d += 0.5f) {
+            const float x = from[0] + dx * d / std::max(l, 0.01f), z = from[1] + dz * d / std::max(l, 0.01f);
+            if ((k > b.waypoint || b.waypoint > 0) && std::hypot(x - b.pos[0], z - b.pos[2]) > b.feel_far) {
+                if (ahead.empty()) aim[0] = x, aim[1] = z;
+                ahead.insert({static_cast<int>(x), static_cast<int>(z)});
+            }
+        }
+        from[0] = b.path[k * 2], from[1] = b.path[k * 2 + 1];
+    }
+    const int area = nav_area(nav, goal[0], goal[2]), fine = nav_area(nav_fine, goal[0], goal[2]);
+    const float x0 = b.pos[0], z0 = b.pos[2];
+    feels_ = static_cast<int>(&b - bots.data()), feels_life_ = b.life, feels_until_ = now + 8;
+    feeler_.start(b.pos, aim, [this](const float* p, float dx, float dz, float* to) { return phys.foothold(p, dx, dz, to); },
+                  [this, ahead = std::move(ahead), area, fine, x0, z0, far = b.feel_far](const float* p) {
+                      bool good = ahead.count({static_cast<int>(p[0]), static_cast<int>(p[2])}) > 0;
+                      if (ahead.empty() && std::hypot(p[0] - x0, p[2] - z0) > far)
+                          for (const auto& [g, a] : {std::pair(&nav, area), {&nav_fine, fine}})
+                              if (const int x = static_cast<int>(p[0] / g->cell), z = static_cast<int>(p[2] / g->cell); a >= 0 && !g->at(x, z))
+                                  good = good || g->area[static_cast<size_t>(z) * static_cast<size_t>(g->n) + static_cast<size_t>(x)] == a;
+                      return !good ? 0 : std::fabs(p[1] - ground(p[0], p[2])) < 1.5f ? 2 : 1;
+                  });
+}
+
 // At both shoulders, over what a step climbs. shortcut: 5 m ahead at most, enough past a corner.
 bool Game::walkable(const Bot& b, float x, float z) const {
     float dx = x - b.pos[0], dz = z - b.pos[2];
@@ -2621,6 +2658,8 @@ bool Game::man_gun(Bot& b, float t, const float target[3], int target_veh, bool 
         v.seats[0].who = static_cast<int>(&b - bots.data()), v.team = b.team;
         b.want_veh = -1, b.veh = static_cast<int>(vi), b.vseat = 0, b.path.clear(), b.path_goal = -1, b.manned_at = watch ? t + 20 : t, ++guns_manned;
         std::copy(b.pos, b.pos + 3, b.manned_from);
+        // It spawned in the gun (Battle of Britain's radar towers): put there to serve it, and walled in without it
+        if (b.walked_at < 0 && near < 5) b.manned_at = 1e9f;
         phys.set_character_active(b.ch, false), phys.walk(b.ch, 0, 0, false);
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
         return true;
@@ -2960,10 +2999,14 @@ void Game::think(float t, float step) {
         for (int tm = 1; tm <= 2; ++tm)
             if (sai.strategy(tm) != was[tm]) std::printf("team %d strategy: %s\n", tm, sai.strategy(tm).c_str());
     }
+    const auto served = [&](const SpawnPt& sp) {  // a gun's own, for its gunner, who is there
+        const Veh* v = sp.veh >= 0 ? &vehicles[static_cast<size_t>(sp.veh)] : nullptr;
+        return v && v->fixed && v->seats[0].who != -2 && std::hypot(sp.local[0], sp.local[2]) < 1;
+    };
     auto owned_spawn = [&](int tm, int who, int group = 0) -> const SpawnPt* {
         std::vector<const SpawnPt*> c;
         for (const SpawnPt& sp : spawn_points)
-            if (spawn_team(sp, who) == tm) c.push_back(&sp);
+            if (spawn_team(sp, who) == tm && (who == 1 || !served(sp))) c.push_back(&sp);
         if (group && std::any_of(c.begin(), c.end(), [&](const SpawnPt* sp) { return sp->group == group; }))  // else it was lost meanwhile
             c.erase(std::remove_if(c.begin(), c.end(), [&](const SpawnPt* sp) { return sp->group != group; }), c.end());
         return c.empty() ? nullptr : c[std::uniform_int_distribution<size_t>(0, c.size() - 1)(rng)];
@@ -2989,7 +3032,7 @@ void Game::think(float t, float step) {
         b.dev = {}, b.pace[0] = b.pace[1] = 0;
         b.mines = Ammo::full(b.mine), b.packs = Ammo::full(b.pack), b.wrench_charge = Ammo::full(b.wrench), b.patient = -1;
         if (phys.set_posture(b.ch, 0)) b.posture = 0;
-        b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.path_goal = -1;
+        b.veh = b.vseat = -1, b.want_veh = -1, b.path.clear(), b.felt.clear(), b.path_goal = -1, b.walked_at = -1;
         phys.character_position(b.ch, b.pos);
     }
     float ppos[3] = {};
@@ -3158,13 +3201,16 @@ void Game::think(float t, float step) {
             if (f.team != b.team && !f.locked)
                 goal = &f, best = (f.pos[0] - b.pos[0]) * (f.pos[0] - b.pos[0]) + (f.pos[2] - b.pos[2]) * (f.pos[2] - b.pos[2]);
         }
-        for (const ConquestFlag& f : game.flags) {
-            float g = (f.pos[0] - b.pos[0]) * (f.pos[0] - b.pos[0]) + (f.pos[2] - b.pos[2]) * (f.pos[2] - b.pos[2]);
-            if (!goal && f.team != b.team && !f.locked && g < best) best = g, goal = &f;
-        }
+        if (!goal)
+            for (const ConquestFlag& f : game.flags) {  // one it can reach first
+                if (f.team == b.team || f.locked) continue;
+                float g = (f.pos[0] - b.pos[0]) * (f.pos[0] - b.pos[0]) + (f.pos[2] - b.pos[2]) * (f.pos[2] - b.pos[2]);
+                if (nav.n > 0 && !nav_leads(nav_fine, b.pos[0], b.pos[2], f.pos[0], f.pos[2])) g += 1e9f;
+                if (g < best) best = g, goal = &f;
+            }
         float gpos[3] = {}, arrive = 8;
         int gi = -1;
-        if (goal) std::copy(goal->pos, goal->pos + 3, gpos), gi = static_cast<int>(goal - game.flags.data());
+        if (goal) std::copy(goal->pos, goal->pos + 3, gpos), arrive = std::min(8.0f, 0.7f * goal->radius), gi = static_cast<int>(goal - game.flags.data());
         // Strategic AI order: its area's control point while the team does not hold it (ours: the order position may
         // lie outside the flag radius), else a point in the area, as the server's order: a random one open on the
         // infantry path-finding map (20 tries), else the area's Infantry order position; reached within 0.25 x the
@@ -3174,7 +3220,7 @@ void Game::think(float t, float step) {
             const Sai::Area& a = sai.areas[static_cast<size_t>(ar)];
             const ConquestFlag* cf = a.cp >= 0 && static_cast<size_t>(a.cp) < game.flags.size() ? &game.flags[static_cast<size_t>(a.cp)] : nullptr;
             if (cf && cf->team != b.team && !cf->locked) {
-                std::copy(cf->pos, cf->pos + 3, gpos), gi = static_cast<int>(cf - game.flags.data()), arrive = 8;
+                std::copy(cf->pos, cf->pos + 3, gpos), gi = static_cast<int>(cf - game.flags.data()), arrive = std::min(8.0f, 0.7f * cf->radius);
             } else {
                 if (b.order_area != ar) {
                     b.order_area = ar;
@@ -3293,10 +3339,38 @@ void Game::think(float t, float step) {
         }
         // Route on the infantry map: planned when the goal changes, and again when stuck (at most every 5 s).
         bool stuck = false;
+        if (t - b.walked_at > 0.1f) b.check_at = t + 2, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];  // it stood and fought: not stuck
+        b.walked_at = t;
         if (t >= b.check_at) {  // under 2 m in 2 s
             float mx = b.pos[0] - b.check_pos[0], mz = b.pos[2] - b.check_pos[1];
             stuck = mx * mx + mz * mz < 4;
+            if (!b.felt.empty()) stuck = mx * mx + mz * mz < 0.25f && b.felt_at == b.felt_was;  // round tight corners
+            b.felt_was = b.felt_at;
             b.check_at = t + 2, b.check_pos[0] = b.pos[0], b.check_pos[1] = b.pos[2];
+        }
+        if (feels_ == static_cast<int>(bi)) {  // it stands while it feels for a way
+            std::vector<float> way;
+            if (feels_life_ != b.life || std::hypot(b.pos[0] - b.felt_from[0], b.pos[2] - b.felt_from[1]) > 1) feels_ = -1;
+            else if (!feeler_.look(40, way)) {
+                phys.walk(b.ch, 0, 0, false), b.check_at = t + 2;
+                continue;
+            } else {
+                feels_ = -1, b.felt = std::move(way), b.felt_at = 0, b.check_at = t + 2;
+                if (b.felt.empty()) b.feel_at = t + 15, stuck = true;
+            }
+        } else if (stuck && b.felt.empty() && t >= b.feel_at && feels_ < 0 && nav.n > 0) {
+            feel(b, gpos), stuck = false;
+        }
+        if (!b.felt.empty()) {
+            if (stuck) b.felt.clear(), b.feel_at = t + 5;
+            while (b.felt_at * 2 < b.felt.size() && std::hypot(b.felt[b.felt_at * 2] - b.pos[0], b.felt[b.felt_at * 2 + 1] - b.pos[2]) < 0.35f) ++b.felt_at;
+            if (b.felt_at * 2 < b.felt.size()) {
+                const float fx = b.felt[b.felt_at * 2] - b.pos[0], fz = b.felt[b.felt_at * 2 + 1] - b.pos[2], fl = std::hypot(fx, fz);
+                b.yaw = std::atan2(fx, fz) * 57.29578f;
+                phys.walk(b.ch, fx / fl * kRunSpeed, fz / fl * kRunSpeed, false);
+                continue;
+            }
+            b.felt.clear(), b.path_goal = -1;  // on from here by the map
         }
         const bool lost = nav.n > 0 && (gi != b.path_goal || ((stuck || hunting) && t >= b.replan_at));
         if (lost && !ways_.room()) b.check_at = stuck ? t : b.check_at;  // in the next step; on along the old way until then
@@ -3331,6 +3405,7 @@ void Game::think(float t, float step) {
             st.ammo.tick(t, st.weapon, step), st.alt_ammo.tick(t, st.alt, step);
             st.dev.update(st.weapon, 0, false, false, false, step * 30), st.alt_dev.update(st.alt, 0, false, false, false, step * 30);
         }
+    if (feels_ >= 0 && (t > feels_until_ || bots[static_cast<size_t>(feels_)].dead)) feels_ = -1;  // it took to fighting, or to a vehicle
     supply(step);
     respawn_vehicles();
     // Who stands at each flag.

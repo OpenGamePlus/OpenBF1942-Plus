@@ -2,6 +2,12 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — Bots find their way out
+
+- First work for v0.9, whose theme is bots in cities. Stuck bots now feel for a way with physics where the map marks the inside of buildings as solid; with smaller fixes (small flags, closed pockets, steep hills, firefights counted as stuck) stuck sidesteps over 36 levels fell by four fifths, and captures rose slightly ([pathfinding.md](../formats/pathfinding.md#use-in-the-engine)).
+- Fixed objects collide with their true form, not its convex hull: a hollow one was solid.
+- The maintainer updated v0.8.0 to v0.8.1 from inside the game on Windows: it works. No release before the week of 2027-01-10 but for a point fix.
+
 ## 2027-01-02 — First reports on v0.8.0
 
 - The maintainer died on every landing by parachute at Market Garden. Drifting ahead he touches down at 11.8 m/s, over the 8 that hurt, and the damage grows with the square of the whole descent; the original counts no speed under an open parachute ([vehicles.md](../formats/vehicles.md)).

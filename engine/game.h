@@ -626,6 +626,11 @@ private:
         size_t waypoint = 0;
         int path_goal = -1;       // flag index the path leads to, or the one asked for will
         int way = 0, way_goal = -1;  // the one asked for last (ways_), 0 once it came
+        std::vector<float> felt;  // corners (x, z) of a way out it felt for, to follow to the letter
+        size_t felt_at = 0, felt_was = 0;
+        float walked_at = -1;     // last step it walked
+        float feel_at = 0;        // not again before
+        float felt_from[2] = {}, feel_far = 4;  // where it last felt for one, and how far on it had to lead
         bool way_out = false;     // it was asked for because the bot is stuck
         float replan_at = 0;
         int life = 0;
@@ -925,6 +930,11 @@ private:
         feed.emplace_back(now, HudInfo::FeedLine{std::move(m), std::move(flag), tm});
     }
     std::mt19937 rng{1942};  // AI aim error; fixed seed: --shot runs repeat
+    void feel(Bot& b, const float goal[3]);
+    Feeler feeler_;
+    int feels_ = -1;    // for which bot, and its life then
+    int feels_life_ = 0;
+    float feels_until_ = 0;
     PathFinder ways_;  // the bots' ways being looked for; after the maps it reads, so that it ends before them
 };
 
