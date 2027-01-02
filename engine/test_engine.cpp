@@ -2080,6 +2080,10 @@ int main() {
         GameInput out = from_action(to_action(in, 10, -4, true), Action{}, true, turn, up);
         assert(std::fabs(out.forward - 1) < 0.01f && std::fabs(out.right + 1) < 0.01f && out.fire && out.crouch && out.use && !out.jump && out.select == 2);
         assert(std::fabs(turn - 10) < 0.1f && std::fabs(up + 4) < 0.1f);
+        Action still = to_action(in, 10, 0, true);
+        still.axis(kThrottle, 0), still.axis(kYaw, 0);
+        from_action(still, {}, true, turn, up);
+        assert(std::fabs(turn - 5) < 0.1f);  // the same mouse turns someone standing half as far
         out = from_action(to_action(in, 0, 0, true), to_action(in, 0, 0, true), true, turn, up);
         assert(out.fire && !out.use && out.select == -1 && turn == 0 && up == 0);  // held keys: "use" counts once
         in = {}, in.throttle = -1, in.look_x = 0.5f, in.seat = 1;
@@ -2114,7 +2118,7 @@ int main() {
                 r.shot(w, number), assert(std::fabs(r.up - force) < 0.005f && r.side >= -0.3f && r.side <= -0.1f);
             const auto climb = [&] {
                 float sum = 0, side, lift;
-                for (r.shot(w, 2625); r.left;) r.kick(w, 0, side, lift), sum += lift;
+                for (r.shot(w, 2625); r.left;) r.kick(w, 0, kTurnAxis, side, lift), sum += lift;
                 return sum;
             };
             assert(std::fabs(climb()) < 1e-4f);  // down again

@@ -19,9 +19,10 @@ constexpr size_t kPacketBits = 1000 * 8;  // the original client reads a payload
 constexpr float kAboveFeet = 1;             // a soldier's place on the network over its feet, whatever its posture; the game's is at the feet
 constexpr uint32_t kAnyGroup = 127;       // a SpawnRequest of our client: wherever its side can (the original names a group)
 constexpr size_t kEventBits = 250 * 8;    // of them for events, as the original
-// Degrees per unit of mouse axis on foot. Yaw: measured on the recording. Up / down: there one unit moves the state's
-// look field by 1 / 38 of its range; that range as +-85 degrees is ours (unverified).
-constexpr float kTurn = kTurnAxis, kUpRange = 85.0f, kUp = kUpAxis;
+// Degrees of the two look fields of a soldier's state at full. Up / down: one unit of the axis moves it by 1 / 38 (on the
+// recording); grenades thrown on a retail server at 0.24 of it leave at 21 degrees, so 85 fits; larger angles unverified.
+// Sideways, counted to the left: standing still it turns its spine first, three links of 20 degrees (setTurnLeftRightAngle).
+constexpr float kUpRange = 85.0f, kSpineRange = 60, kUp = kUpAxis;
 const char* const kGameVersion = "v1.61";  // the original's lists leave out servers of another
 const char* const kCamera = "multiplayerfreecamera";
 
@@ -253,7 +254,7 @@ Action to_action(const GameInput& in, float turn, float up, bool on_foot) {
     Action a;
     a.axis(kThrottle, on_foot ? in.forward : in.throttle), a.axis(kYaw, on_foot ? in.right : in.yaw);
     a.axis(kPitch, in.pitch), a.axis(kRoll, in.roll);
-    a.axis(kLookX, on_foot ? turn / kTurn : in.look_x), a.axis(kLookY, on_foot ? -up / kUp : in.look_y);
+    a.axis(kLookX, on_foot ? turn / turn_axis(in.forward, in.right) : in.look_x), a.axis(kLookY, on_foot ? -up / kUp : in.look_y);
     const std::pair<bool, int> keys[] = {{in.fire, kFire}, {in.jump, kJump}, {in.use, kUse}, {in.slow, kWalk}, {in.alt_fire, kAltFire},
                                          {in.reload, kReload}, {in.prone, kLie}, {in.crouch, kCrouch}};
     for (auto [on, key] : keys)
@@ -272,7 +273,7 @@ GameInput from_action(const Action& a, const Action& prev, bool on_foot, float& 
     (on_foot ? in.forward : in.throttle) = stick(kThrottle), (on_foot ? in.right : in.yaw) = stick(kYaw);
     in.pitch = stick(kPitch, 16), in.roll = stick(kRoll);
     if (!on_foot) in.look_x = stick(kLookX, 16), in.look_y = stick(kLookY, 16);
-    turn = on_foot ? axis(kLookX) * kTurn : 0, up = on_foot ? -axis(kLookY) * kUp : 0;
+    turn = on_foot ? axis(kLookX) * turn_axis(in.forward, in.right) : 0, up = on_foot ? -axis(kLookY) * kUp : 0;
     in.fire = a.button(kFire), in.jump = a.button(kJump), in.slow = a.button(kWalk), in.alt_fire = a.button(kAltFire), in.crouch = a.button(kCrouch);
     in.use = pressed(kUse), in.reload = pressed(kReload), in.prone = pressed(kLie);
     for (int i = 0; i < 9; ++i)
@@ -1249,7 +1250,7 @@ std::map<int, SoldierState> GameClient::soldiers() const {
             std::copy(s->position.begin(), s->position.end(), b.pos), b.pos[1] -= kAboveFeet, std::copy(s->velocity.begin(), s->velocity.end(), b.vel);
             float rot[3];
             euler(from_quat(s->rotation), rot);
-            b.yaw = rot[0], b.pitch = s->f[4] * kUpRange, b.hp = static_cast<float>(s->n[7]), b.parachute = (s->n[11] & 0x10) != 0;
+            b.yaw = std::remainder(rot[0] - s->f[3] * kSpineRange, 360.0f), b.pitch = s->f[4] * kUpRange, b.hp = static_cast<float>(s->n[7]), b.parachute = (s->n[11] & 0x10) != 0;
             const auto anim = [&](int i) { return i >= 0 && static_cast<size_t>(i) < states_.size() ? states_[static_cast<size_t>(i)] : std::string(); };
             b.lower = anim(s->n[5]), b.upper = anim(s->n[6]);
             // The kit's item with that index; its rounds, if it has any, are an object of their own
@@ -1384,11 +1385,12 @@ void Follower::step(GameClient& net, Client& link, Game& game, const GameInput& 
         turn = std::remainder(game.cam.yaw * kDegrees - yaw_, 360.0f), up = game.cam.pitch * kDegrees - pitch_;
     const Action a = to_action(held_, turn / zoom_, up / zoom_, on_foot);
     from_action(a, {}, on_foot, turn, up);  // as the server will read it
+    const float axis = turn_axis(held_.forward, held_.right);
     yaw_ += turn * zoom_, pitch_ += up * zoom_;
     zoom_ = game.cam.fov;
     held_ = {};
     net.send(link, a);
-    game.recoil(net.sent(), turn, up);
+    game.recoil(net.sent(), axis, turn, up);
     yaw_ += turn, pitch_ += up;  // the server's own recoil moves its view as well: not to be sent
     if (!on_foot || game.dead()) return;
     sent_.push_back({net.sent(), game.player_position(), yaw_, pitch_});  // an action tells of the time just gone

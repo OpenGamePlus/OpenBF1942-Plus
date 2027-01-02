@@ -289,7 +289,10 @@ int same_seat(const std::vector<std::string>& from, int i, const std::vector<std
 void deviate(float vel[3], float dev, std::mt19937& rng, int number = -1, const Mat4* axes = nullptr);  // axes: the barrel's; none: level
 void shot_spread(int number, float& across, float& up);  // [-1, 1] each
 
-constexpr float kTurnAxis = 5.99f, kUpAxis = 85.0f / 38;  // degrees the view of a soldier turns for 1 on a look axis, in an action
+// Degrees the view of a soldier turns for 1 on a look axis, in an action. Sideways half as much standing still, whatever the
+// posture: BFSoldier::handlePlayerInput turns spine and body, and walking the spine's turn goes to the body on top.
+constexpr float kTurnAxis = 5.99f, kUpAxis = 85.0f / 38;
+inline float turn_axis(float forward, float right) { return std::fabs(forward) < 0.02f && std::fabs(right) < 0.02f ? kTurnAxis / 2 : kTurnAxis; }
 
 // Where a dead player looks from, `t` seconds on, as the original's FreeCamera::updateDeathCamera (serverDeathCameraType 1): up
 // 30 m in 3 s, looking down at the body and turning, then in 2 s round to the killer, if there is one. The mouse moves nothing.
@@ -302,7 +305,7 @@ struct Recoil {
     int left = 0;  // steps to go; travels in the soldier's state bits
     float up = 0, side = 0;
     void shot(const WeaponDef& w, int number);
-    void kick(const WeaponDef& w, int posture, float& turn, float& lift);  // the next step, degrees: right and up
+    void kick(const WeaponDef& w, int posture, float axis, float& turn, float& lift);  // the next step, degrees: right and up; axis: turn_axis()
 };
 float shot_lift(const WeaponDef& w, bool aboard);        // m/s upwards a shot gets on top of its velocity
 
@@ -341,7 +344,7 @@ public:
     void remove_human(int who);                          // a bot takes the place over
     void change_side(int who, int team);                 // a person's (0: the side with fewer people): it kills them, and a bot takes their place there
     void take_side(int who, int team);                   // that place's side from now on
-    void recoil(int number, float& turn, float& up);  // of the player's weapon at that action: moves the view, and tells by how much (degrees)
+    void recoil(int number, float axis, float& turn, float& up);  // of the player's weapon at that action, axis its turn_axis(): moves the view, and tells by how much (degrees)
     void recoil(int who) { recoil(bots.at(static_cast<size_t>(who))); }  // a person's action is over: their weapon's, once
     void human_input(int who, const GameInput& in, float turn, float up);  // for the next step; turn, up: degrees, on foot
     void human_spawn(int who, int group, int kit);       // the spawn screen's answer: comes with the next wave, there if its side has it, else anywhere; 0 takes it back

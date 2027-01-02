@@ -2,6 +2,11 @@
 
 Append-only. Newest first. At most 3 bullets per stage.
 
+## 2027-01-02 — The view of someone who stands and turns
+
+- On the original server a soldier standing still turns half as far per unit of mouse, spine first, then body. Our client knew neither and its view there was off by up to 60°; now a client that turned 320° in all ended 4° short of it ([network.md](../formats/network.md)). A v0.8.1 client and a newer server disagree here: both sides need the update.
+- `obf_sim --net` sometimes reports "view off the server's" by 18° (8 of 32 runs before this work, 7 of 32 after): a sniper's scope reopening, a tick or two apart on the two sides, put right in a quarter of a second ([debt.md](../roadmap/debt.md)).
+
 ## 2027-01-02 — Bots lie down under fire
 
 - A client of ours on the original server wrote down what its bots do: they lie 34–39 % of the time, ours 4–6 %. Ours now pick their pose by the fire they are under, as the original's code does, fire one or two rounds at a time, run at a speed of their own, and prefer the pistol to a rocket half the time ([weapons.md](../formats/weapons.md#ai-implemented-placeholder)).

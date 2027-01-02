@@ -233,7 +233,7 @@ void Game::recoil(Bot& b) {
     if (std::exchange(b.recoiled, b.in.number) == b.in.number) return;
     if (b.dead || b.veh >= 0) return void(b.recoil.left = 0);
     float turn, up;
-    b.recoil.kick(b.weapon, b.posture, turn, up);
+    b.recoil.kick(b.weapon, b.posture, turn_axis(b.in.forward, b.in.right), turn, up);
     b.yaw = std::remainder(b.yaw + turn, 360.0f), b.pitch = std::clamp(b.pitch + up, -85.0f, 85.0f);
 }
 

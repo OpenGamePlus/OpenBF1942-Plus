@@ -1383,7 +1383,7 @@ void Recoil::shot(const WeaponDef& w, int number) {
     left = w.recoil_back ? 20 : 8;
 }
 
-void Recoil::kick(const WeaponDef& w, int posture, float& turn, float& lift) {
+void Recoil::kick(const WeaponDef& w, int posture, float axis, float& turn, float& lift) {
     // The retail client's two tables, by the steps left: with setGoBackOnRecoil it goes up 0.75 and comes down as much
     constexpr float kBack[21] = {0, 0.02f, 0.03f, 0.05f, 0.07f, 0.09f, 0.12f, 0.12f, 0.09f, 0.07f, 0.05f, 0.03f, 0.01f, -0.01f, -0.03f, -0.05f, -0.07f, -0.1f, -0.13f, -0.16f, -0.2f};
     constexpr float kStays[9] = {0, -0.01f, -0.03f, -0.05f, -0.07f, -0.1f, -0.13f, -0.16f, -0.2f};
@@ -1391,14 +1391,14 @@ void Recoil::kick(const WeaponDef& w, int posture, float& turn, float& lift) {
     if (!w.recoils) left = 0;
     if (left <= 0) return;
     const float part = (w.recoil_back ? kBack[std::min(left, 20)] : kStays[std::min(left, 8)]) * w.dev_mod[std::clamp(posture, 0, 2)];
-    turn = side * part * kTurnAxis, lift = -up * part * kUpAxis;
+    turn = side * part * axis, lift = -up * part * kUpAxis;
     --left;
 }
 
-void Game::recoil(int number, float& turn, float& up) {
+void Game::recoil(int number, float axis, float& turn, float& up) {
     if (cur >= 0 || player_dead) recoil_.left = 0, kicked_ = false;
     if (std::exchange(kicked_, false)) recoil_.shot(hand, number);
-    recoil_.kick(hand, posture, turn, up);
+    recoil_.kick(hand, posture, axis, turn, up);
     cam.yaw += turn / 57.29578f, cam.pitch = std::clamp(cam.pitch + up / 57.29578f, -1.5f, 1.5f);
 }
 
@@ -3740,7 +3740,7 @@ void Game::step(float t, float dt, const GameInput& keys) {
     if (in.alt_fire && own_shots) fire_alt(t);
     for (action_dt_ += opt.client ? 0 : dt; action_dt_ >= 1.0f / 30; action_dt_ -= 1.0f / 30) {  // a client's: with each action sent
         float turn, up;
-        recoil(++actions_, turn, up);
+        recoil(++actions_, turn_axis(in.forward, in.right), turn, up);
     }
     // On foot the alternate trigger (right mouse) toggles the weapon's zoom (zoomFov); a vehicle, death, a reload
     // or another weapon drops it. shortcut: toggled, not held (the original's behaviour unread).
